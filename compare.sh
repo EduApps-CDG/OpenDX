@@ -12,51 +12,14 @@ usage() {
     cat <<'HELP'
 Usage: ./compare.sh [640x480|1280x720] [--no-build]
 
-Builds and runs the same Direct3D 9 sample with OpenDX and Wine, then places
-their FPS windows side by side on an X11 or XWayland desktop that allows
-applications to position windows.
+Builds the Direct3D 9 sample for OpenDX and Wine (DXVK), then opens both
+windows side by side in a nested Sway compositor on the Wayland desktop.
+Set DXVK_DLL to the path of DXVK's x64/d3d9.dll.
 The windows share the GPU. Use tests/benchmark_xe.py for measured comparisons.
 
 Overrides: OPENDX_BUILD_DIR, OPENDX_WINE_BUILD_DIR, MINGW_CXX, MINGW_CC,
-           WINE, WINEPREFIX
+           WINE, WINEPREFIX, DXVK_DLL
 HELP
-}
-
-# Lists the X11 IDs of sample windows with the requested runtime label.
-list_windows() {
-    LC_ALL=C xwininfo -root -tree | awk -v title="\"OpenDX Direct3D 9 Sample [$1]" '
-        index($0, title) { print $1 }
-    '
-}
-
-# Waits for a new, mapped sample window and prints its X11 ID.
-wait_for_window() {
-    local id details attempt
-    for ((attempt = 0; attempt < 240; ++attempt)); do
-        while read -r id; do
-            if [[ -z "$id" || $'\n'$3$'\n' == *$'\n'"$id"$'\n'* ]]; then
-                continue
-            fi
-            details=$(LC_ALL=C xwininfo -id "$id" 2>/dev/null) || continue
-            if [[ "$details" == *'Map State: IsViewable'* ]]; then
-                printf '%s\n' "$id"
-                return
-            fi
-        done < <(list_windows "$1")
-        kill -0 "$2" 2>/dev/null || fail "$1 exited before mapping its window."
-        sleep 0.25
-    done
-    fail "$1 did not map a window within 60 seconds."
-}
-
-# Stops only the processes started by this invocation if startup is interrupted.
-cleanup() {
-    if [[ -n "$opendx_pid" ]]; then
-        kill "$opendx_pid" 2>/dev/null || true
-    fi
-    if [[ -n "$wine_pid" ]]; then
-        kill "$wine_pid" 2>/dev/null || true
-    fi
 }
 
 size=640x480
@@ -75,11 +38,11 @@ native_dir=${OPENDX_BUILD_DIR:-"$repo/build"}
 windows_dir=${OPENDX_WINE_BUILD_DIR:-"$repo/build/compare-wine"}
 wine=${WINE:-wine}
 prefix=${WINEPREFIX:-"$repo/build/compare-wine-prefix"}
-[[ -n "${DISPLAY:-}" ]] || fail 'An X11 or XWayland DISPLAY is required.'
-for tool in xwininfo python3 "$wine"; do
+[[ -n "${WAYLAND_DISPLAY:-}" ]] || fail 'An active Wayland desktop is required.'
+[[ -f "${DXVK_DLL:-}" ]] || fail 'Set DXVK_DLL to the path of DXVK x64/d3d9.dll.'
+for tool in sway swaymsg python3 "$wine"; do
     command -v "$tool" >/dev/null || fail "Missing command: $tool"
 done
-LC_ALL=C xwininfo -root >/dev/null || fail "Cannot connect to DISPLAY=$DISPLAY."
 
 if [[ "$build" == true ]]; then
     mingw_cxx=${MINGW_CXX:-x86_64-w64-mingw32-g++}
@@ -97,113 +60,123 @@ fi
 [[ -x "$native_dir/opendx/bin/sample" && -f "$windows_dir/sample.exe" ]] ||
     fail 'Sample builds are missing. Run again without --no-build.'
 
-opendx_pid=
-wine_pid=
+preview=$(mktemp -d "${XDG_RUNTIME_DIR:?}/opendx-compare.XXXXXX")
+children=()
+
+# Shuts down the clients and the nested compositor owned by this invocation.
+cleanup() {
+    if (( ${#children[@]} > 1 )); then
+        kill "${children[@]:1}" 2>/dev/null || true
+        wait "${children[@]:1}" 2>/dev/null || true
+    fi
+    if (( ${#children[@]} )); then
+        kill "${children[0]}" 2>/dev/null || true
+        wait "${children[0]}" 2>/dev/null || true
+    fi
+    rm -r -- "$preview"
+}
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-old_opendx=$(list_windows OpenDX)
-old_wine=$(list_windows Wine)
-unset OPENDX_SAMPLE_SCENE OPENDX_SAMPLE_BENCHMARK OPENDX_SAMPLE_GPU_DRAIN
+
+cp -- "$windows_dir/sample.exe" "$preview/sample.exe"
+cp -- "$DXVK_DLL" "$preview/d3d9.dll"
+width=${size%x*}
+height=${size#*x}
+canvas_width=$((2 * width + 128))
+canvas_height=$((height + 126))
+cat > "$preview/ready" <<'READY'
+#!/bin/sh
+printf '%s\n%s\n' "$WAYLAND_DISPLAY" "$SWAYSOCK" > "$OPENDX_PREVIEW_DIR/session.tmp"
+mv "$OPENDX_PREVIEW_DIR/session.tmp" "$OPENDX_PREVIEW_DIR/session"
+READY
+chmod +x "$preview/ready"
+cat > "$preview/sway.conf" <<CONFIG
+xwayland disable
+output * mode ${canvas_width}x${canvas_height}
+output * bg #20212b solid_color
+for_window [title="^OpenDX Direct3D 9 Sample"] floating enable, border none
+for_window [title="^OpenDX Direct3D 9 Sample .OpenDX"] border normal 2
+exec "$preview/ready"
+CONFIG
+
+env -u DISPLAY -u SWAYSOCK WLR_BACKENDS=wayland OPENDX_PREVIEW_DIR="$preview" \
+    sway --config "$preview/sway.conf" > "$preview/sway.log" 2>&1 &
+children+=("$!")
+for ((attempt=0; attempt<100; ++attempt)); do
+    [[ -f "$preview/session" ]] && break
+    kill -0 "${children[0]}" 2>/dev/null || break
+    sleep 0.1
+done
+if [[ ! -f "$preview/session" ]]; then
+    cat "$preview/sway.log" >&2
+    fail 'The nested Sway compositor did not start.'
+fi
+mapfile -t session < "$preview/session"
+export WAYLAND_DISPLAY="${session[0]}" SWAYSOCK="${session[1]}"
+unset DISPLAY OPENDX_SAMPLE_SCENE OPENDX_SAMPLE_BENCHMARK OPENDX_SAMPLE_GPU_DRAIN
 export OPENDX_SAMPLE_SIZE="$size" vblank_mode=0
 
-GDK_BACKEND=x11 GDK_SCALE=1 OPENDX_SAMPLE_LABEL=OpenDX \
+GDK_BACKEND=wayland GDK_SCALE=1 OPENDX_SAMPLE_LABEL=OpenDX \
     LD_LIBRARY_PATH="$native_dir/opendx/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
     "$native_dir/opendx/bin/sample" &
-opendx_pid=$!
-env -u WAYLAND_DISPLAY -u LD_LIBRARY_PATH OPENDX_SAMPLE_LABEL=Wine WINEPREFIX="$prefix" \
-    WINEDEBUG=-all WINEDLLOVERRIDES='d3d9=b;winemenubuilder.exe=d' "$wine" "$windows_dir/sample.exe" &
-wine_pid=$!
-opendx_window=$(wait_for_window OpenDX "$opendx_pid" "$old_opendx")
-wine_window=$(wait_for_window Wine "$wine_pid" "$old_wine")
+children+=("$!")
+env -u LD_LIBRARY_PATH OPENDX_SAMPLE_LABEL='Wine (DXVK)' WINEPREFIX="$prefix" \
+    WINEDEBUG=-all WINEDLLOVERRIDES='d3d9=n;winemenubuilder.exe=d;mscoree,mshtml=' \
+    "$wine" "$preview/sample.exe" &
+children+=("$!")
 
-LC_ALL=C python3 - "$opendx_window" "$wine_window" "$size" <<'PYTHON'
-import ctypes as c
-import re
+python3 - "$width" <<'PYTHON'
+import json
 import subprocess
 import sys
 import time
 
 
-class ClientMessage(c.Structure):
-    _fields_ = [
-        ("type", c.c_int), ("serial", c.c_ulong), ("send_event", c.c_int),
-        ("display", c.c_void_p), ("window", c.c_ulong), ("message_type", c.c_ulong),
-        ("format", c.c_int), ("data", c.c_long * 5),
-    ]
+def sway(*arguments):
+    """Sends a command to the nested compositor and returns its JSON response."""
+    return json.loads(subprocess.check_output(["swaymsg", "-r", *arguments], text=True))
 
 
-class Event(c.Union):
-    _fields_ = [("client", ClientMessage), ("pad", c.c_long * 24)]
+def windows(node):
+    """Yields native Wayland toplevels from the IPC tree."""
+    if node.get("shell") == "xdg_shell":
+        yield node
+    for child in node.get("nodes", []) + node.get("floating_nodes", []):
+        yield from windows(child)
 
 
-def geometry(window):
-    """Returns the managed window's actual position and width."""
-    output = subprocess.check_output(["xwininfo", "-id", window], text=True)
-    return tuple(int(re.search(rf"{field}:\s+(-?\d+)", output)[1])
-                 for field in ("Absolute upper-left X", "Absolute upper-left Y", "Width"))
+labels = ("OpenDX", "Wine (DXVK)")
+for _ in range(240):
+    found = {}
+    for window in windows(sway("-t", "get_tree")):
+        for label in labels:
+            if (window.get("name") or "").startswith(f"OpenDX Direct3D 9 Sample [{label}]"):
+                found[label] = window
+    if all(label in found for label in labels):
+        break
+    time.sleep(0.25)
+else:
+    sys.exit("compare.sh: both native Wayland windows did not appear within 60 seconds")
 
+left = 24
+for label in labels:
+    window = found[label]
+    if not all(reply["success"] for reply in sway(f'[con_id={window["id"]}] move position {left} 24')):
+        sys.exit(f"compare.sh: could not place the {label} window")
+    left += max(window["rect"]["width"], int(sys.argv[1])) + 24
 
-x11 = c.CDLL("libX11.so.6")
-x11.XOpenDisplay.argtypes = [c.c_char_p]
-x11.XOpenDisplay.restype = c.c_void_p
-x11.XDefaultScreen.argtypes = [c.c_void_p]
-x11.XRootWindow.argtypes = [c.c_void_p, c.c_int]
-x11.XRootWindow.restype = c.c_ulong
-x11.XDisplayWidth.argtypes = [c.c_void_p, c.c_int]
-x11.XDisplayHeight.argtypes = [c.c_void_p, c.c_int]
-x11.XInternAtom.argtypes = [c.c_void_p, c.c_char_p, c.c_int]
-x11.XInternAtom.restype = c.c_ulong
-x11.XSendEvent.argtypes = [c.c_void_p, c.c_ulong, c.c_int, c.c_long, c.POINTER(Event)]
-x11.XMoveWindow.argtypes = [c.c_void_p, c.c_ulong, c.c_int, c.c_int]
-x11.XFlush.argtypes = [c.c_void_p]
-x11.XCloseDisplay.argtypes = [c.c_void_p]
-
-display = x11.XOpenDisplay(None)
-if not display:
-    sys.exit("compare.sh: could not open the X11 display to position the windows.")
-try:
-    screen = x11.XDefaultScreen(display)
-    screen_width = x11.XDisplayWidth(display, screen)
-    screen_height = x11.XDisplayHeight(display, screen)
-    width, height = map(int, sys.argv[3].split("x"))
-    gap = 32
-    if 2 * width + gap > screen_width or height + 64 > screen_height:
-        sys.exit(f"compare.sh: two {sys.argv[3]} windows do not fit on the X11 desktop.")
-    left = (screen_width - 2 * width - gap) // 2
-    top = (screen_height - height) // 2
-    windows = sys.argv[1:3]
-    positions = (left, left + width + gap)
-    root = x11.XRootWindow(display, screen)
-    move = x11.XInternAtom(display, b"_NET_MOVERESIZE_WINDOW", False)
-
-    def arranged():
-        """Checks that the window manager placed the clients next to each other."""
-        native, wine = map(geometry, windows)
-        return native[0] + native[2] <= wine[0] and abs(native[1] - wine[1]) <= gap
-
-    for window, x in zip(windows, positions):
-        event = Event()
-        event.client = ClientMessage(33, 0, True, display, int(window, 16), move, 32,
-                                     (c.c_long * 5)(10 | (1 << 8) | (1 << 9) | (1 << 12),
-                                                    x, top, 0, 0))
-        x11.XSendEvent(display, root, False, (1 << 19) | (1 << 20), c.byref(event))
-    x11.XFlush(display)
-    time.sleep(0.4)
-
-    if not arranged():
-        for window, x in zip(windows, positions):
-            x11.XMoveWindow(display, int(window, 16), x, top)
-        x11.XFlush(display)
-        time.sleep(0.4)
-    if not arranged():
-        sys.exit("compare.sh: the X11 window manager did not place the windows side by side.")
-finally:
-    x11.XCloseDisplay(display)
+for _ in range(20):
+    positioned = {window["id"]: window["rect"] for window in windows(sway("-t", "get_tree"))}
+    if all(found[label]["id"] in positioned for label in labels):
+        first, second = (positioned[found[label]["id"]] for label in labels)
+        # Sway reports client coordinates below its server-side title bar.
+        if first["x"] + first["width"] <= second["x"] and abs(first["y"] - second["y"]) <= 32:
+            break
+    time.sleep(0.1)
+else:
+    sys.exit(f"compare.sh: the compositor did not place the windows side by side: {positioned}")
 PYTHON
 
-printf 'OpenDX %s (left), Wine %s (right)\n' "$opendx_window" "$wine_window"
-wait "$opendx_pid"
-opendx_pid=
-wait "$wine_pid"
-wine_pid=
+printf 'OpenDX (left), Wine (DXVK) (right), both on Wayland\n'
+wait -n "${children[@]}"
