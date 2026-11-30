@@ -15,8 +15,11 @@ int main(int argc, char *argv[])
         printf("Application started!\n\n");
     #endif
 
-    //initializes GTK screen
-    gtk_init();
+    gdk_set_allowed_backends("wayland");
+    if (!gtk_init_check()) {
+        g_printerr("dxdiag: could not open a Wayland display\n");
+        return 1;
+    }
     const gchar* glade_string = MainWindow::ui.c_str();
     GtkBuilder* builder = gtk_builder_new_from_string(glade_string, -1);
     GtkWidget *window = GTK_WIDGET(gtk_builder_get_object(builder, "main_window"));

@@ -78,8 +78,15 @@ void enqueueSize(HWND window, WindowState& state) {
 }
 
 /** Records drawable dimensions independently of the window decorations. */
-void clientResized(GtkDrawingArea*, int width, int height, HWND window) {
+void clientResized(GtkDrawingArea* area, int width, int height, HWND window) {
     auto& state = *windowState(window);
+    // The first allocation includes the requested client area even with a GTK title bar.
+    // Release the initial constraint so the user can shrink the window afterwards.
+    int requestedWidth, requestedHeight;
+    gtk_widget_get_size_request(GTK_WIDGET(area), &requestedWidth, &requestedHeight);
+    if (requestedWidth != -1 || requestedHeight != -1) {
+        gtk_widget_set_size_request(GTK_WIDGET(area), -1, -1);
+    }
     if (!state.destroying && (state.width != width || state.height != height)) {
         state.width = width;
         state.height = height;
@@ -187,6 +194,7 @@ HWND CreateWindowExA(DWORD extStyle, LPCSTR className, LPCSTR title, DWORD style
 
     state->client = GTK_OVERLAY(gtk_overlay_new());
     auto* measure = gtk_drawing_area_new();
+    gtk_widget_set_size_request(measure, state->width, state->height);
     gtk_overlay_set_child(state->client, measure);
     gtk_window_set_child(GTK_WINDOW(window), GTK_WIDGET(state->client));
     g_signal_connect(measure, "resize", G_CALLBACK(clientResized), window);

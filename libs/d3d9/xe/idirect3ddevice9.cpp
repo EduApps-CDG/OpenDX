@@ -1,10 +1,6 @@
 #include "../device_backend.hpp"
 #include "../../opendx/win32_window.hpp"
 #include "render.hpp"
-#ifdef OPENDX_XE_X11_PRESENT
-#include "present_x11.hpp"
-#include <gdk/x11/gdkx.h>
-#endif
 
 #include <winuser.h>
 
@@ -32,6 +28,7 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <vector>
 
 namespace {
 
@@ -40,6 +37,9 @@ constexpr unsigned maxDimension = 16384;
 constexpr uint32_t xyFastColorBlt = (2u << 29) | (0x44u << 22) | (2u << 19);
 constexpr uint32_t systemMemory = 1u << 31;
 constexpr uint32_t batchBufferEnd = 0x0au << 23;
+constexpr unsigned tileWidth = 128;
+constexpr unsigned tileHeight = 32;
+constexpr size_t expandedQueueImageLimit = 16 * 1024 * 1024;
 
 struct BlitterFormat {
     uint32_t commandLength;
@@ -241,8 +241,25 @@ struct FrameStats {
     uint64_t dmabuf = 0;
     uint64_t mapped = 0;
     uint64_t copied = 0;
-    uint64_t x11 = 0;
+    uint64_t tiled = 0;
 };
+
+/** Returns the byte pitch required by the texture modifier. */
+unsigned renderPitch(unsigned width, bool tiled) {
+    const unsigned alignment = tiled ? tileWidth : 64;
+    return (width * sizeof(uint32_t) + alignment - 1) & ~(alignment - 1);
+}
+
+/** Enables Y tiling for this render queue when GDK can import its DRM format. */
+bool supportsTiledTarget(GtkWidget* window) {
+#if GTK_CHECK_VERSION(4, 14, 0)
+    auto* formats = gdk_display_get_dmabuf_formats(gtk_widget_get_display(window));
+    return formats && gdk_dmabuf_formats_contains(formats, DRM_FORMAT_XRGB8888,
+                                                  I915_FORMAT_MOD_Y_TILED);
+#else
+    return false;
+#endif
+}
 
 /** Releases the presenter's reference to the GEM mapping from any GDK thread. */
 void releaseImage(gpointer data) {
@@ -252,15 +269,19 @@ void releaseImage(gpointer data) {
 class XeSwapchain {
     /** Computes the pitches and non-overlapping VM ranges for the frame slots. */
     public:XeSwapchain(int fd, const XeAdapter& adapter, unsigned width, unsigned height,
-                       FrameStats& stats)
-        : width(width), height(height), pitch((width * sizeof(uint32_t) + 63) & ~63u),
-          fd(fd), adapter(adapter), stats(stats) {
-        const size_t pixels = size_t(pitch) * height;
+                       FrameStats& stats, bool tiled)
+        : width(width), height(height), pitch(renderPitch(width, tiled)),
+          fd(fd), adapter(adapter), stats(stats), tiled(tiled) {
+        const auto rows = tiled ? (height + tileHeight - 1) / tileHeight * tileHeight : height;
+        const size_t pixels = size_t(pitch) * rows;
         imageSize = (pixels + adapter.pageSize - 1) / adapter.pageSize * adapter.pageSize;
     }
 
     /** Releases the queue and VM before dropping the slots' GEM handles. */
     public:~XeSwapchain() {
+#if GTK_CHECK_VERSION(4, 14, 0)
+        g_clear_object(&dmaBufBuilder);
+#endif
         if (queueId) {
             drm_xe_exec_queue_destroy queue{};
             queue.exec_queue_id = queueId;
@@ -292,6 +313,13 @@ class XeSwapchain {
 
     /** Allocates and binds all frame storage before this swap chain can replace the old one. */
     public:bool initialize() {
+        // Keep render work queued while GTK retains published images. Bound the extra
+        // storage on large surfaces and retain the blitter's original queue depth.
+        unsigned count = 3;
+        if (adapter.renderTriangles && imageSize <= expandedQueueImageLimit) {
+            count = tiled ? xe::maxFrameSlots : 4;
+        }
+        slots.resize(count);
         drm_xe_vm_create vm{};
         if (!callXe(fd, DRM_IOCTL_XE_VM_CREATE, &vm, "VM_CREATE")) {
             return false;
@@ -316,6 +344,18 @@ class XeSwapchain {
                 return false;
             }
             address += xe::batchSize + imageSize;
+        }
+        if (adapter.renderTriangles) {
+            auto& first = slots.front();
+            xe::preparePipeline(first.commands, first.address, width, height);
+            for (unsigned i = 0; i < slots.size(); ++i) {
+                auto& slot = slots[i];
+                slot.firstPacket = xe::prepareFrame(slot.commands, first.commands, i, slot.address,
+                    slot.address + xe::batchSize, width, height, pitch, tiled);
+            }
+            if (!execute(first, first.address) || !wait(first, false)) {
+                return false;
+            }
         }
         return true;
     }
@@ -423,7 +463,7 @@ class XeSwapchain {
 
     /** Checks pending GPU fences without blocking and records successful frame completions once. */
     public:bool collect() {
-        std::array<pollfd, 3> pending{};
+        std::array<pollfd, xe::maxFrameSlots> pending{};
         bool inFlight = false;
         for (unsigned i = 0; i < slots.size(); ++i) {
             pending[i] = {slots[i].fence, POLLIN, 0};
@@ -433,7 +473,7 @@ class XeSwapchain {
             return true;
         }
 
-        const int ready = poll(pending.data(), pending.size(), 0);
+        const int ready = poll(pending.data(), slots.size(), 0);
         if (ready <= 0) {
             return ready == 0 || errno == EINTR;
         }
@@ -455,20 +495,10 @@ class XeSwapchain {
         return true;
     }
 
-#ifdef OPENDX_XE_X11_PRESENT
-    /** Returns whether this swap chain is still eligible for X11 Present. */
-    public:bool x11Enabled() const {
-        return useX11;
-    }
-#endif
-
     /** Requests one frame for this GTK tick, even if the GPU has not completed it yet. */
     public:bool requestPublish(GtkPicture* picture, bool& dmaBufEnabled) {
         requestedPicture = picture;
         enableDmabuf = &dmaBufEnabled;
-#ifdef OPENDX_XE_X11_PRESENT
-        useX11 = useX11 && GDK_IS_X11_DISPLAY(gtk_widget_get_display(GTK_WIDGET(picture)));
-#endif
         if (!collect()) {
             return false;
         }
@@ -543,9 +573,7 @@ class XeSwapchain {
             return false;
         }
 
-        slot.firstPacket = adapter.renderTriangles
-            ? xe::prepareBatch(slot.commands, slot.address, framebuffer, width, height, pitch)
-            : reinterpret_cast<uint32_t*>(slot.commands);
+        slot.firstPacket = reinterpret_cast<uint32_t*>(slot.commands);
         return true;
     }
 
@@ -611,12 +639,6 @@ class XeSwapchain {
         if (!requestedPicture) {
             return;
         }
-#ifdef OPENDX_XE_X11_PRESENT
-        if (useX11 && !x11Presenter.collect()) {
-            x11Presenter.hide();
-            useX11 = false;
-        }
-#endif
 
         FrameSlot* latest = nullptr;
         unsigned leased = 0;
@@ -632,27 +654,6 @@ class XeSwapchain {
         }
 
         const bool canLease = leased < slots.size() - 1;
-#ifdef OPENDX_XE_X11_PRESENT
-        auto* widget = GTK_WIDGET(requestedPicture);
-        if (useX11) {
-            const auto status = x11Presenter.prepare(widget, width, height);
-            if (status == xe::X11Presenter::Preparation::pending) {
-                return;
-            }
-            if (status == xe::X11Presenter::Preparation::ready) {
-                if (!canLease) {
-                    return;
-                }
-                if (x11Presenter.present(latest->image->dmaBuf, width, height, pitch, latest->image)) {
-                    ++stats.x11;
-                    finishPublication(*latest);
-                    return;
-                }
-            }
-            x11Presenter.hide();
-            useX11 = false;
-        }
-#endif
         GdkTexture* texture = makeTexture(*latest, requestedPicture, canLease, *enableDmabuf);
         gtk_picture_set_paintable(requestedPicture, GDK_PAINTABLE(texture));
         g_object_unref(texture);
@@ -732,22 +733,29 @@ class XeSwapchain {
         usedVertices += count;
     }
 
-    /** Queues the recorded commands and marks a successful final chunk as a submitted frame. */
+    /** Submits one batch to this queue and retains its completion fence. */
+    private:bool execute(FrameSlot& slot, uint64_t address) {
+        auto signal = completionSignal(slot);
+        drm_xe_exec exec{};
+        exec.exec_queue_id = queueId;
+        exec.num_syncs = 1;
+        exec.syncs = reinterpret_cast<uintptr_t>(&signal);
+        exec.address = address;
+        exec.num_batch_buffer = 1;
+        if (!callXe(fd, DRM_IOCTL_XE_EXEC, &exec, "EXEC") || !exportFence(slot)) {
+            return false;
+        }
+        return true;
+    }
+
+    /** Queues the recorded commands and counts a successfully submitted final chunk. */
     private:bool submit(FrameSlot& slot, bool final) {
         if (adapter.renderTriangles) {
             xe::endBatch(next);
         } else {
             *next++ = batchBufferEnd;
         }
-
-        auto signal = completionSignal(slot);
-        drm_xe_exec exec{};
-        exec.exec_queue_id = queueId;
-        exec.num_syncs = 1;
-        exec.syncs = reinterpret_cast<uintptr_t>(&signal);
-        exec.address = slot.address;
-        exec.num_batch_buffer = 1;
-        if (!callXe(fd, DRM_IOCTL_XE_EXEC, &exec, "EXEC") || !exportFence(slot)) {
+        if (!execute(slot, slot.address + (adapter.renderTriangles ? xe::frameBatchOffset : 0))) {
             return false;
         }
         slot.submission = ++submissions;
@@ -761,32 +769,35 @@ class XeSwapchain {
     private:GdkTexture* makeTexture(FrameSlot& slot, GtkPicture* picture, bool lease,
                                     bool& dmaBufEnabled) {
 #if GTK_CHECK_VERSION(4, 14, 0)
+        const uint64_t modifier = tiled ? I915_FORMAT_MOD_Y_TILED : DRM_FORMAT_MOD_LINEAR;
         if (lease && dmaBufEnabled && slot.image->dmaBuf >= 0) {
-            auto* display = gtk_widget_get_display(GTK_WIDGET(picture));
-            auto* formats = gdk_display_get_dmabuf_formats(display);
-            if (formats && gdk_dmabuf_formats_contains(formats, DRM_FORMAT_XRGB8888, DRM_FORMAT_MOD_LINEAR)) {
-                auto* builder = gdk_dmabuf_texture_builder_new();
-                gdk_dmabuf_texture_builder_set_display(builder, display);
-                gdk_dmabuf_texture_builder_set_width(builder, width);
-                gdk_dmabuf_texture_builder_set_height(builder, height);
-                gdk_dmabuf_texture_builder_set_fourcc(builder, DRM_FORMAT_XRGB8888);
-                gdk_dmabuf_texture_builder_set_modifier(builder, DRM_FORMAT_MOD_LINEAR);
-                gdk_dmabuf_texture_builder_set_n_planes(builder, 1);
-                gdk_dmabuf_texture_builder_set_fd(builder, 0, slot.image->dmaBuf);
-                gdk_dmabuf_texture_builder_set_stride(builder, 0, pitch);
+            if (!dmaBufBuilder) {
+                auto* display = gtk_widget_get_display(GTK_WIDGET(picture));
+                auto* formats = gdk_display_get_dmabuf_formats(display);
+                if (formats && gdk_dmabuf_formats_contains(formats, DRM_FORMAT_XRGB8888, modifier)) {
+                    dmaBufBuilder = gdk_dmabuf_texture_builder_new();
+                    gdk_dmabuf_texture_builder_set_display(dmaBufBuilder, display);
+                    gdk_dmabuf_texture_builder_set_width(dmaBufBuilder, width);
+                    gdk_dmabuf_texture_builder_set_height(dmaBufBuilder, height);
+                    gdk_dmabuf_texture_builder_set_fourcc(dmaBufBuilder, DRM_FORMAT_XRGB8888);
+                    gdk_dmabuf_texture_builder_set_modifier(dmaBufBuilder, modifier);
+                    gdk_dmabuf_texture_builder_set_n_planes(dmaBufBuilder, 1);
+                    gdk_dmabuf_texture_builder_set_stride(dmaBufBuilder, 0, pitch);
+                }
+            }
+            if (dmaBufBuilder) {
+                gdk_dmabuf_texture_builder_set_fd(dmaBufBuilder, 0, slot.image->dmaBuf);
                 auto* retained = new (std::nothrow) std::shared_ptr<FrameImage>(slot.image);
                 if (retained) {
                     GError* error = nullptr;
-                    auto* texture = gdk_dmabuf_texture_builder_build(builder, releaseImage, retained, &error);
-                    g_object_unref(builder);
+                    auto* texture = gdk_dmabuf_texture_builder_build(dmaBufBuilder, releaseImage, retained, &error);
                     if (texture) {
                         ++stats.dmabuf;
+                        stats.tiled += tiled;
                         return texture;
                     }
                     delete retained;
                     g_clear_error(&error);
-                } else {
-                    g_object_unref(builder);
                 }
             }
             dmaBufEnabled = false;
@@ -795,7 +806,20 @@ class XeSwapchain {
         GBytes* bytes;
         const size_t size = size_t(pitch) * height;
         auto* retained = lease ? new (std::nothrow) std::shared_ptr<FrameImage>(slot.image) : nullptr;
-        if (retained) {
+        if (tiled) {
+            delete retained;
+            auto* pixels = static_cast<unsigned char*>(g_malloc(size));
+            // Intel Y tiles store 16-byte columns consecutively across 32 rows.
+            for (unsigned y = 0; y < height; ++y) {
+                for (unsigned x = 0; x < pitch; x += 16) {
+                    const size_t offset = size_t(y / tileHeight) * pitch * tileHeight +
+                        (x / tileWidth) * 4096 + (x % tileWidth) * tileHeight + (y % tileHeight) * 16;
+                    std::memcpy(pixels + size_t(y) * pitch + x, slot.image->pixels + offset, 16);
+                }
+            }
+            bytes = g_bytes_new_take(pixels, size);
+            ++stats.copied;
+        } else if (retained) {
             bytes = g_bytes_new_with_free_func(slot.image->pixels, size, releaseImage, retained);
             ++stats.mapped;
         } else {
@@ -815,10 +839,14 @@ class XeSwapchain {
     private:int fd;
     private:const XeAdapter& adapter;
     private:FrameStats& stats;
+    private:bool tiled;
+#if GTK_CHECK_VERSION(4, 14, 0)
+    private:GdkDmabufTextureBuilder* dmaBufBuilder = nullptr;
+#endif
     private:size_t imageSize = 0;
     private:uint32_t vmId = 0;
     private:uint32_t queueId = 0;
-    private:std::array<FrameSlot, 3> slots{};
+    private:std::vector<FrameSlot> slots;
     private:FrameSlot* current = nullptr;
     private:uint32_t* next = nullptr;
     private:unsigned usedVertices = 0;
@@ -826,10 +854,6 @@ class XeSwapchain {
     private:uint64_t published = 0;
     private:GtkPicture* requestedPicture = nullptr;
     private:bool* enableDmabuf = nullptr;
-#ifdef OPENDX_XE_X11_PRESENT
-    private:xe::X11Presenter x11Presenter;
-    private:bool useX11 = g_strcmp0(std::getenv("OPENDX_XE_PRESENTER"), "gtk") != 0;
-#endif
 };
 
 /** Resolves the drawable dimensions and checks the implemented swap-chain settings. */
@@ -876,13 +900,6 @@ class XeDevice final : public D3D9DeviceBackend {
         gtk_picture_set_can_shrink(picture, TRUE);
         opendx_set_window_presenter(window, GTK_WIDGET(picture));
         tick = gtk_widget_add_tick_callback(GTK_WIDGET(picture), onTick, this, nullptr);
-#ifdef OPENDX_XE_X11_PRESENT
-        if (GDK_IS_X11_DISPLAY(gtk_widget_get_display(GTK_WIDGET(picture))) &&
-            swapchain->x11Enabled()) {
-            // The child can fully cover the native surface and stop its GTK frame clock.
-            x11Tick = g_timeout_add(16, onX11Tick, this);
-        }
-#endif
         parameters.hDeviceWindow = window;
         parameters.BackBufferWidth = swapchain->width;
         parameters.BackBufferHeight = swapchain->height;
@@ -893,9 +910,6 @@ class XeDevice final : public D3D9DeviceBackend {
 
     /** Releases the presenter and drains submitted GPU work before closing the DRM file. */
     public:~XeDevice() override {
-        if (x11Tick) {
-            g_source_remove(x11Tick);
-        }
         if (picture) {
             gtk_widget_remove_tick_callback(GTK_WIDGET(picture), tick);
             gtk_picture_set_paintable(picture, nullptr);
@@ -915,9 +929,10 @@ class XeDevice final : public D3D9DeviceBackend {
         if (std::getenv("OPENDX_XE_STATS")) {
             g_printerr("OpenDX xe: submitted=%" PRIu64 " completed=%" PRIu64
                        " waits=%" PRIu64 " wait_ns=%" PRIu64 " published=%" PRIu64
-                       " dmabuf=%" PRIu64 " mapped=%" PRIu64 " copied=%" PRIu64 " x11=%" PRIu64 "\n",
+                       " dmabuf=%" PRIu64 " mapped=%" PRIu64 " copied=%" PRIu64
+                       " tiled=%" PRIu64 "\n",
                        stats.submitted, stats.completed, stats.waits, stats.waitNanoseconds,
-                       stats.published, stats.dmabuf, stats.mapped, stats.copied, stats.x11);
+                       stats.published, stats.dmabuf, stats.mapped, stats.copied, stats.tiled);
         }
     }
 
@@ -936,7 +951,8 @@ class XeDevice final : public D3D9DeviceBackend {
             return result;
         }
         try {
-            auto replacement = std::make_unique<XeSwapchain>(fd, adapter, width, height, stats);
+            auto replacement = std::make_unique<XeSwapchain>(fd, adapter, width, height, stats,
+                adapter.renderTriangles && dmaBufEnabled && supportsTiledTarget(GTK_WIDGET(window)));
             if (!replacement->initialize()) {
                 healthy = false;
                 return E_FAIL;
@@ -988,31 +1004,10 @@ class XeDevice final : public D3D9DeviceBackend {
     /** Publishes completed work at the GTK frame clock's cadence. */
     private:static gboolean onTick(GtkWidget*, GdkFrameClock*, gpointer data) {
         auto& self = *static_cast<XeDevice*>(data);
-        if (!self.x11Tick || !self.useX11()) {
-            self.healthy = self.healthy && self.swapchain->requestPublish(self.picture, self.dmaBufEnabled);
-        }
+        self.healthy = self.healthy && self.swapchain->requestPublish(self.picture, self.dmaBufEnabled);
         return G_SOURCE_CONTINUE;
     }
 
-#ifdef OPENDX_XE_X11_PRESENT
-    /** Drives X11 Present when the child drawable covers the parent's GTK frame clock. */
-    private:static gboolean onX11Tick(gpointer data) {
-        auto& self = *static_cast<XeDevice*>(data);
-        if (self.useX11() && gtk_widget_get_visible(self.window)) {
-            self.healthy = self.healthy && self.swapchain->requestPublish(self.picture, self.dmaBufEnabled);
-        }
-        return G_SOURCE_CONTINUE;
-    }
-#endif
-
-    /** Reports whether this device can currently use the X11 timer for publication. */
-    private:bool useX11() const {
-#ifdef OPENDX_XE_X11_PRESENT
-        return swapchain->x11Enabled();
-#else
-        return false;
-#endif
-    }
 
     private:int fd = -1;
     private:XeAdapter adapter{};
@@ -1021,7 +1016,6 @@ class XeDevice final : public D3D9DeviceBackend {
     private:HWND window = nullptr;
     private:GtkPicture* picture = nullptr;
     private:guint tick = 0;
-    private:guint x11Tick = 0;
     private:mutable bool healthy = false;
     private:bool dmaBufEnabled = std::getenv("OPENDX_XE_NO_DMABUF") == nullptr;
 };

@@ -113,7 +113,7 @@ export OpenDX::OpenDX(
             winMain_r = 1;
             return;
         }
-        g_setenv("GSK_RENDERER", "cairo", FALSE);
+        gdk_set_allowed_backends("wayland");
         app = gtk_application_new(applicationId.c_str(), G_APPLICATION_NON_UNIQUE);
         if (!app) {
             winMain_r = 1;
@@ -364,9 +364,9 @@ void OpenDX::setDefaultConfig() {
     };
 
     #ifdef DEBUG
-        //if tty, force master
+        // A Wayland session can be started from a tty without taking DRM master.
         const char* term = std::getenv("TERM");
-        if (term != nullptr && strcmp(term, "linux") == 0) {
+        if (term && strcmp(term, "linux") == 0 && !std::getenv("WAYLAND_DISPLAY")) {
             //YELLOW COLOR
             std::cout << "\033[1;33m" 
                 << "ODX WARNING: You are running in a tty. "

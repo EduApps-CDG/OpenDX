@@ -10,9 +10,9 @@ namespace {
 
 // Gen12.1 command encoding follows the Intel graphics programmer's reference
 // and the Xe-LP packet layouts in IGT's lib/intel/genxml/gen120.xml.
-constexpr unsigned surfaceOffset = 4096;
-constexpr unsigned bindingOffset = surfaceOffset + 64;
-constexpr unsigned blendOffset = bindingOffset + 64;
+constexpr unsigned frameStateOffset = 4096;
+constexpr unsigned frameStateSize = 128;
+constexpr unsigned blendOffset = frameStateOffset + frameStateSize * maxFrameSlots;
 constexpr unsigned colorCalcOffset = blendOffset + 64;
 constexpr unsigned ccViewportOffset = colorCalcOffset + 64;
 constexpr unsigned sfViewportOffset = ccViewportOffset + 64;
@@ -83,13 +83,15 @@ void packAddress(uint32_t* words, uint64_t address) {
     words[1] = static_cast<uint32_t>(address >> 32);
 }
 
-/** Defines the linear BGRA render target and the state blocks referenced by the batch. */
-void writeRenderState(unsigned char* mapping, uint64_t framebuffer,
-                      unsigned width, unsigned height, unsigned pitch) {
-    std::memset(mapping + surfaceOffset, 0, vertexOffset - stateOffset - surfaceOffset);
+/** Defines one BGRA render target and its binding table in the shared state heap. */
+void writeRenderTarget(unsigned char* mapping, unsigned surfaceOffset, uint64_t framebuffer,
+                       unsigned width, unsigned height, unsigned pitch, bool tiled) {
     auto* surface = reinterpret_cast<uint32_t*>(mapping + surfaceOffset);
-    // 2D surface, linear tiling, 4x4 alignment, read/write render cache.
+    // 2D surface, 4x4 alignment, read/write render cache, optional Intel Y tiling.
     surface[0] = (1u << 29) | (bgra8Unorm << 18) | (1u << 16) | (1u << 14) | (1u << 8);
+    if (tiled) {
+        surface[0] |= 3u << 12;
+    }
     surface[1] = writeBackMocs << 24;
     surface[2] = ((height - 1) << 16) | (width - 1);
     surface[3] = pitch - 1;
@@ -97,7 +99,12 @@ void writeRenderState(unsigned char* mapping, uint64_t framebuffer,
     surface[7] = (4u << 25) | (5u << 22) | (6u << 19) | (7u << 16); // RGBA selectors.
     packAddress(surface + 8, framebuffer);
 
-    *reinterpret_cast<uint32_t*>(mapping + bindingOffset) = surfaceOffset;
+    *reinterpret_cast<uint32_t*>(mapping + surfaceOffset + 64) = surfaceOffset;
+}
+
+/** Initializes the immutable blend, viewport and shader data in the shared heap. */
+void writePipelineState(unsigned char* mapping) {
+    std::memset(mapping + frameStateOffset, 0, vertexOffset - stateOffset - frameStateOffset);
     auto* blend = reinterpret_cast<uint32_t*>(mapping + blendOffset);
     blend[1] = (1u << 26) | (17u << 21); // Source ONE, destination ZERO, blending disabled.
     blend[2] = 1u << 1; // Clamp source color to UNORM.
@@ -129,13 +136,16 @@ void emitStateBases(Batch& batch, uint64_t address) {
     batch.emit(0x7a000004, 6, {commandStreamerStall | stateAndVertexInvalidate});
 }
 
-/** Sets up the fixed-function vertex fetch for already-transformed D3D vertices. */
-void emitVertexState(Batch& batch, uint64_t vertexAddress, unsigned vertexCount) {
+/** Selects the vertex buffer recorded for this frame. */
+void emitVertexBuffer(Batch& batch, uint64_t vertexAddress) {
     auto* vb = batch.emit(0x78080003, 5); // 3DSTATE_VERTEX_BUFFERS.
     vb[1] = sizeof(RenderVertex) | (1u << 14) | (writeBackMocs << 16);
     packAddress(vb + 2, vertexAddress);
-    vb[4] = vertexCount * sizeof(RenderVertex);
+    vb[4] = vertexCapacity * sizeof(RenderVertex);
+}
 
+/** Sets up the fixed-function vertex fetch for already-transformed D3D vertices. */
+void emitVertexState(Batch& batch) {
     constexpr uint32_t validFloat4 = (1u << 25) | (rgba32Float << 16);
     constexpr uint32_t zeroComponents = 0x22220000;
     constexpr uint32_t sourceComponents = 0x11110000;
@@ -176,7 +186,6 @@ void emitRasterState(Batch& batch, unsigned width, unsigned height) {
     ps[7] = 6u << 16; // Varying setup data starts at r6.
     batch.emit(0x784d0000, 2, {1u << 30}); // 3DSTATE_PS_BLEND, writable RT.
     batch.emit(0x784f0000, 2, {(1u << 31) | (1u << 8)}); // 3DSTATE_PS_EXTRA, valid PS + attributes.
-    batch.emit(0x782a0000, 2, {bindingOffset}); // 3DSTATE_BINDING_TABLE_POINTERS_PS.
     batch.emit(0x782f0000, 2); // 3DSTATE_SAMPLER_STATE_POINTERS_PS.
     batch.emit(0x784e0002, 4); // 3DSTATE_WM_DEPTH_STENCIL, no depth test.
     auto* depth = batch.emit(0x78050006, 8, {7u << 29}); // 3DSTATE_DEPTH_BUFFER, null surface.
@@ -213,15 +222,26 @@ void emitShaderStages(Batch& batch) {
 
 } // namespace
 
-/** Writes the fixed pipeline commands and state once per frame slot. */
-uint32_t* prepareBatch(unsigned char* mapping, uint64_t address, uint64_t framebuffer,
-                       unsigned width, unsigned height, unsigned pitch) {
-    writeRenderState(mapping + stateOffset, framebuffer, width, height, pitch);
+/** Records the fixed pipeline once for the lifetime of the Xe render queue. */
+void preparePipeline(unsigned char* mapping, uint64_t address, unsigned width, unsigned height) {
+    writePipelineState(mapping + stateOffset);
     Batch batch(mapping);
     emitStateBases(batch, address + stateOffset);
     emitShaderStages(batch);
     emitRasterState(batch, width, height);
-    emitVertexState(batch, address + vertexOffset, vertexCapacity);
+    emitVertexState(batch);
+    batch.emit(0x05000000, 1); // MI_BATCH_BUFFER_END.
+}
+
+/** Records the target and vertex buffer changes unique to one frame slot. */
+uint32_t* prepareFrame(unsigned char* mapping, unsigned char* shared, unsigned slot,
+                       uint64_t address, uint64_t framebuffer, unsigned width, unsigned height,
+                       unsigned pitch, bool tiled) {
+    const unsigned surfaceOffset = frameStateOffset + slot * frameStateSize;
+    writeRenderTarget(shared + stateOffset, surfaceOffset, framebuffer, width, height, pitch, tiled);
+    Batch batch(mapping + frameBatchOffset);
+    batch.emit(0x782a0000, 2, {surfaceOffset + 64}); // 3DSTATE_BINDING_TABLE_POINTERS_PS.
+    emitVertexBuffer(batch, address + vertexOffset);
     return batch.cursor();
 }
 
@@ -232,12 +252,9 @@ void emitDraw(uint32_t*& next, unsigned first, unsigned count) {
     next = batch.cursor();
 }
 
-/** Makes render writes visible outside the 3D engine before signalling completion. */
+/** Terminates a batch. The Xe render queue flushes its caches before signalling the fence. */
 void endBatch(uint32_t*& next) {
-    Batch batch(reinterpret_cast<unsigned char*>(next));
-    batch.emit(0x7a000004, 6, {commandStreamerStall | renderTargetFlush | dataCacheFlush});
-    batch.emit(0x05000000, 1); // MI_BATCH_BUFFER_END.
-    next = batch.cursor();
+    *next++ = 0x05000000; // MI_BATCH_BUFFER_END.
 }
 
 } // namespace xe
