@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace xe {
+namespace intel {
 
 constexpr unsigned stateOffset = 64 * 1024;
 constexpr unsigned frameBatchOffset = 4096;
@@ -32,4 +32,4 @@ void emitDraw(uint32_t*& next, unsigned first, unsigned count);
 /** Terminates a batch. Xe flushes the color target before signalling completion. */
 void endBatch(uint32_t*& next);
 
-} // namespace xe
+} // namespace intel

@@ -6,6 +6,9 @@ class D3D9DeviceBackend {
     /** Releases the backend's device resources. */
     public:virtual ~D3D9DeviceBackend() = default;
 
+    /** Transfers an initialized backend to the Direct3D device. */
+    public:static void attach(IDirect3DDevice9& device, HWND window, D3D9DeviceBackend* backend);
+
     /** Fills the full color backbuffer with the supplied D3D color. */
     public:virtual HRESULT clear(D3DCOLOR color) = 0;
 

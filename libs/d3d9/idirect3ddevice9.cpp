@@ -11,6 +11,12 @@ IDirect3DDevice9::~IDirect3DDevice9() {
     delete backend;
 }
 
+/** Transfers backend ownership and records its presentation window. */
+void D3D9DeviceBackend::attach(IDirect3DDevice9& device, HWND window, D3D9DeviceBackend* backend) {
+    device.hFocusWindow = window;
+    device.backend = backend;
+}
+
 /** Increments the number of references to the device. */
 ULONG WINAPI IDirect3DDevice9::AddRef() {
     return __atomic_add_fetch(&references, 1, __ATOMIC_RELAXED);

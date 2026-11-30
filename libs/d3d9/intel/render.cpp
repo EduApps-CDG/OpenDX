@@ -5,7 +5,7 @@
 #include <cstring>
 #include <initializer_list>
 
-namespace xe {
+namespace intel {
 namespace {
 
 // Gen12.1 command encoding follows the Intel graphics programmer's reference
@@ -257,4 +257,4 @@ void endBatch(uint32_t*& next) {
     *next++ = 0x05000000; // MI_BATCH_BUFFER_END.
 }
 
-} // namespace xe
+} // namespace intel

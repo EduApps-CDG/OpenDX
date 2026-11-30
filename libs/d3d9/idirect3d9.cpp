@@ -18,6 +18,27 @@ IDirect3D9::~IDirect3D9() {
     }
 }
 
+namespace {
+
+using CreateNative = HRESULT (*)(int, D3DDEVTYPE, HWND, D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
+
+/** Loads a native factory and retains the module for the devices it creates. */
+CreateNative loadNativeFactory(const char* library, const char* symbol) {
+    void* module = dlopen(library, RTLD_NOW | RTLD_LOCAL);
+    if (!module) {
+        std::cerr << "ODX ERROR: " << dlerror() << std::endl;
+        return nullptr;
+    }
+    auto create = reinterpret_cast<CreateNative>(dlsym(module, symbol));
+    if (!create) {
+        std::cerr << "ODX ERROR: " << dlerror() << std::endl;
+        dlclose(module);
+    }
+    return create;
+}
+
+} // namespace
+
 /** Dispatches device creation to the backend for the selected DRM adapter. */
 export HRESULT WINAPI IDirect3D9::CreateDevice(
     UINT                  Adapter,
@@ -47,23 +68,14 @@ export HRESULT WINAPI IDirect3D9::CreateDevice(
     drmFreeVersion(version);
 
     if (driver == "xe") {
-        using CreateXe = HRESULT (*)(int, D3DDEVTYPE, HWND, D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
-        // Keep the module loaded while any device can call its backend code.
-        static CreateXe createXe = []() -> CreateXe {
-            void* module = dlopen("libd3d9_xe.so", RTLD_NOW | RTLD_LOCAL);
-            if (!module) {
-                std::cerr << "ODX ERROR: " << dlerror() << std::endl;
-                return nullptr;
-            }
-            auto create = reinterpret_cast<CreateXe>(dlsym(module, "odx_create_xe_device"));
-            if (!create) {
-                std::cerr << "ODX ERROR: " << dlerror() << std::endl;
-                dlclose(module);
-            }
-            return create;
-        }();
-        return createXe ? createXe(fd, DeviceType, hFocusWindow, pPresentationParameters,
-                                   ppReturnedDeviceInterface) : E_FAIL;
+        static const auto create = loadNativeFactory("libd3d9_xe.so", "odx_create_xe_device");
+        return create ? create(fd, DeviceType, hFocusWindow, pPresentationParameters,
+                               ppReturnedDeviceInterface) : E_FAIL;
+    }
+    if (driver == "i915") {
+        static const auto create = loadNativeFactory("libd3d9_i915.so", "odx_create_i915_device");
+        return create ? create(fd, DeviceType, hFocusWindow, pPresentationParameters,
+                               ppReturnedDeviceInterface) : E_FAIL;
     }
 
     if (hFocusWindow != nullptr) {
@@ -82,7 +94,7 @@ export HRESULT WINAPI IDirect3D9::CreateDevice(
     }
 
     const char* backend = nullptr;
-    if (driver == "i915" || driver == "vmwgfx") {
+    if (driver == "vmwgfx") {
         backend = driver.c_str();
     } else if (driver == "bochs-drm") {
         backend = "bochs";

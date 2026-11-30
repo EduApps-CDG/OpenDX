@@ -224,10 +224,9 @@ typedef struct D3DRECT {
 
 struct IDirect3DDevice9 : IUnknown {
     friend class IDirect3D9;
-    friend class IDirect3D9_i915;
+    friend class D3D9DeviceBackend;
     friend class IDirect3D9_vmwgfx;
     friend class IDirect3D9_bochs;
-    friend class IDirect3D9_xe;
 
     /** Constructs a device for initialization by a graphics backend. */
     public:IDirect3DDevice9();

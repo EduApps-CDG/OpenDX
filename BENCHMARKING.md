@@ -1,0 +1,115 @@
+# Benchmarking Direct3D 9
+
+The benchmark runs the same colored-square sample on OpenDX, Wine with DXVK, and Windows DirectX. FPS counts successful `Present` calls. Each result is the median of 30 one-second readings at one resolution, collected over three separate runs with two warm-up intervals per run. Use 640 × 480 and 1280 × 720 with immediate presentation.
+
+## Identify the GPU and build the sample
+
+On Linux, run from the repository root in a graphical Wayland session. Check which kernel driver owns each render node and make sure your user can open the selected node.
+
+```sh
+for node in /sys/class/drm/renderD*; do
+    device=$(readlink -f "$node/device")
+    printf '%s  %s  %s  %s:%s\n' \
+        "/dev/dri/${node##*/}" "${device##*/}" \
+        "$(basename "$(readlink -f "$device/driver")")" \
+        "$(cat "$device/vendor")" "$(cat "$device/device")"
+done
+lspci -nnk
+cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build -j
+```
+
+The historical `xe` result uses Intel UHD Graphics 770. The initial `i915` backend targets the Raptor Lake-S UHD 770 with PCI ID `8086:a780`. The active kernel driver has to match the backend under test. AMD and NVIDIA measurements can be collected once the corresponding OpenDX backends are available.
+
+Exercise the scenes on the desktop before measuring. In this example, set `node` to the actual render node from the inventory.
+
+```sh
+source ./setpath.sh
+node=/dev/dri/renderD128
+env -u DISPLAY GDK_BACKEND=wayland OPENDX_DRM_DEVICE="$node" \
+    OPENDX_DRM_STATS=1 OPENDX_SAMPLE_SCENE=triangle sample
+```
+
+Run again with `OPENDX_SAMPLE_SCENE=order` and `damage`. Look for one triangle in the first scene, only the second triangle over the new clear color in `order`, and a moving square with no stale pixels in `damage`. Resize the window and repeat with `OPENDX_DRM_NO_DMABUF=1` to exercise mapped-memory presentation. Save a screenshot and note any rendering errors. A passing benchmark also needs clean GPU completion and no new GPU resets in the host kernel log.
+
+## Measure OpenDX and Wine (DXVK)
+
+Start Weston in a separate terminal. For a multi-GPU host, set `DRI_PRIME` to the target GPU's PCI address as shown below. Confirm that the Weston log names the target GL renderer. [Mesa GPU selection](https://docs.mesa3d.org/envvars.html#envvar-DRI_PRIME)
+
+```sh
+DRI_PRIME=pci-0000_00_02_0 weston -B headless --renderer=gl --no-config \
+    --socket=wayland-opendx --width=1600 --height=900 --idle-time=0 \
+    --log=/tmp/opendx-weston.log
+```
+
+For Wine, use a prepared prefix with native Wayland support and build the Windows sample from the same checkout. For example, if the x86-64 MinGW toolchain is installed, run:
+
+```sh
+cmake -S . -B build-windows -DCMAKE_SYSTEM_NAME=Windows \
+    -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++ -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build-windows --target sample
+```
+
+Use a fresh results directory. Replace the driver, render node, and Vulkan device name with the values for your GPU. Record when the run starts so you can retain the kernel log for the measurement window. Get the Vulkan device name from `vulkaninfo --summary`. The runner pins Mesa Vulkan device selection to the selected PCI address and checks the adapter name DXVK reports at device creation. [DXVK device filters](https://github.com/doitsujin/dxvk#device-filter)
+
+```sh
+started=$(date +%s)
+env -u DISPLAY WAYLAND_DISPLAY=wayland-opendx python3 tests/benchmark_d3d9.py \
+    --driver i915 --render-node /dev/dri/renderD128 \
+    --optimized build/opendx/bin/sample \
+    --wine-prefix /path/to/wine-prefix --wine-sample build-windows/sample.exe \
+    --dxvk-dll /path/to/dxvk/x64/d3d9.dll --dxvk-device 'Vulkan device name' \
+    --logs /path/to/new-results
+journalctl -k --since "@$started" --no-pager > /path/to/new-results/kernel.log
+```
+
+Omit the four Wine and DXVK options to measure OpenDX alone. The runner stages the DXVK DLL beside a copy of the executable, rotates the runtime order between runs and saves the raw logs and `summary.csv`. Use `--trace` to collect separate DRM traces after the timed runs. OpenDX logs its selected render node, submitted and completed frames, publication count, and presentation paths. DXVK logs its selected adapter and present mode and uses a D3D event at the end to verify GPU completion.
+
+For a separate side-by-side preview on a Wayland desktop with Sway, run `DXVK_DLL=/path/to/dxvk/x64/d3d9.dll ./compare.sh`. Use the isolated runs for the README numbers.
+
+## Measure Windows DirectX
+
+The historical comparison uses Windows 10 on VirtualBox with Guest Additions, VBoxSVGA and 3D acceleration. Select the same host GPU and verify the selection in the VirtualBox log. Record the host GPU, the VirtualBox version and acceleration backend, plus the Windows build and WDDM adapter. A run on native Windows should be labeled as such.
+
+Copy `sample.exe` to a directory with its MinGW runtime DLLs if required. Run it on an interactive Windows desktop with an output large enough for a 1280 × 720 client window and its decorations. Use the Windows system Direct3D DLL. This PowerShell example runs all six samples and saves their logs. Change the output directory for each attempt.
+
+```powershell
+$env:OPENDX_SAMPLE_BENCHMARK = '1'
+$env:OPENDX_SAMPLE_GPU_DRAIN = '1'
+Remove-Item Env:OPENDX_SAMPLE_SCENE -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Path directx-results -ErrorAction Stop | Out-Null
+foreach ($run in 1..3) {
+    foreach ($size in '640x480', '1280x720') {
+        $env:OPENDX_SAMPLE_SIZE = $size
+        $base = "directx-results/${run}-$size"
+        $process = Start-Process .\sample.exe -PassThru `
+            -RedirectStandardOutput "$base.log" -RedirectStandardError "$base.err"
+        $null = $process.Handle
+        if (-not $process.WaitForExit(45000)) {
+            $process.Kill()
+            throw "Sample timed out. See $base.log and $base.err"
+        }
+        if ($process.ExitCode -ne 0) { throw "Sample failed. See $base.log and $base.err" }
+        $rows = @(Select-String -LiteralPath "$base.log" -Pattern "^$size interval=(\d+) frames=(\d+) seconds=[\d.]+ fps=([\d.]+)$")
+        $event = Select-String -LiteralPath "$base.log" -Pattern '^D3D event: completed=(\d+)$' | Select-Object -Last 1
+        $frames = ($rows | ForEach-Object { [int]$_.Matches[0].Groups[2].Value } | Measure-Object -Sum).Sum
+        if ((($rows | ForEach-Object { $_.Matches[0].Groups[1].Value }) -join ',') -ne '1,2,3,4,5,6,7,8,9,10' -or
+            -not $event -or [int]$event.Matches[0].Groups[1].Value -lt $frames) {
+            throw "Incomplete measurement or GPU drain. See $base.log"
+        }
+    }
+}
+$summary = foreach ($size in '640x480', '1280x720') {
+    $values = @(Select-String -Path "directx-results/*-$size.log" -Pattern "^$size interval=\d+ frames=\d+ seconds=[\d.]+ fps=([\d.]+)$" |
+        ForEach-Object { [double]::Parse($_.Matches[0].Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) } |
+        Sort-Object)
+    if ($values.Count -ne 30) { throw "Expected 30 readings at $size" }
+    [pscustomobject]@{ resolution = $size; median_fps = ($values[14] + $values[15]) / 2 }
+}
+$summary | Export-Csv directx-results/summary.csv -NoTypeInformation
+$summary | Format-Table
+```
+
+## Submit the report
+
+Include the OpenDX commit, GPU model and PCI ID, kernel and driver, GTK and Weston versions, and the Wine, DXVK and Windows versions used. Attach the Linux `summary.csv`, per-run logs and Weston log. For DirectX, attach the per-run logs, medians and the details of the Windows graphics stack. Include the scene check and relevant kernel log entries. Link the artifacts from the benchmark section of the README. Mark any missing runtime as **Pending measurement**.

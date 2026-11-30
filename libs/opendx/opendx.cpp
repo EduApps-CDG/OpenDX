@@ -150,11 +150,12 @@ static OpenDX_Device openGraphicsDevice(const std::string& path) {
 
     if (drmGetNodeTypeFromFd(fd) == DRM_NODE_RENDER) {
         drmVersionPtr version = drmGetVersion(fd);
-        const bool xe = version && std::string_view(version->name, version->name_len) == "xe";
+        const auto driver = version ? std::string_view(version->name, version->name_len) : std::string_view{};
+        const bool native = driver == "xe" || driver == "i915";
         if (version) {
             drmFreeVersion(version);
         }
-        if (xe) {
+        if (native) {
             return {fd, path, nullptr};
         }
     } else if (drmModeRes* resources = drmModeGetResources(fd)) {
@@ -165,7 +166,7 @@ static OpenDX_Device openGraphicsDevice(const std::string& path) {
     return {-1, {}, nullptr};
 }
 
-/** Chooses the first accessible KMS adapter, falling back to a Xe render node. */
+/** Chooses the first accessible KMS adapter, falling back to a supported render node. */
 export std::string OpenDX::getPreferredGraphics() {
     drmDevicePtr devices[32]{};
     const int count = drmGetDevices2(0, devices, 32);
@@ -200,9 +201,20 @@ export std::string OpenDX::getPreferredGraphics() {
     return path;
 }
 
-/** Opens the preferred adapter first and enumerates each remaining DRM device once. */
+/** Opens an explicit DRM device or enumerates the detected adapters with the preferred one first. */
 void OpenDX::initializeFds() {
     drmDevicePtr drmDevices[32]{};
+    if (const char* path = std::getenv("OPENDX_DRM_DEVICE"); path && *path) {
+        auto device = openGraphicsDevice(path);
+        devices = new OpenDX_Device[1];
+        if (device.fd >= 0) {
+            devices[device_count++] = std::move(device);
+        } else {
+            std::cerr << "ODX ERROR: Could not open requested DRM device " << path << std::endl;
+        }
+        return;
+    }
+
     const int count = drmGetDevices2(0, drmDevices, 32);
     devices = new OpenDX_Device[std::max(count, 0) + 1];
 
