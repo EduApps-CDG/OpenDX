@@ -1,16 +1,23 @@
 #include <iostream>
 #include <windows.h>
-#include "d3d9types.hpp"
-#include "d3d9helper.hpp"
-#include "d3d9.hpp"
+#include <config.hpp>
+#include <d3d9.h>
 #include "d3dobject.hpp"
 #include <winbase.h>
 #include <linux/kd.h>
 
+struct IDirect3D9Ex : public IDirect3D9 {
+public:
+    /** Initializes the extended Direct3D interface for the given SDK version. */
+    IDirect3D9Ex(UINT SDKVersion);
+};
+
+/** Delegates initialization to Direct3D 9. */
 export IDirect3D9Ex::IDirect3D9Ex(UINT SDKVersion):IDirect3D9(SDKVersion) {
 }
 
-export IDirect3D9* Direct3DCreate9(UINT SDKVersion) {
+/** Creates the Direct3D factory for the OpenDX SDK version. */
+export IDirect3D9* WINAPI Direct3DCreate9(UINT SDKVersion) {
 	HINSTANCE instance = NULL;
 	constexpr const UINT supported_sdk =  0x0900;
 

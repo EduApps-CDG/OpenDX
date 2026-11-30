@@ -1,10 +1,10 @@
 #include <config.hpp>
-#include "opendx.hpp"
+#include <opendx.h>
 #include "glib.h"
-#include "opendx_config.hpp"
 #include <windows.h>
 #include <gtk/gtk.h>
 #include <winuser.h>
+#include "win32_window.hpp"
 #include <iostream>
 #include <string>
 #include <drm/drm.h>
@@ -12,64 +12,22 @@
 #include <xf86drmMode.h>
 #include <fcntl.h>
 #include <fstream>
+#include <algorithm>
+#include <string_view>
+#include <unistd.h>
+#include <utility>
 
 using namespace std;
 
-/**
- * @brief Create a Window 
- * 
- * @return HWND 
- */
-export HWND CreateWindowExA(
-    DWORD extStyle,
-    LPCSTR className, //optional
-    LPCSTR title, //optional
-    DWORD style,
-    int x, //ignored. It's the user responsability to set the window position. (GTK4)
-    int y, //ignored. It's the user responsability to set the window position. (GTK4)
-    int width,
-    int height,
-    HWND parent, //optional
-    HMENU menu, //optional
-    HINSTANCE instance, //optional (Windows ignores it)
-    LPVOID param //optional
-) {
-    #ifdef DEBUG
-        std::cout << "libopendx.so: CreateWindowExA()" << std::endl;
-    #endif
+static OpenDX* LPDX = nullptr;
 
-    //if experimental_force_master is true, do not create the window and return nullptr
-    if (OpenDX_Config.experimental_force_master.value == "true") {
-        return nullptr;
-    }
-
-    GtkApplication* app = LPDX->getApplication();
-
-
-    GtkWidget* window = gtk_application_window_new(app);
-    if (title != nullptr) {
-        gtk_window_set_title(GTK_WINDOW(window), title);
-    }
-
-    gtk_window_set_default_size(GTK_WINDOW(window), width, height);
-
-    //style:
-    // TODO: Complete the list
-    if (!(style & WS_CAPTION)) {
-        gtk_window_set_title(GTK_WINDOW(window), "");
-    }
-    if (!(style & WS_SYSMENU)) {
-        gtk_window_set_deletable(GTK_WINDOW(window), false);
-    }
-    if (style & WS_VISIBLE) {
-        gtk_window_present(GTK_WINDOW(window));
-    }
-
-    // TODO: find a no-signal way
-    // g_signal_connect(window, "destroy", G_CALLBACK(on_window_destroy), NULL);
-
-    return window;
+/** Reports whether the experimental DRM master mode disables window creation. */
+bool opendx_has_windowed_mode() {
+    return OpenDX_Config.experimental_force_master.value != "true";
 }
+
+/** Resolves the configured card name to a DRM device path. */
+std::string loadConfig_preferred_card(std::string value);
 
 /**
  * @brief Aka ZeroMemory (Thanks Wine project)
@@ -81,105 +39,91 @@ export VOID WINAPI RtlZeroMemory(LPVOID dest, SIZE_T size) {
     memset(dest, 0, size);
 }
 
-export BOOL ShowWindow(HWND window, int nCmdShow) {
-    BOOL r = gtk_widget_get_visible(GTK_WIDGET(window));
-    gtk_window_present(GTK_WINDOW(window));
-    return r;
-}
+namespace {
 
-export BOOL DestroyWindow(HWND window) {
-    gtk_window_destroy(GTK_WINDOW(window));
-    return true;
-}
-
-export BOOL GetMessageA(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT wMsgFilterMax) {
-    GMainContext *context = g_main_context_default();
-    BOOL r = g_main_context_pending(context);
-
-
-   //i know this is wrong, but i need to get the sample working
-    if (r) {
-        g_main_context_iteration(NULL, true);
-    } else {
-        lpMsg->message = WM_QUIT;
-    }
-
-    return r;
-}
-
-export BOOL PeekMessageA(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT wMsgFilterMax, UINT wRemoveMsg) {
-    GMainContext *context = g_main_context_default();
-    BOOL r = g_main_context_pending(context);
-
-    //are there no more windows?
-    GListModel* toplevels = gtk_window_get_toplevels();
-    if (toplevels == nullptr || g_list_model_get_n_items(toplevels) == 0) {
-        lpMsg->message = WM_QUIT;
-        return r;
-    }
-
-    //is hWnd closed?
-    if (hWnd == nullptr || !gtk_widget_get_visible(GTK_WIDGET(hWnd))) {
-        lpMsg->message = WM_CLOSE;
-        return r;
-    }
-
-    return r;
-}
-
-struct OpenDX_SignalParam {
-    int (*WinMain)(HINSTANCE, HINSTANCE, LPSTR, int);
-    char* cmdline;
+struct WinMainInvocation {
+    int (*entry)(HINSTANCE, HINSTANCE, LPSTR, int);
+    std::string commandLine;
+    HINSTANCE instance;
+    int result = 1;
+    bool invoked = false;
 };
 
-/*
- * OpenDX utility class
- */
+/** Reconstructs WinMain's command line using the Windows quoting convention. */
+std::string makeCommandLine(int argc, char* argv[]) {
+    std::string result;
+    for (int index = 1; index < argc; ++index) {
+        if (index > 1) {
+            result += ' ';
+        }
+        const std::string_view argument(argv[index]);
+        const bool quote = argument.empty() || argument.find_first_of(" \t\"") != argument.npos;
+        if (quote) {
+            result += '"';
+        }
+        size_t backslashes = 0;
+        for (char ch : argument) {
+            if (ch == '\\') {
+                ++backslashes;
+                continue;
+            }
+            if (ch == '"') {
+                backslashes = 2 * backslashes + 1;
+            }
+            result.append(backslashes, '\\');
+            backslashes = 0;
+            result += ch;
+        }
+        result.append(quote ? 2 * backslashes : backslashes, '\\');
+        if (quote) {
+            result += '"';
+        }
+    }
+    return result;
+}
 
+/** Calls the Win32 entry point once on the GTK application thread. */
+void runWinMain(GApplication* application, gpointer data) {
+    auto& invocation = *static_cast<WinMainInvocation*>(data);
+    if (!invocation.invoked) {
+        invocation.invoked = true;
+        invocation.result = invocation.entry(invocation.instance, nullptr,
+                                             invocation.commandLine.data(), SW_SHOWNORMAL);
+        g_application_quit(application);
+    }
+}
+
+} // namespace
+
+/** Initializes DRM and runs the supplied Win32 entry point in the owned GTK application. */
 export OpenDX::OpenDX(
     int argc, char* argv[],
     int (*WinMain)(HINSTANCE, HINSTANCE, LPSTR, int),
     const OpenDX_ApplicationConfig* appConfig
-) {
-    this->loadConfig();
-    this->initializeFds();
+) : applicationId(appConfig && appConfig->ApplicationId ?
+                  appConfig->ApplicationId : "org.opendx.default") {
+    this->applicationConfig.ApplicationId = applicationId.c_str();
+    this->appConfig = &applicationConfig;
+    loadConfig();
+    initializeFds();
 
-    //If you're passing WinMain, you'll probably want to use CreateWindow for compatibility purposes
-    if (appConfig == nullptr) {
-        this->appConfig = new OpenDX_ApplicationConfig {
-            .ApplicationId = "org.opendx.default"
-        };
-    } else {
-        this->appConfig = appConfig;
-    }
-    DLOG("  Application created with ID: " << LPDX->appConfig->ApplicationId);
-    
-    //Converts argc and argv to WinMain params
-    char* cmdline = (char*) malloc(sizeof(char));
-    cmdline[0] = '\0';
-    
-    for (int i = 0; i < argc; i++) {
-        cmdline = (char*) realloc(cmdline, strlen(cmdline) + strlen(argv[i]) + 2);
-        strcat(cmdline, argv[i]);
-        if (i < argc - 1) {
-            strcat(cmdline, " ");
+    if (WinMain) {
+        if (!g_application_id_is_valid(applicationId.c_str())) {
+            g_warning("OpenDX: invalid GTK application ID: %s", applicationId.c_str());
+            winMain_r = 1;
+            return;
         }
-    }
-    
-    if (WinMain != nullptr) {
-        OpenDX_SignalParam param = {
-            .WinMain = WinMain,
-            .cmdline = cmdline
-        };
-        gtk_init();
-        this->app = gtk_application_new(LPDX->appConfig->ApplicationId, G_APPLICATION_DEFAULT_FLAGS);
-        g_application_register(G_APPLICATION(this->app), NULL, NULL);
-        auto activate = +[](GApplication* app, gpointer user_data) {
-            OpenDX_SignalParam* param = static_cast<OpenDX_SignalParam*>(user_data);
-            LPDX->winMain_r = (*param->WinMain)(nullptr,nullptr,param->cmdline,0);
-        };
-        g_signal_connect(this->app, "activate", G_CALLBACK(activate), &param);
-        g_application_run (G_APPLICATION (this->app), 0, NULL);
+        g_setenv("GSK_RENDERER", "cairo", FALSE);
+        app = gtk_application_new(applicationId.c_str(), G_APPLICATION_NON_UNIQUE);
+        if (!app) {
+            winMain_r = 1;
+            return;
+        }
+        WinMainInvocation invocation{WinMain, makeCommandLine(argc, argv), this};
+        const auto handler = g_signal_connect(app, "activate", G_CALLBACK(runWinMain), &invocation);
+        const int applicationResult = g_application_run(G_APPLICATION(app), 0, nullptr);
+        g_signal_handler_disconnect(app, handler);
+        winMain_r = invocation.invoked ? invocation.result : (applicationResult ? applicationResult : 1);
     }
 }
 
@@ -197,99 +141,106 @@ export int OpenDX::getReturnCode() {
     return winMain_r;
 }
 
-/**
- * search for the preferred graphics and return the it's name,
- * The selected graphics is equivalent to D3DADAPTER_DEFAULT
- */
+/** Opens a KMS adapter or a render-only adapter and transfers the resources to the caller. */
+static OpenDX_Device openGraphicsDevice(const std::string& path) {
+    int fd = open(path.c_str(), O_RDWR | O_CLOEXEC);
+    if (fd < 0) {
+        return {-1, {}, nullptr};
+    }
+
+    if (drmGetNodeTypeFromFd(fd) == DRM_NODE_RENDER) {
+        drmVersionPtr version = drmGetVersion(fd);
+        const bool xe = version && std::string_view(version->name, version->name_len) == "xe";
+        if (version) {
+            drmFreeVersion(version);
+        }
+        if (xe) {
+            return {fd, path, nullptr};
+        }
+    } else if (drmModeRes* resources = drmModeGetResources(fd)) {
+        return {fd, path, resources};
+    }
+
+    close(fd);
+    return {-1, {}, nullptr};
+}
+
+/** Chooses the first accessible KMS adapter, falling back to a Xe render node. */
 export std::string OpenDX::getPreferredGraphics() {
-    DLOG("libopendx.so: OpenDX::getPreferredGraphics()");
-    drmDevicePtr devices = nullptr;
-    int numDevices = drmGetDevices(&devices, 32);
-    DLOG("  Found " << numDevices << " devices");
+    drmDevicePtr devices[32]{};
+    const int count = drmGetDevices2(0, devices, 32);
+    if (count <= 0) {
+        return {};
+    }
 
-    std::string found_path = "";
+    std::string path;
+    for (int type : {DRM_NODE_PRIMARY, DRM_NODE_RENDER}) {
+        for (int i = 0; i < count; ++i) {
+            const auto* adapter = devices[i];
+            if (!(adapter->available_nodes & (1 << type))) {
+                continue;
+            }
 
-    for (int i = 0; i < numDevices; i++) {
-        char* node = devices[i].nodes[0];
-        DLOG("  Checking device " << node);
-
-        int fd = open(node, O_RDWR);
-        if (fd < 0) continue; // Não conseguiu abrir o dispositivo
-
-        drmModeRes* res = drmModeGetResources(fd);
-
-        if (res != nullptr) {
-            drmModeFreeResources(res);
-            close(fd);
-            DLOG("  Found preferred device: " << node);
-            found_path = node;
+            auto device = openGraphicsDevice(adapter->nodes[type]);
+            if (device.fd >= 0) {
+                path = std::move(device.path);
+                if (device.resources) {
+                    drmModeFreeResources(device.resources);
+                }
+                close(device.fd);
+                break;
+            }
+        }
+        if (!path.empty()) {
             break;
-        } else {
-            close(fd);
-            DLOG("  Failed to get resources from " << node);
         }
     }
 
-    return found_path;
+    drmFreeDevices(devices, count);
+    return path;
 }
 
+/** Opens the preferred adapter first and enumerates each remaining DRM device once. */
 void OpenDX::initializeFds() {
-    DLOG("libopendx.so: OpenDX::initializeFds()");
-    drmDevicePtr drmDevices = nullptr;
-    int numDevices = drmGetDevices(&drmDevices, 32);
-    OpenDX_Device* devices = new OpenDX_Device[numDevices];
+    drmDevicePtr drmDevices[32]{};
+    const int count = drmGetDevices2(0, drmDevices, 32);
+    devices = new OpenDX_Device[std::max(count, 0) + 1];
 
-    //init preferred card first
-    std::string preferred = OpenDX_Config.preferred_card.value;
-    DLOG("  Checking device " << preferred);
-    int pfsd = open(preferred.c_str(), O_RDWR);
-    drmModeRes* pres = drmModeGetResources(pfsd);
+    auto preferred = openGraphicsDevice(OpenDX_Config.preferred_card.value);
+    const std::string preferredPath = preferred.path;
+    if (preferred.fd >= 0) {
+        devices[device_count++] = std::move(preferred);
+    }
 
-    devices[0] = {
-        .fd = pfsd,
-        .path = preferred,
-        .resources = pres
-    };
-
-    bool found_preferred = false;
-    int count = 1;
-    for (int i = 1; i < numDevices; i++) {
-        char* node = drmDevices[i].nodes[0];
-
-        if (node == preferred) {
-            found_preferred = true;
-            continue; // Already initialized
-        }
-
-        DLOG("  Checking device " << node);
-
-        int fd = open(node, O_RDWR);
-        drmModeRes* res = drmModeGetResources(fd);
-
-        if (fd < 0 || res == nullptr) {
-            DLOG("  Failed to open or get resources from " << node);
+    for (int i = 0; i < count; ++i) {
+        const auto* adapter = drmDevices[i];
+        const char* primary = (adapter->available_nodes & (1 << DRM_NODE_PRIMARY)) ?
+            adapter->nodes[DRM_NODE_PRIMARY] : nullptr;
+        const char* render = (adapter->available_nodes & (1 << DRM_NODE_RENDER)) ?
+            adapter->nodes[DRM_NODE_RENDER] : nullptr;
+        if ((primary && preferredPath == primary) || (render && preferredPath == render)) {
             continue;
         }
 
-        int index = found_preferred ? i : i + 1;
-        devices[index] = {
-            .fd = fd,
-            .path = node,
-            .resources = res
-        };
-
-        DLOG("  Initialized device " << node << " with fd " << fd);
-        count++;
+        auto device = primary ? openGraphicsDevice(primary) : OpenDX_Device{-1, {}, nullptr};
+        if (device.fd < 0 && render) {
+            device = openGraphicsDevice(render);
+        }
+        if (device.fd >= 0) {
+            devices[device_count++] = std::move(device);
+        }
     }
-
-    this->devices = devices;
-    this->device_count = count;
+    if (count > 0) {
+        drmFreeDevices(drmDevices, count);
+    }
 }
 
+/** Returns the active OpenDX instance. */
 OpenDX* OpenDX::getInstance() {
     return LPDX;
 }
 
+/** Frees KMS resources and closes each successfully opened adapter. */
 void OpenDX::deinitializeFds() {
     DLOG("libopendx.so: OpenDX::deinitializeFds()");
     if (this->devices != nullptr) {
@@ -297,7 +248,9 @@ void OpenDX::deinitializeFds() {
         // Check if devices[x] itself is valid (not a nullptr or invalid struct)
         while (this->device_count > x) {
             std::string msg = "  Closed device " + this->devices[x].path + " with fd " + std::to_string(this->devices[x].fd);
-            drmModeFreeResources(this->devices[x].resources);
+            if (this->devices[x].resources) {
+                drmModeFreeResources(this->devices[x].resources);
+            }
             close(this->devices[x].fd);
             DLOG(msg);
             x++;
@@ -307,8 +260,9 @@ void OpenDX::deinitializeFds() {
     }
 }
 
+/** Returns an opened adapter, or an invalid descriptor for an unavailable index. */
 OpenDX_Device OpenDX::getDevice(int index) {
-    if (this->devices != nullptr) { // Seg fault here
+    if (devices && index >= 0 && index < device_count) {
         return this->devices[index];
     } else {
         return OpenDX_Device{-1, "", nullptr};
@@ -317,8 +271,16 @@ OpenDX_Device OpenDX::getDevice(int index) {
 
 
 
+/** Destroys the owned GTK application before closing the runtime's DRM descriptors. */
 OpenDX::~OpenDX() {
-    this->deinitializeFds();
+    if (app) {
+        opendx_release_windows();
+        g_object_unref(app);
+    }
+    deinitializeFds();
+    if (LPDX == this) {
+        LPDX = nullptr;
+    }
 }
 
 /**
@@ -344,8 +306,8 @@ export void OpenDX::loadConfig() {
     };
     
     //read ~/.config/opendx/opendx.conf
-    char* home = getenv("HOME") ?: (char*) "~";
-    char* config = "/.config/opendx/opendx.conf";
+    const char* home = getenv("HOME") ?: "~";
+    const char* config = "/.config/opendx/opendx.conf";
     std::string path = std::string(home) + std::string(config);
 
     ifstream file = ifstream(path);
@@ -358,7 +320,7 @@ export void OpenDX::loadConfig() {
     std::string line;
     while (std::getline(file, line)) {
         //ini standard (with comments)
-        if (line[0] == ';' || line[0] == '#' || line[0] == '\n') {
+        if (line.empty() || line[0] == ';' || line[0] == '#') {
             continue;
         }
 
@@ -431,23 +393,16 @@ export GdkPixbuf* OpenDX::createPixbuf(uint32_t* framebuffer, int width, int hei
     return pixbuf;
 }
 
+/** Checks that the configured path is an accessible graphics adapter. */
 std::string loadConfig_preferred_card(std::string value) {
-    DLOG("libopendx.so: loadConfig_preferred_card()");
-
-    int fd = open(value.c_str(), O_RDWR, 0);
-    if (fd < 0) {
-        DLOG("  Failed to open " << value << ".");
+    auto device = openGraphicsDevice(value);
+    if (device.fd < 0) {
         return LPDX->getPreferredGraphics();
     }
-
-    drmModeRes* res = drmModeGetResources(fd);
-    if (res == nullptr) {
-        DLOG("  Failed to get resources from " << value << ". Not a DRM device.");
-        return LPDX->getPreferredGraphics();
+    if (device.resources) {
+        drmModeFreeResources(device.resources);
     }
-    drmModeFreeResources(res);
-    close(fd);
-    
+    close(device.fd);
     return value;
 }
 

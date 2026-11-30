@@ -1,28 +1,20 @@
-/**
- * Production "d3d9.h" file.
- * 
- * TODO: Auto-generate this file from internal headers.
- */
-#ifndef _D3D9_H
-#define _D3D9_H
-#include <windows.h>
-#include <winerror.h>
+#pragma once
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <thread>
 #include <unknwn.h>
 
-UINT D3D_SDK_VERSION = 0x0900;
+// The SDK version used by OpenDX applications.
+inline UINT D3D_SDK_VERSION = 0x0900;
+
 #define D3DCREATE_PUREDEVICE                    0x00000010L
 #define D3DCREATE_SOFTWARE_VERTEXPROCESSING     0x00000020L
 #define D3DCREATE_HARDWARE_VERTEXPROCESSING     0x00000040L
 #define D3DCREATE_MIXED_VERTEXPROCESSING        0x00000080L
 
-
 #define D3DADAPTER_DEFAULT 0
-
-//not sure if this goes here.
-/*#define API_ENTER_NO_LOCK() \
-    do { \
-        InterlockedIncrement(&g_nInsideAPI); \
-    } while (false)*/
 
 #ifdef _DEBUG
 #define DXGASSERT(exp) do { \
@@ -38,7 +30,6 @@ UINT D3D_SDK_VERSION = 0x0900;
 #define MAKEFOURCC(ch0, ch1, ch2, ch3)                              \
                 ((DWORD)(BYTE)(ch0) | ((DWORD)(BYTE)(ch1) << 8) |   \
                 ((DWORD)(BYTE)(ch2) << 16) | ((DWORD)(BYTE)(ch3) << 24 ))
-
 
 typedef enum {
     REF_EXTERNAL  = 0,
@@ -196,51 +187,134 @@ struct D3DPRESENT_PARAMETERS {
 };
 typedef struct D3DPRESENT_PARAMETERS D3DPRESENT_PARAMETERS, *LPD3DPRESENT_PARAMETERS;
 
-struct IDirect3DDevice9 {
-    IDirect3DDevice9();
-
-    virtual HRESULT QueryInterface(REFIID riid, void** ppvObj);
-    virtual ULONG AddRef();
-    virtual ULONG Release();
-
-    HRESULT Clear(DWORD Count, const void/*D3DRECT*/ *pRects, DWORD Flags, int/*D3DCOLOR*/ Color, float Z, DWORD Stencil);
-    HRESULT Present(const RECT* pSourceRect, const RECT* pDestRect, HWND hDestWindowOverride, const void/*RGNDATA*/* pDirtyRegion);
-};
-typedef struct IDirect3DDevice9 *LPDIRECT3DDEVICE9, *PDIRECT3DDEVICE9;
-
-/**
- * Defines device types
- */
+/** Defines the type of Direct3D device to create. */
 typedef enum D3DDEVTYPE {
-  D3DDEVTYPE_HAL          = 1,
-  D3DDEVTYPE_NULLREF      = 4,
-  D3DDEVTYPE_REF          = 2,
-  D3DDEVTYPE_SW           = 3,
-  D3DDEVTYPE_FORCE_DWORD  = 0xffffffff
+    D3DDEVTYPE_HAL          = 1,
+    D3DDEVTYPE_NULLREF      = 4,
+    D3DDEVTYPE_REF          = 2,
+    D3DDEVTYPE_SW           = 3,
+    D3DDEVTYPE_FORCE_DWORD  = 0xffffffff
 } D3DDEVTYPE, *LPD3DDEVTYPE;
 
-struct IDirect3D9 : public IUnknown {
-	IDirect3D9(UINT SDKVersion);
+class D3D9DeviceBackend;
 
-    HRESULT QueryInterface(REFIID riid, void** ppvObj);
-    ULONG AddRef();
-    ULONG Release();
+using D3DCOLOR = std::uint32_t;
+constexpr DWORD D3DCLEAR_TARGET = 0x00000001;
+constexpr UINT D3DPRESENT_INTERVAL_IMMEDIATE = 0x80000000u;
+constexpr DWORD D3DFVF_XYZRHW = 0x004;
+constexpr DWORD D3DFVF_DIFFUSE = 0x040;
+constexpr HRESULT D3D_OK = S_OK;
+constexpr HRESULT D3DERR_DEVICELOST = static_cast<HRESULT>(0x88760868);
+constexpr HRESULT D3DERR_DEVICENOTRESET = static_cast<HRESULT>(0x88760869);
+constexpr HRESULT D3DERR_INVALIDCALL = static_cast<HRESULT>(0x8876086c);
 
-	HRESULT CreateDevice(
-		UINT                  Adapter,
-		D3DDEVTYPE            DeviceType,
-		HWND                  hFocusWindow,
-		DWORD                 BehaviorFlags,
-		D3DPRESENT_PARAMETERS *pPresentationParameters,
-		IDirect3DDevice9      **ppReturnedDeviceInterface
-	);
+typedef enum _D3DPRIMITIVETYPE {
+    D3DPT_POINTLIST = 1,
+    D3DPT_LINELIST = 2,
+    D3DPT_LINESTRIP = 3,
+    D3DPT_TRIANGLELIST = 4,
+    D3DPT_TRIANGLESTRIP = 5,
+    D3DPT_TRIANGLEFAN = 6,
+    D3DPT_FORCE_DWORD = 0x7fffffff
+} D3DPRIMITIVETYPE;
 
-private:
-	DWORD m_cRef;
+typedef struct D3DRECT {
+    LONG x1, y1, x2, y2;
+} D3DRECT;
 
-    // Define other methods required by IDirect3D9 interface
+struct IDirect3DDevice9 : IUnknown {
+    friend class IDirect3D9;
+    friend class IDirect3D9_i915;
+    friend class IDirect3D9_vmwgfx;
+    friend class IDirect3D9_bochs;
+    friend class IDirect3D9_xe;
+
+    /** Constructs a device for initialization by a graphics backend. */
+    public:IDirect3DDevice9();
+
+    /** Destroys the device and releases its backend resources. */
+    public:~IDirect3DDevice9();
+
+    /** A device has exclusive ownership of its backend. */
+    public:IDirect3DDevice9(const IDirect3DDevice9&) = delete;
+
+    /** A device's backend cannot be copied into another device. */
+    public:IDirect3DDevice9& operator=(const IDirect3DDevice9&) = delete;
+
+    /** Adds a reference to this Direct3D device. */
+    public:ULONG WINAPI AddRef();
+
+    /** Releases a reference and destroys the device at zero. */
+    public:ULONG WINAPI Release();
+
+    /** Returns the status of the graphics device and whether it can be reset. */
+    public:HRESULT WINAPI TestCooperativeLevel();
+
+    /** Recreates the backbuffer and restores the default state on the creation thread. */
+    public:HRESULT WINAPI Reset(D3DPRESENT_PARAMETERS* parameters);
+
+    /** Starts a scene on the device. */
+    public:HRESULT WINAPI BeginScene();
+
+    /** Ends the current scene. */
+    public:HRESULT WINAPI EndScene();
+
+    /** Selects the fixed-function layout used by subsequent draw calls. */
+    public:HRESULT WINAPI SetFVF(DWORD format);
+
+    /** Draws the supplied primitives synchronously from user memory. */
+    public:HRESULT WINAPI DrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT primitiveCount,
+                                          const void* vertices, UINT stride);
+
+    /** Clears the whole color backbuffer when the backend supports it. */
+    public:HRESULT WINAPI Clear(DWORD Count, const D3DRECT* pRects, DWORD Flags,
+                  D3DCOLOR Color, float Z, DWORD Stencil);
+
+    /** Presents the frame to the requested window or the device's focus window. */
+    public:HRESULT WINAPI Present(const RECT* pSourceRect, const RECT* pDestRect,
+                    HWND hDestWindowOverride, const void* pDirtyRegion);
+
+    private:uint32_t* framebuffer = nullptr;
+    private:HWND hFocusWindow;
+    private:D3D9DeviceBackend* backend = nullptr;
+    private:ULONG references = 1;
+    private:DWORD vertexFormat = 0;
+    private:bool inScene = false;
+    private:const std::thread::id owner = std::this_thread::get_id();
 };
-typedef struct IDirect3D9 *LPDIRECT3D9, *PDIRECT3D9;
-IDirect3D9* Direct3DCreate9(UINT SDKVersion);
+typedef IDirect3DDevice9 *LPDIRECT3DDEVICE9, *PDIRECT3DDEVICE9;
 
-#endif
+struct IDirect3D9 : public IUnknown {
+    /** Initializes Direct3D for the given SDK version. */
+    public:IDirect3D9(UINT SDKVersion);
+
+    /** Releases the reference to the cached device used by legacy backends. */
+    public:~IDirect3D9();
+
+    /** Queries an interface by ID. */
+    public:HRESULT WINAPI QueryInterface(REFIID riid, void** ppvObj);
+
+    /** Increments and returns the reference count. */
+    public:ULONG WINAPI AddRef();
+
+    /** Releases a reference and destroys the Direct3D object at zero. */
+    public:ULONG WINAPI Release();
+
+    /** Creates or retrieves the device for the supplied presentation parameters. */
+    public:HRESULT WINAPI CreateDevice(
+        UINT Adapter,
+        D3DDEVTYPE DeviceType,
+        HWND hFocusWindow,
+        DWORD BehaviorFlags,
+        D3DPRESENT_PARAMETERS* pPresentationParameters,
+        IDirect3DDevice9** ppReturnedDeviceInterface
+    );
+
+    private:ULONG m_cRef;
+    private:IDirect3DDevice9* m_device;
+    private:HWND m_hFocusWindow;
+};
+typedef IDirect3D9 *LPDIRECT3D9, *PDIRECT3D9;
+
+/** Creates a Direct3D instance for a supported SDK version, or returns nullptr. */
+IDirect3D9* WINAPI Direct3DCreate9(UINT SDKVersion);

@@ -1,5 +1,5 @@
 #include <config.hpp>
-#include "idirect3ddevice9.hpp"
+#include <d3d9.h>
 
 export class D3DObject {
     public:

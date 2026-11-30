@@ -1,5 +1,5 @@
 #pragma once
-#include "idirect3ddevice9.hpp"
+#include <d3d9.h>
 
 class D3DObject {
     public:D3DObject(IDirect3DDevice9* device);

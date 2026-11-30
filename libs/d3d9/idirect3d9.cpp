@@ -1,85 +1,25 @@
 #include <config.hpp>
 #include <opendx.h>
-#include "d3d9types.hpp"
-#include "idirect3d9.hpp"
+#include <d3d9.h>
 #include <iostream>
 #include <string>
-#include <sys/ioctl.h>
-#include <fcntl.h>
-#include <unistd.h>
-#include <drm/drm.h>
+#include <climits>
 #include <xf86drm.h>
-#include <xf86drmMode.h>
 #include <dlfcn.h>
 
-export IDirect3D9::IDirect3D9(UINT SDKVersion) {
-	#ifdef DEBUG
-		std::cout << "libd3d9.so: IDirect3D9::IDirect3D9()" << std::endl;
-	#endif
-
-	//Create connection with DRM
-	OpenDX* odx = OpenDX::getInstance();
-	OpenDX_Device odxDevice = odx->getDevice(D3DADAPTER_DEFAULT);
-	int fd = odxDevice.fd;
-
-	if (fd < 0) {
-		std::cerr << "\033[1;31m" //RED BOLD
-			<< "ODX ERROR: Failed to open /dev/dri/card0. Please check if you have the proper permissions to access the device." << std::endl
-			<< "IDirect3D9 fails and returns NULL.\033[0;0m" << std::endl
-			<< std::endl;
-
-		return;
-	}
-
-	//check if the device is Hardware or Software (Does DirectX have this check?)
-	uint64_t gpuType;
-	int ioctlResult = drmGetCap(fd,DRM_CAP_DUMB_BUFFER,&gpuType); //ioctl(fd, DRM_IOCTL_GET_CAP, &gpuType);
-
-	if (ioctlResult != 0) {
-		std::cerr << "\033[1;31m"
-			<< "ODX ERROR: Failed to get device info" << std::endl
-			<< "IDirect3D9 fails and returns NULL.\033[0;0m" << std::endl
-			<< std::endl;
-
-		perror("ioctl");
-		return;
-	}
-
-
-	#ifdef DEBUG
-        //get device vendor id:
-        drmVersion* version = drmGetVersion(fd);
-		std::cout << "\033[1;32m" //GREEN BOLD
-			<< "ODX INFO: Device \"" << version->name << " (" << version->desc << ' ' << version->version_minor << '.' << version->version_patchlevel << ')' << "\" is " << (gpuType == DRM_CAP_DUMB_BUFFER ? "Software" : "Hardware") << std::endl
-			<< "\033[0;0m" << std::endl;
-	#endif
-
-	D3DDEVTYPE deviceType = D3DDEVTYPE::D3DDEVTYPE_NULLREF;
-
-	//WRONG:
-	if (gpuType == DRM_CAP_DUMB_BUFFER) {
-		deviceType = D3DDEVTYPE::D3DDEVTYPE_HAL;
-	} else {
-		deviceType = D3DDEVTYPE::D3DDEVTYPE_SW;
-	}
-
-	IDirect3DDevice9* device;
-	D3DPRESENT_PARAMETERS pp = D3DPRESENT_PARAMETERS();
-
-	// Causing creation of 2 buffers
-	// this->CreateDevice(
-	// 	D3DADAPTER_DEFAULT,
-	// 	deviceType,
-	// 	NULL, // TODO
-	// 	0, // TODO
-	// 	&pp, // TODO
-	// 	&device
-	// );
-
-	// this->base = new IDirect3D9_Base(FALSE);
+/** Initializes the Direct3D object. DRM is opened by OpenDX and selected at device creation. */
+export IDirect3D9::IDirect3D9(UINT) : IUnknown{}, m_cRef(1), m_device(nullptr), m_hFocusWindow(nullptr) {
 }
 
-export HRESULT IDirect3D9::CreateDevice(
+/** Releases the legacy backend's cached device without affecting the caller's reference. */
+IDirect3D9::~IDirect3D9() {
+    if (m_device) {
+        m_device->Release();
+    }
+}
+
+/** Dispatches device creation to the backend for the selected DRM adapter. */
+export HRESULT WINAPI IDirect3D9::CreateDevice(
     UINT                  Adapter,
     D3DDEVTYPE            DeviceType,
     HWND                  hFocusWindow,
@@ -87,121 +27,112 @@ export HRESULT IDirect3D9::CreateDevice(
     D3DPRESENT_PARAMETERS *pPresentationParameters,
     IDirect3DDevice9      **ppReturnedDeviceInterface
 ) {
-	//complete presentation parameters
-	if (hFocusWindow != NULL) {
-		this->m_hFocusWindow = hFocusWindow;
-		pPresentationParameters->hDeviceWindow = hFocusWindow;
-		int width, height;
-		gtk_window_get_default_size(GTK_WINDOW(hFocusWindow), &width, &height);
-		pPresentationParameters->BackBufferWidth = width;
-		pPresentationParameters->BackBufferHeight = height;
-		DLOG("size { w: " << pPresentationParameters->BackBufferWidth << ", h: " << pPresentationParameters->BackBufferHeight << " }");
-	}
+    if (!pPresentationParameters || !ppReturnedDeviceInterface) {
+        return E_POINTER;
+    }
+    *ppReturnedDeviceInterface = nullptr;
 
-	if (this->m_device != nullptr) {
-		*ppReturnedDeviceInterface = this->m_device;
-		return S_OK;
-	}
+    OpenDX* odx = OpenDX::getInstance();
+    if (!odx || Adapter > INT_MAX) {
+        return E_INVALIDARG;
+    }
 
-	DLOG("IDirect3D9::CreateDevice(\n" <<
-		"    Adapter: " << Adapter << ",\n" <<
-		"    DeviceType: " << DeviceType << ",\n" <<
-		"    hFocusWindow: " << hFocusWindow << ",\n" <<
-		"    BehaviorFlags: " << BehaviorFlags << ",\n" <<
-		"    pPresentationParameters: {" << "\n" <<
-		"        BackBufferWidth: " << pPresentationParameters->BackBufferWidth << ",\n" <<
-		"        BackBufferHeight: " << pPresentationParameters->BackBufferHeight << ",\n" <<
-		"    }" <<
-		"\n)"
-	);
+    int fd = odx->getDevice(Adapter).fd;
+    drmVersionPtr version = fd >= 0 ? drmGetVersion(fd) : nullptr;
+    if (!version) {
+        std::cerr << "ODX ERROR: Could not query the selected DRM adapter." << std::endl;
+        return E_FAIL;
+    }
+    std::string driver(version->name, version->name_len);
+    drmFreeVersion(version);
 
-	OpenDX* odx = OpenDX::getInstance();
-	OpenDX_Device odxDevice = odx->getDevice(Adapter);
-	int fd = odxDevice.fd;
+    if (driver == "xe") {
+        using CreateXe = HRESULT (*)(int, D3DDEVTYPE, HWND, D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
+        // Keep the module loaded while any device can call its backend code.
+        static CreateXe createXe = []() -> CreateXe {
+            void* module = dlopen("libd3d9_xe.so", RTLD_NOW | RTLD_LOCAL);
+            if (!module) {
+                std::cerr << "ODX ERROR: " << dlerror() << std::endl;
+                return nullptr;
+            }
+            auto create = reinterpret_cast<CreateXe>(dlsym(module, "odx_create_xe_device"));
+            if (!create) {
+                std::cerr << "ODX ERROR: " << dlerror() << std::endl;
+                dlclose(module);
+            }
+            return create;
+        }();
+        return createXe ? createXe(fd, DeviceType, hFocusWindow, pPresentationParameters,
+                                   ppReturnedDeviceInterface) : E_FAIL;
+    }
 
-	drmVersion* version = drmGetVersion(fd);
-    if (version == nullptr) {
-        std::cerr << "\033[1;31m" //RED BOLD
-            << "ODX ERROR: Failed to get device info" << std::endl
-            << "IDirect3DC9::CreateDevice fails and returns NULL.\033[0;0m" << std::endl
-            << std::endl;
+    if (hFocusWindow != nullptr) {
+        m_hFocusWindow = hFocusWindow;
+        pPresentationParameters->hDeviceWindow = hFocusWindow;
+        int width, height;
+        gtk_window_get_default_size(GTK_WINDOW(hFocusWindow), &width, &height);
+        pPresentationParameters->BackBufferWidth = width;
+        pPresentationParameters->BackBufferHeight = height;
+    }
+
+    if (m_device != nullptr) {
+        m_device->AddRef();
+        *ppReturnedDeviceInterface = m_device;
+        return S_OK;
+    }
+
+    const char* backend = nullptr;
+    if (driver == "i915" || driver == "vmwgfx") {
+        backend = driver.c_str();
+    } else if (driver == "bochs-drm") {
+        backend = "bochs";
+    } else {
+        std::cerr << "ODX ERROR: Driver library for " << driver << " not found." << std::endl;
         return E_FAIL;
     }
 
-	#ifdef DEBUG
-		#define mode RTLD_LAZY
-	#else
-		#define mode RTLD_NOW
-	#endif
+    using CreateLegacy = IDirect3DDevice9* (*)(IDirect3D9*, UINT, D3DDEVTYPE, HWND, DWORD,
+                                               D3DPRESENT_PARAMETERS*);
+    std::string library = std::string("libd3d9_") + backend + ".so";
+    std::string symbol = std::string("odx_create_") + backend + "_device";
+    void* module = dlopen(library.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (!module) {
+        std::cerr << "ODX ERROR: " << dlerror() << std::endl;
+        return E_FAIL;
+    }
+    auto create = reinterpret_cast<CreateLegacy>(dlsym(module, symbol.c_str()));
+    if (!create) {
+        std::cerr << "ODX ERROR: " << dlerror() << std::endl;
+        dlclose(module);
+        return E_FAIL;
+    }
 
-	if (strcmp(version->name, "i915") == 0) { //Intel GPU
-		void* handle = dlopen("libd3d9_i915.so", mode);
-		if (!handle) {
-			DLOG("  Failed to load libd3d9_i915.so");
-			return E_FAIL;
-		}
-		using CreateFn = IDirect3DDevice9* (*)(IDirect3D9*, UINT, D3DDEVTYPE, HWND, DWORD, D3DPRESENT_PARAMETERS*);
-		CreateFn createDevice = reinterpret_cast<CreateFn>(dlsym(handle, "odx_create_i915_device"));
-		if (!createDevice) {
-			DLOG("  Failed to locate odx_create_i915_device in libd3d9_i915.so");
-			return E_FAIL;
-		}
-		this->m_device = createDevice(this, Adapter, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters);
-		*ppReturnedDeviceInterface = this->m_device;
-		return S_OK;
-	} else if (strcmp(version->name, "vmwgfx") == 0) { //VMware virtual GPU
-		void* handle = dlopen("libd3d9_vmwgfx.so", mode);
-		if (!handle) {
-			DLOG("  Failed to load libd3d9_vmwgfx.so");
-			return E_FAIL;
-		}
-		using CreateFn = IDirect3DDevice9* (*)(IDirect3D9*, UINT, D3DDEVTYPE, HWND, DWORD, D3DPRESENT_PARAMETERS*);
-		CreateFn createDevice = reinterpret_cast<CreateFn>(dlsym(handle, "odx_create_vmwgfx_device"));
-		if (!createDevice) {
-			DLOG("  Failed to locate odx_create_vmwgfx_device in libd3d9_vmwgfx.so");
-			return E_FAIL;
-		}
-		this->m_device = createDevice(this, Adapter, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters);
-		*ppReturnedDeviceInterface = this->m_device;
-		return S_OK;
-	} else if (strcmp(version->name, "bochs-drm") == 0) { //Bochs virtual GPU
-		void* handle = dlopen("libd3d9_bochs.so", mode);
-		if (!handle) {
-			DLOG("  Failed to load libd3d9_bochs.so");
-			return E_FAIL;
-		}
-		using CreateFn = IDirect3DDevice9* (*)(IDirect3D9*, UINT, D3DDEVTYPE, HWND, DWORD, D3DPRESENT_PARAMETERS*);
-		CreateFn createDevice = reinterpret_cast<CreateFn>(dlsym(handle, "odx_create_bochs_device"));
-		if (!createDevice) {
-			DLOG("  Failed to locate odx_create_bochs_device in libd3d9_bochs.so");
-			return E_FAIL;
-		}
-		this->m_device = createDevice(this, Adapter, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters);
-		*ppReturnedDeviceInterface = this->m_device;
-		return S_OK;
-	}
-
-	std::cerr << "\033[1;31m" //RED BOLD
-		<< "ODX ERROR: Driver library for " << version->name << " not found." << std::endl
-		<< "IDirect3DC9::CreateDevice fails and returns NULL.\033[0;0m" << std::endl
-		<< std::endl;
-
-	return E_FAIL;
+    m_device = create(this, Adapter, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters);
+    if (!m_device) {
+        return E_FAIL;
+    }
+    m_device->AddRef();
+    *ppReturnedDeviceInterface = m_device;
+    return S_OK;
 }
 
-export HRESULT IDirect3D9::QueryInterface(REFIID riid, void ** ppvObj) {
+/** Handles Direct3D interface queries. */
+export HRESULT WINAPI IDirect3D9::QueryInterface(REFIID riid, void ** ppvObj) {
     if (!ppvObj) return E_POINTER;
     
     return 0;
 }
 
-export ULONG IDirect3D9::AddRef() {
-    DXGASSERT(((ULONG_PTR)(&m_cRef) & 3) == 0);
-
-    InterlockedIncrement((LONG *)&m_cRef);
-    return m_cRef;
+/** Increments the Direct3D object reference count. */
+export ULONG WINAPI IDirect3D9::AddRef() {
+    return __atomic_add_fetch(&m_cRef, 1, __ATOMIC_RELAXED);
 }
 
-export ULONG IDirect3D9::Release() {
-    return 0;
+/** Drops one reference and destroys the Direct3D object at zero. */
+export ULONG WINAPI IDirect3D9::Release() {
+    const ULONG remaining = __atomic_sub_fetch(&m_cRef, 1, __ATOMIC_ACQ_REL);
+    if (!remaining) {
+        delete this;
+    }
+    return remaining;
 }

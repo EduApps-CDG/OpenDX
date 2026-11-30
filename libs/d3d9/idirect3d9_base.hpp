@@ -1,5 +1,5 @@
 #pragma once
-#include "idirect3d9.hpp"
+#include <d3d9.h>
 #include <functional>
 #include <memory>
 

@@ -18,8 +18,56 @@ typedef struct tagMSG {
   DWORD  lPrivate;
 } MSG, *PMSG, *NPMSG, *LPMSG;
 
+#define CALLBACK WINAPI
+using LRESULT = LONG_PTR;
+using ATOM = unsigned short;
+using WNDPROC = LRESULT (CALLBACK *)(HWND, UINT, WPARAM, LPARAM);
+
+struct WNDCLASSA {
+    UINT style;
+    WNDPROC lpfnWndProc;
+    int cbClsExtra, cbWndExtra;
+    HINSTANCE hInstance;
+    void *hIcon, *hCursor, *hbrBackground;
+    LPCSTR lpszMenuName;
+    LPCSTR lpszClassName;
+};
+
+struct CREATESTRUCTA {
+    LPVOID lpCreateParams;
+    HINSTANCE hInstance;
+    HMENU hMenu;
+    HWND hwndParent;
+    int cy, cx, y, x;
+    LONG style;
+    LPCSTR lpszName;
+    LPCSTR lpszClass;
+    DWORD dwExStyle;
+};
+
+#define CS_VREDRAW 0x0001
+#define CS_HREDRAW 0x0002
+#define CW_USEDEFAULT (-2147483647 - 1)
+#define WM_CREATE 0x0001
+#define WM_DESTROY 0x0002
+#define WM_SIZE 0x0005
+#define WM_PAINT 0x000f
 #define WM_CLOSE 0x0010
 #define WM_QUIT 0x0012
+#define WM_NCCREATE 0x0081
+#define WM_NCDESTROY 0x0082
+#define SIZE_RESTORED 0
+#define SIZE_MINIMIZED 1
+#define SIZE_MAXIMIZED 2
+#define SW_HIDE 0
+#define SW_SHOWNORMAL 1
+#define SW_SHOWMINIMIZED 2
+#define SW_SHOWMAXIMIZED 3
+#define SW_SHOW 5
+#define SW_MINIMIZE 6
+#define SW_SHOWMINNOACTIVE 7
+#define SW_RESTORE 9
+#define SW_SHOWDEFAULT 10
 
 /**
  * Extended Window Styles
@@ -85,6 +133,10 @@ typedef struct tagMSG {
 #define WS_POPUPWINDOW (WS_POPUP | WS_BORDER | WS_SYSMENU)
 #define WS_TILEDWINDOW (WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)
 
+/** Registers an ANSI window class and returns its atom. */
+ATOM WINAPI RegisterClassA(const WNDCLASSA* windowClass);
+
+/** Creates a GTK window with the supplied Win32-compatible parameters. */
 HWND CreateWindowExA(
     DWORD extStyle,
     LPCSTR className, //optional
@@ -100,9 +152,37 @@ HWND CreateWindowExA(
     LPVOID param //optional
 );
 
+/** Presents a window and returns whether it was visible before the call. */
 BOOL ShowWindow(HWND window, int nCmdShow);
+
+/** Destroys a window. */
 BOOL DestroyWindow(HWND window);
 
+/** Sets the title of a window. */
+BOOL WINAPI SetWindowTextA(HWND window, LPCSTR title);
+
+/** Returns the client bounds relative to the top left of the content. */
+BOOL WINAPI GetClientRect(HWND window, LPRECT rectangle);
+
+/** Validates the pending client repaint. */
+BOOL WINAPI ValidateRect(HWND window, const RECT* rectangle);
+
+/** Provides default handling for an ANSI window procedure. */
+LRESULT WINAPI DefWindowProcA(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
+
+/** Posts a thread-level quit message with the requested exit code. */
+void WINAPI PostQuitMessage(int exitCode);
+
+/** Translates keys when available. GTK's lifecycle messages require no translation. */
+BOOL WINAPI TranslateMessage(const MSG* message);
+
+/** Dispatches a message to its registered window procedure. */
+LRESULT WINAPI DispatchMessageA(const MSG* message);
+
+/** Waits for a matching message, returning false for WM_QUIT. */
+BOOL GetMessageA(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT wMsgFilterMax);
+
+/** Pumps pending GTK events and retrieves a matching queued Win32 message. */
 BOOL PeekMessageA(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT wMsgFilterMax, UINT wRemoveMsg);
 #define CreateWindowExW CreateWindowExA
 #define PeekMessageW PeekMessageA

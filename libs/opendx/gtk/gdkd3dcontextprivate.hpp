@@ -1,7 +1,7 @@
 #pragma once
 #include <gdk/gdk.h>
 #include "gdkdrawcontextprivate.hpp"
-#include <unknwn.h>
+#include <opendx.h>
 
 G_BEGIN_DECLS
 
@@ -10,14 +10,7 @@ G_BEGIN_DECLS
 #define GDK_D3D_CONTEXT_GET_CLASS(obj)        (G_TYPE_INSTANCE_GET_CLASS ((obj), GDK_TYPE_D3D_CONTEXT, GdkD3DContextClass))
 
 
-typedef struct _GdkD3DContextClass       GdkD3DContextClass;
-typedef struct _GdkD3DContext          GdkD3DContext;
-
 typedef struct _GdkD3DContextPrivate GdkD3DContextPrivate;
-
-struct ID3DCompatibleDevice:IUnknown {
-    HRESULT Present(const RECT* pSourceRect, const RECT* pDestRect, HWND hDestWindowOverride, const void/*RGNDATA*/* pDirtyRegion);
-};
 
 struct _GdkD3DContextPrivate
 {

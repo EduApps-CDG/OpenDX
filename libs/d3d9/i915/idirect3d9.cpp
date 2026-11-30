@@ -1,6 +1,5 @@
 #include <config.hpp>
 #include <opendx.h>
-#include "../idirect3d9.hpp"
 #include "cairo.h"
 #include "gtk/gtk.h"
 #include "idirect3d9.hpp"
@@ -75,8 +74,8 @@ export IDirect3DDevice9* IDirect3D9_i915::createDevice(
     // ZeroMemory(device, sizeof(device));
     device->QueryInterface = (HRESULT (*)(REFIID riid, void **ppvObject))
         createQueryInterface(device)->target<HRESULT(REFIID, void**)>();
-    device->AddRef = (ULONG (*)()) createAddRef(device)->target<ULONG()>();
-    device->Release = (ULONG (*)()) createRelease(device)->target<ULONG()>();
+    device->IUnknown::AddRef = (ULONG (*)()) createAddRef(device)->target<ULONG()>();
+    device->IUnknown::Release = (ULONG (*)()) createRelease(device)->target<ULONG()>();
 
     DLOG("  Device created");
 

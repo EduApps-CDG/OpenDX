@@ -1,4 +1,4 @@
-#include "DirectXSetupGetVersion.hpp"
+#include <dsetup.h>
 
 /**
  * @brief Get DirectX version

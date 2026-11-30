@@ -1,5 +1,5 @@
 #include <windows.h>
-#include "idirect3d9.hpp"
+#include <d3d9.h>
 
 // typedef struct IDirect3D9ExVtbl
 // {

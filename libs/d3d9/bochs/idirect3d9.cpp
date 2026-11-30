@@ -1,5 +1,4 @@
 #include <config.hpp>
-#include "../idirect3d9.hpp"
 #include "idirect3d9.hpp"
 #include <drm/drm.h>
 #include <xf86drm.h>
@@ -63,8 +62,8 @@ export IDirect3DDevice9* IDirect3D9_bochs::createDevice(
     // ZeroMemory(device, sizeof(device));
     device->QueryInterface = (HRESULT (*)(REFIID riid, void **ppvObject))
         createQueryInterface(device)->target<HRESULT(REFIID, void**)>();
-    device->AddRef = (ULONG (*)()) createAddRef(device)->target<ULONG()>();
-    device->Release = (ULONG (*)()) createRelease(device)->target<ULONG()>();
+    device->IUnknown::AddRef = (ULONG (*)()) createAddRef(device)->target<ULONG()>();
+    device->IUnknown::Release = (ULONG (*)()) createRelease(device)->target<ULONG()>();
 
     DLOG("  Device created");
 

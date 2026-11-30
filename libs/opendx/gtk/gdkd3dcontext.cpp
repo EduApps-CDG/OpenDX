@@ -6,7 +6,6 @@
  #include <cstdint>
 #include <gdk/gdk.h>
  #include <config.hpp>
- #include "gdkd3dcontext.hpp"
 #include <cairo.h>
  #include "gdkd3dcontextprivate.hpp"
 #include "glib.h"
