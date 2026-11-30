@@ -1,5 +1,8 @@
-# Run dxdiag from build directory
-export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:./build/opendx/lib
-export PATH=$PATH:./build/opendx/bin
-cd build/opendx
-gdb -x ../../.gdbinit
+#!/usr/bin/env bash
+set -e
+
+opendx_repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+source "$opendx_repo_dir/setpath.sh"
+cd -- "$opendx_repo_dir/build/opendx"
+
+exec gdb --return-child-result -x "$opendx_repo_dir/.gdbinit"

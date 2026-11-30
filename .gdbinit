@@ -1,7 +1,10 @@
 set debuginfod enabled off
 
 file ./bin/sample
-r
+run
 
-bt
-q
+if $_isvoid($_exitcode) && $_isvoid($_exitsignal)
+    backtrace
+else
+    quit
+end
