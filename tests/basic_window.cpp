@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <thread>
 
 namespace {
@@ -34,7 +35,8 @@ enum class Scene {
 
 class FrameRateCounter {
     /** Enables two warm-up samples followed by ten measured one-second intervals. */
-    public:explicit FrameRateCounter(bool benchmark) : benchmark(benchmark) {
+    public:FrameRateCounter(bool benchmark, const std::string& caption)
+        : benchmark(benchmark), caption(caption) {
     }
 
     /** Updates the title and reports when all benchmark intervals have been collected. */
@@ -51,9 +53,9 @@ class FrameRateCounter {
             return false;
         }
 
-        char title[64];
-        std::snprintf(title, sizeof(title), "%s | %.1f FPS", windowTitle, frames / elapsed.count());
-        SetWindowTextA(window, title);
+        char rate[32];
+        std::snprintf(rate, sizeof(rate), " | %.1f FPS", frames / elapsed.count());
+        SetWindowTextA(window, (caption + rate).c_str());
         started = now;
         if (benchmark && ++intervals > 2) {
             std::printf("%ux%u interval=%u frames=%u seconds=%.6f fps=%.3f\n",
@@ -70,7 +72,7 @@ class FrameRateCounter {
             started = {};
             frames = 0;
             intervals = 0;
-            SetWindowTextA(window, windowTitle);
+            SetWindowTextA(window, caption.c_str());
         }
     }
 
@@ -79,6 +81,7 @@ class FrameRateCounter {
     private:unsigned frames = 0;
     private:unsigned intervals = 0;
     private:const bool benchmark;
+    private:const std::string& caption;
 };
 
 #ifdef _WIN32
@@ -243,7 +246,13 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int showCommand) {
     }
     const bool benchmark = std::getenv("OPENDX_SAMPLE_BENCHMARK") != nullptr;
 
-    HWND window = CreateWindowExA(0, windowClass, windowTitle, WS_OVERLAPPEDWINDOW,
+    std::string caption = windowTitle;
+    if (const char* label = std::getenv("OPENDX_SAMPLE_LABEL"); label && *label) {
+        caption += " [";
+        caption += label;
+        caption += ']';
+    }
+    HWND window = CreateWindowExA(0, windowClass, caption.c_str(), WS_OVERLAPPEDWINDOW,
                                  CW_USEDEFAULT, CW_USEDEFAULT, bounds.right - bounds.left,
                                  bounds.bottom - bounds.top,
                                  nullptr, nullptr, instance, nullptr);
@@ -265,7 +274,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int showCommand) {
         UINT height = 0;
         ShowWindow(window, showCommand);
         MSG message{};
-        FrameRateCounter frameRate(benchmark);
+        FrameRateCounter frameRate(benchmark, caption);
 #ifdef _WIN32
         unsigned totalFrames = 0;
 #endif

@@ -32,6 +32,8 @@ Here's a list of what OpenDX does better than Windows:
 
 ### Direct3D 9 sample benchmark
 
+Run `./compare.sh` to build the sample with CMake and MinGW and open OpenDX and Wine side by side. This requires an X11 or XWayland window manager that accepts window positioning. Both windows share the GPU during the preview.
+
 ![Frame-rate comparison from separate OpenDX and Wine runs at 1280 × 720 on Intel UHD Graphics 770](./img/d3d9-opendx-vs-wine.png)
 
 #### Direct3D 9 colored-square sample on Intel UHD Graphics 770 (Core i9-14900K, 32 EUs, up to 1.65 GHz)
