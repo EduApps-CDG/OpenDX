@@ -59,7 +59,9 @@ class I915Transport {
             !getParameter(fd, I915_PARAM_HAS_LLC, lastLevelCache)) {
             return E_FAIL;
         }
-        if (device != raptorLakeUhd770 || !softPin || !syncFile || !lastLevelCache) {
+
+        // Any Sandy Bridge (Gen 6) GPU should do it.
+        if (!softPin || !syncFile || !lastLevelCache) {
             g_warning("OpenDX i915: unsupported device or missing GEM capabilities (PCI ID %04x)", device);
             return E_NOTIMPL;
         }
