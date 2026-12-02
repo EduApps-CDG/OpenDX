@@ -2,7 +2,7 @@
 #include <winuser.h>
 
 #include "../frame_benchmark.hpp"
-#include "logo_texture.hpp"
+#include "../cube_scene.hpp"
 
 #include <algorithm>
 #include <array>
@@ -15,23 +15,7 @@ namespace {
 using Clock = std::chrono::steady_clock;
 constexpr char windowClass[] = "OpenDXD3D9Cube";
 constexpr char title[] = "OpenDX Direct3D 9 Cube";
-constexpr unsigned faceCount = 6;
-constexpr unsigned verticesPerFace = 6;
-constexpr unsigned tileSize = logoTexture::size;
-constexpr unsigned atlasColumns = 4;
-constexpr unsigned atlasWidth = atlasColumns * tileSize;
-constexpr unsigned atlasHeight = 2 * tileSize;
-constexpr D3DCOLOR faceColors[]{0xfff35670, 0xffefa848, 0xff7365ef,
-                                0xff4fd1e5, 0xff65d68c, 0xffe785d0};
-
-struct Position {
-    float x, y, z;
-};
-
-struct Vertex {
-    Position position;
-    float u, v;
-};
+using namespace cubeScene;
 
 enum class Pose {
     animated,
@@ -41,19 +25,6 @@ enum class Pose {
 
 bool minimized = false;
 bool destroyed = false;
-
-/** Composites one straight-alpha PNG texel onto an opaque face color. */
-D3DCOLOR faceTexel(D3DCOLOR logo, D3DCOLOR background) {
-    const unsigned alpha = logo >> 24;
-    D3DCOLOR color = 0xff000000;
-    // Blend the three color channels independently.
-    for (unsigned shift = 0; shift <= 16; shift += 8) {
-        const unsigned foreground = (logo >> shift) & 255;
-        const unsigned behind = (background >> shift) & 255;
-        color |= ((foreground * alpha + behind * (255 - alpha) + 127) / 255) << shift;
-    }
-    return color;
-}
 
 /** Creates the managed texture and uploads the PNG over all six face backgrounds. */
 HRESULT createLogoTexture(IDirect3DDevice9& device, IDirect3DTexture9** output) {
@@ -84,35 +55,6 @@ HRESULT createLogoTexture(IDirect3DDevice9& device, IDirect3DTexture9** output) 
         }
     }
     return (*output)->UnlockRect(0);
-}
-
-/** Builds all six textured faces with winding-independent atlas coordinates. */
-std::array<Vertex, faceCount * verticesPerFace> cubeVertices(bool reverse) {
-    constexpr Position positions[]{
-        {-1, -1, -1}, {1, -1, -1}, {1, 1, -1}, {-1, 1, -1},
-        {-1, -1,  1}, {1, -1,  1}, {1, 1,  1}, {-1, 1,  1},
-    };
-    // Corners are top-left, top-right, bottom-left, bottom-right from outside each face.
-    constexpr unsigned faces[faceCount][4]{
-        {3, 2, 0, 1}, {6, 7, 5, 4}, {7, 3, 4, 0},
-        {2, 6, 1, 5}, {7, 6, 3, 2}, {0, 1, 4, 5},
-    };
-    constexpr unsigned corners[]{0, 1, 2, 1, 3, 2};
-    std::array<Vertex, faceCount * verticesPerFace> vertices{};
-    // Reverse face submission for the fixed-pose depth diagnostic.
-    for (unsigned slot = 0; slot < faceCount; ++slot) {
-        const unsigned face = reverse ? faceCount - 1 - slot : slot;
-        const float left = float((face % atlasColumns) * tileSize) + 0.5f;
-        const float top = float((face / atlasColumns) * tileSize) + 0.5f;
-        // Keep the linear sampler inside the selected tile at the face boundaries.
-        for (unsigned i = 0; i < verticesPerFace; ++i) {
-            const unsigned corner = corners[i];
-            const float u = (left + ((corner & 1) ? tileSize - 1 : 0)) / atlasWidth;
-            const float v = (top + ((corner & 2) ? tileSize - 1 : 0)) / atlasHeight;
-            vertices[slot * verticesPerFace + i] = {positions[faces[face][corner]], u, v};
-        }
-    }
-    return vertices;
 }
 
 /** Returns an identity matrix for D3D's row-vector convention. */

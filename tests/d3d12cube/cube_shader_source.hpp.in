@@ -1,0 +1,4 @@
+#pragma once
+
+// Embeds the demo's HLSL without an external file at runtime.
+inline constexpr char cubeShaderSource[] = R"OpenDXHLSL(@cube_hlsl@)OpenDXHLSL";

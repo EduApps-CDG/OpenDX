@@ -31,6 +31,13 @@
 namespace intel {
 namespace {
 
+#if defined(OPENDX_XE_D3D12) && !defined(DEBUG)
+constexpr bool rendererDiagnostics = false;
+#else
+constexpr bool rendererDiagnostics = true;
+#endif
+
+
 constexpr uint64_t batchAddress = 64 * 1024;
 constexpr unsigned maxDimension = 16384;
 constexpr uint32_t xyFastColorBlt = (2u << 29) | (0x44u << 22) | (2u << 19);
@@ -390,7 +397,7 @@ class IntelSwapchain {
 
     /** Copies UP vertices before returning and spills only at whole-triangle boundaries. */
     public:HRESULT drawTriangles(const void* data, UINT count, UINT stride, D3DCULL cull, bool depth,
-                                 const D3D9TextureData* texture, unsigned sampler) {
+                                 const D3D9TextureData* texture, unsigned sampler, float pixelOffset = 0.5f) {
         if (!adapter.renderTriangles) {
             return E_NOTIMPL;
         }
@@ -415,8 +422,8 @@ class IntelSwapchain {
                 // Gen6 accepts screen coordinates with reciprocal W. Gen12 divides by W.
                 const float scale = Encoder::legacy ? 1.0f : 1.0f / position[3];
                 const float w = Encoder::legacy ? position[3] : scale;
-                const float x = position[0] + 0.5f;
-                const float y = position[1] + 0.5f;
+                const float x = position[0] + pixelOffset;
+                const float y = position[1] + pixelOffset;
                 destination[i] = {
                     x * scale, y * scale, position[2] * scale, w,
                     float((color >> 16) & 0xff) / 255.0f,
@@ -496,6 +503,16 @@ class IntelSwapchain {
         return true;
     }
 
+    /** Waits through one requested frame and collects preceding signaled fences. */
+    public:bool waitThrough(uint64_t frame) {
+        // Xe jobs on this queue execute in submission order.
+        for (auto& slot : slots) {
+            // Slots already collected by the publisher no longer own a fence.
+            if (slot.frame == frame && !wait(slot, false)) return false;
+        }
+        return collect() && stats.completed >= frame;
+    }
+
     /** Requests one frame for this GTK tick, even if the GPU has not completed it yet. */
     public:bool requestPublish(GtkPicture* picture, bool& dmaBufEnabled) {
         requestedPicture = picture;
@@ -546,7 +563,7 @@ class IntelSwapchain {
     private:bool collect(FrameSlot& slot) {
         sync_file_info info{};
         if (ioctl(slot.fence, SYNC_IOC_FILE_INFO, &info) < 0 || info.status < 0) {
-            g_warning("OpenDX %s: GPU fence failed (status %d)", Transport::name, info.status);
+            if constexpr (rendererDiagnostics) g_warning("OpenDX %s: GPU fence failed (status %d)", Transport::name, info.status);
             return false;
         }
         if (info.status > 0) {
@@ -584,7 +601,7 @@ class IntelSwapchain {
                 std::chrono::steady_clock::now() - started).count();
         }
         if (result <= 0) {
-            g_warning("OpenDX %s: GPU fence wait %s", Transport::name,
+            if constexpr (rendererDiagnostics) g_warning("OpenDX %s: GPU fence wait %s", Transport::name,
                       result ? g_strerror(errno) : "timed out");
             return false;
         }

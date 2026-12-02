@@ -1,13 +1,11 @@
 #pragma once
 
 #include <windows.h>
-#include <d3d9.h>
+#include <winuser.h>
 
 #include <chrono>
 #include <cstdio>
-#include <iomanip>
-#include <locale>
-#include <sstream>
+#include <charconv>
 #include <string>
 #include <thread>
 
@@ -31,18 +29,20 @@ class FrameRateCounter {
             return false;
         }
 
-        char rate[32];
-        std::snprintf(rate, sizeof(rate), " | %.1f FPS", frames / elapsed.count());
-        SetWindowTextA(window, (caption + rate).c_str());
+        char title[256];
+        std::snprintf(title, sizeof(title), "%s | %.1f FPS", caption.c_str(), frames / elapsed.count());
+        SetWindowTextA(window, title);
         started = now;
         // Machine-readable reports use decimal points even on localized GTK desktops.
         if (benchmark && ++intervals > 2) {
-            std::ostringstream line;
-            line.imbue(std::locale::classic());
-            line << width << 'x' << height << " interval=" << intervals - 2 << " frames=" << frames
-                 << " seconds=" << std::fixed << std::setprecision(6) << elapsed.count()
-                 << " fps=" << std::setprecision(3) << frames / elapsed.count() << '\n';
-            std::fputs(line.str().c_str(), stdout);
+            char seconds[32], fps[32];
+            const auto secondsEnd = std::to_chars(seconds, seconds + sizeof(seconds), elapsed.count(),
+                                                 std::chars_format::fixed, 6);
+            const auto fpsEnd = std::to_chars(fps, fps + sizeof(fps), frames / elapsed.count(),
+                                             std::chars_format::fixed, 3);
+            std::printf("%ux%u interval=%u frames=%u seconds=%.*s fps=%.*s\n",
+                        width, height, intervals - 2, frames, int(secondsEnd.ptr - seconds), seconds,
+                        int(fpsEnd.ptr - fps), fps);
             std::fflush(stdout);
         }
         frames = 0;

@@ -93,12 +93,26 @@ check_include_file_cxx(drm/xe_drm.h OPENDX_HAS_XE_DRM_HEADER)
 check_include_file_cxx(xe_drm.h OPENDX_HAS_LIBDRM_XE_HEADER)
 unset(CMAKE_REQUIRED_INCLUDES)
 if(OPENDX_HAS_XE_DRM_HEADER OR OPENDX_HAS_LIBDRM_XE_HEADER)
-    add_library(d3d9_xe SHARED libs/d3d9/xe/idirect3ddevice9.cpp libs/d3d9/intel/render.cpp)
+    target_sources(opendx PRIVATE libs/opendx/gpu/xe/surface.cpp)
+    target_compile_definitions(opendx PRIVATE OPENDX_HAS_XE_ENCODER)
+    add_library(d3d9_xe SHARED libs/d3d9/xe/idirect3ddevice9.cpp)
     target_link_libraries(d3d9_xe PRIVATE ${LIBDRM_LIBRARIES} ${GTK4_LIBRARIES} d3d9 opendx_sdk)
     install(TARGETS d3d9_xe DESTINATION usr/lib)
 else()
     message(STATUS "DRM Xe UAPI header unavailable. Skipping libd3d9_xe.so.")
 endif()
+
+# The shared presentation layer also works when an Intel DRM encoder is unavailable.
+target_sources(opendx PRIVATE libs/opendx/gpu/adapter.cpp libs/opendx/gpu/cpu/surface.cpp)
+if(TARGET d3d9_i915)
+    target_sources(opendx PRIVATE libs/opendx/gpu/i915/surface.cpp libs/d3d9/i915/gen6_render.cpp)
+    target_compile_definitions(opendx PRIVATE OPENDX_HAS_I915_ENCODER)
+endif()
+if(TARGET d3d9_i915 OR TARGET d3d9_xe)
+    target_sources(opendx PRIVATE libs/d3d9/intel/render.cpp)
+endif()
+set_source_files_properties(libs/opendx/gpu/xe/surface.cpp libs/opendx/gpu/i915/surface.cpp
+    PROPERTIES COMPILE_DEFINITIONS "$<$<CONFIG:Debug>:DEBUG>")
 
 #libd3d9_vmwgfx.so:
 file(GLOB_RECURSE D3D9_VMWGFX_SOURCES RELATIVE ${CMAKE_SOURCE_DIR} "libs/d3d9/vmwgfx/*.cpp")
@@ -149,6 +163,9 @@ if(OPENDX_HAS_NOUVEAU_VM_BIND)
     opendx_add_raster_backend(nouveau)
 endif()
 
+add_subdirectory(libs/d3dcompiler)
+add_subdirectory(libs/dxgi)
+add_subdirectory(libs/d3d12)
 add_subdirectory(tests)
 
 #Package
@@ -163,6 +180,10 @@ set(CPACK_DEBIAN_PACKAGE_DEPENDS "libgtk-4-1, libdrm2")
 # Only packages that include the AMD module need its separate runtime library.
 if(TARGET d3d9_amdgpu)
     string(APPEND CPACK_DEBIAN_PACKAGE_DEPENDS ", libdrm-amdgpu1")
+endif()
+
+if(TARGET d3dcompiler AND NOT OPENDX_SHADER_ARCHIVE)
+    string(APPEND CPACK_DEBIAN_PACKAGE_DEPENDS ", libvkd3d-shader1 (>= 1.11)")
 endif()
 
 set(CPACK_DEBIAN_PACKAGE_MAINTAINER "${CPACK_PACKAGE_CONTACT}")
