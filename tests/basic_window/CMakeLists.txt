@@ -1,8 +1,8 @@
 if(WIN32)
-    add_executable(sample WIN32 basic_window.cpp)
+    add_executable(sample WIN32 basic_window.cpp ../package/windows_suite.cpp)
     set_target_properties(sample PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
     target_compile_features(sample PRIVATE cxx_std_17)
-    target_link_libraries(sample PRIVATE d3d9 user32)
+    target_link_libraries(sample PRIVATE d3d9 user32 shell32)
     return()
 endif()
 

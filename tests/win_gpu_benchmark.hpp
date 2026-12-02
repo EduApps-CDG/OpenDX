@@ -28,6 +28,11 @@ inline HRESULT verifyGpuCompletion(IDirect3DDevice9& device, unsigned frames) {
     query->Release();
     if (result == D3D_OK) {
         std::printf("D3D event: completed=%u\n", frames);
+        // WineD3D must be identified in the measured process while its device is alive.
+        if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") &&
+            GetModuleHandleW(L"wined3d.dll")) {
+            std::puts("Wine backend: WineD3D");
+        }
     }
     return result == S_FALSE ? E_FAIL : result;
 }

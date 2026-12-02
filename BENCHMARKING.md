@@ -2,6 +2,16 @@
 
 The benchmark runs the same colored-square sample on OpenDX, Wine with DXVK, and Windows DirectX. FPS counts successful `Present` calls. Each result is the median of 30 one-second readings at one resolution, collected over three separate runs with two warm-up intervals per run. Use 640 × 480 and 1280 × 720 with immediate presentation.
 
+## Run the packaged benchmarks
+
+- **Linux**. Extract `opendx.tar` and run `./opendx/benchmark/benchmark.sh` from a graphical session with access to the GPU. The launcher uses the OpenDX binaries and libraries from the archive and requires Python 3.10 or later.
+- **Windows**. Extract `opendx-tests-windows-x86_64.zip` and run `benchmark.bat` from the extracted directory. The samples use the installed Direct3D 9 runtime.
+- **Wine**. From the extracted ZIP directory, run `wine cmd /c benchmark.bat` in the configured prefix. The benchmark records whether the samples used WineD3D or DXVK.
+
+Use a desktop large enough for a 1280 × 720 client area and its decorations. Each launcher runs both programs and writes `BENCHMARK.md` and its raw logs in the working directory. To choose another path, use `benchmark.sh --output report.md` on Linux or `benchmark.bat report.md` on Windows and Wine.
+
+`./pack.sh --windows-tests` builds the ZIP with MinGW x86-64 and `./pack.sh --linux` builds the native packages. Published GitHub releases and pre-releases receive the Windows test ZIP, the Linux tar and the DEB.
+
 ## Identify the GPU and build the sample
 
 On Linux, run from the repository root in a graphical Wayland session. Check which kernel driver owns each render node and make sure your user can open the selected node.

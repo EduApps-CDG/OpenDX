@@ -8,12 +8,13 @@
 #  _LIBRARIES - The libraries needed to use 
 #  _DEFINITIONS - Compiler switches required for using 
 cmake_minimum_required(VERSION 3.25)
-project(OpenDX VERSION 1.0.0)
+project(OpenDX VERSION 1.0.0 LANGUAGES CXX)
 
 if(WIN32)
     add_subdirectory(tests)
     return()
 endif()
+enable_language(C)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)

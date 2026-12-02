@@ -1,0 +1,71 @@
+name: Release packages
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  windows-tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Install the Windows test toolchain
+        run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64
+      - name: Build the two benchmark samples
+        run: ./pack.sh --windows-tests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-benchmark-zip
+          path: opendx-tests-windows-x86_64.zip
+          if-no-files-found: error
+
+  linux-packages:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Build Linux
+        run: sudo apt-get update && ./build.sh
+      - name: Pack Linux tar and DEB
+        run: ./pack.sh --linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-release-packages
+          path: |
+            opendx.tar
+            opendx.deb
+          if-no-files-found: error
+
+  attach:
+    needs: [windows-tests, linux-packages]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-benchmark-zip
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-release-packages
+      - name: Attach the packages to the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          assets=$(gh release view --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' -- "$RELEASE_TAG")
+          for package in opendx-tests-windows-x86_64.zip opendx.tar opendx.deb; do
+            test -s "$package"
+            # Leave an uploaded asset in place when retrying a partial publication.
+            if ! printf '%s\n' "$assets" | grep -Fxq "$package"; then
+              gh release upload --repo "$GITHUB_REPOSITORY" -- "$RELEASE_TAG" "$package"
+            fi
+          done

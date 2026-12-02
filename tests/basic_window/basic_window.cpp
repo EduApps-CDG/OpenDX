@@ -8,6 +8,7 @@
 #include "../frame_benchmark.hpp"
 #ifdef _WIN32
 #include "../win_gpu_benchmark.hpp"
+#include "../package/windows_suite.hpp"
 #endif
 
 #include <algorithm>
@@ -114,7 +115,8 @@ HRESULT drawFrame(IDirect3DDevice9& device, UINT width, UINT height, Scene scene
 }
 
 /** Defers lost devices and resets the backbuffer after a resize or when recovery is possible. */
-HRESULT renderFrame(IDirect3DDevice9& device, HWND window, UINT& width, UINT& height, Scene scene) {
+HRESULT renderFrame(IDirect3DDevice9& device, HWND window, UINT& width, UINT& height,
+                    Scene scene, bool benchmark) {
     RECT client{};
     if (!GetClientRect(window, &client)) {
         return E_FAIL;
@@ -126,7 +128,8 @@ HRESULT renderFrame(IDirect3DDevice9& device, HWND window, UINT& width, UINT& he
     }
 
     const HRESULT status = device.TestCooperativeLevel();
-    if (FAILED(status) && status != D3DERR_DEVICENOTRESET) {
+    // Interactive rendering can recover a device, but a measured run cannot.
+    if (FAILED(status) && (benchmark || status != D3DERR_DEVICENOTRESET)) {
         return status;
     }
     if (status == D3DERR_DEVICENOTRESET || newWidth != width || newHeight != height) {
@@ -145,6 +148,10 @@ HRESULT renderFrame(IDirect3DDevice9& device, HWND window, UINT& width, UINT& he
 
 /** Runs the Win32 window and Direct3D 9 device on the calling thread. */
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int showCommand) {
+#ifdef _WIN32
+    // Dispatch the packaged suite before creating the interactive sample window.
+    if (const int suiteResult = runPackageBenchmark(); suiteResult >= 0) return suiteResult;
+#endif
     WNDCLASSA windowDefinition{};
     windowDefinition.style = CS_HREDRAW | CS_VREDRAW;
     windowDefinition.lpfnWndProc = windowProc;
@@ -212,7 +219,13 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int showCommand) {
                 continue;
             }
             if (!minimized && !destroyed) {
-                result = renderFrame(*device, window, width, height, scene);
+                result = renderFrame(*device, window, width, height, scene, benchmark);
+                // Reject a resized, minimized or lost device during a benchmark.
+                if (benchmark && (result != D3D_OK || width != static_cast<UINT>(large ? 1280 : 640) ||
+                                  height != static_cast<UINT>(large ? 720 : 480))) {
+                    std::fprintf(stderr, "Sample benchmark interrupted at %ux%u\n", width, height);
+                    break;
+                }
                 if (result == D3D_OK) {
 #ifdef _WIN32
                     ++totalFrames;
@@ -233,12 +246,15 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int showCommand) {
                     break;
                 }
             }
+            // An interrupted benchmark must never restart its warm-up.
+            if (benchmark) break;
             if (!destroyed) {
                 frameRate.pause(window);
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(16));
         }
-        if (message.message == WM_QUIT) {
+        // Closing the window before GPU verification invalidates the benchmark.
+        if (message.message == WM_QUIT && !benchmark) {
             exitCode = static_cast<int>(message.wParam);
         }
     }

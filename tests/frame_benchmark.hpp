@@ -5,6 +5,9 @@
 
 #include <chrono>
 #include <cstdio>
+#include <iomanip>
+#include <locale>
+#include <sstream>
 #include <string>
 #include <thread>
 
@@ -32,9 +35,14 @@ class FrameRateCounter {
         std::snprintf(rate, sizeof(rate), " | %.1f FPS", frames / elapsed.count());
         SetWindowTextA(window, (caption + rate).c_str());
         started = now;
+        // Machine-readable reports use decimal points even on localized GTK desktops.
         if (benchmark && ++intervals > 2) {
-            std::printf("%ux%u interval=%u frames=%u seconds=%.6f fps=%.3f\n",
-                        width, height, intervals - 2, frames, elapsed.count(), frames / elapsed.count());
+            std::ostringstream line;
+            line.imbue(std::locale::classic());
+            line << width << 'x' << height << " interval=" << intervals - 2 << " frames=" << frames
+                 << " seconds=" << std::fixed << std::setprecision(6) << elapsed.count()
+                 << " fps=" << std::setprecision(3) << frames / elapsed.count() << '\n';
+            std::fputs(line.str().c_str(), stdout);
             std::fflush(stdout);
         }
         frames = 0;
