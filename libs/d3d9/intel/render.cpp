@@ -1,4 +1,5 @@
 #include "render.hpp"
+#include "../device_backend.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -11,12 +12,18 @@ namespace {
 // Gen12.1 command encoding follows the Intel graphics programmer's reference
 // and the Xe-LP packet layouts in IGT's lib/intel/genxml/gen120.xml.
 constexpr unsigned frameStateOffset = 4096;
-constexpr unsigned frameStateSize = 128;
+constexpr unsigned frameStateSize = 192;
+constexpr unsigned bindingTableOffset = 128;
 constexpr unsigned blendOffset = frameStateOffset + frameStateSize * maxFrameSlots;
-constexpr unsigned colorCalcOffset = blendOffset + 64;
+constexpr unsigned depthOnlyBlendOffset = blendOffset + 64;
+constexpr unsigned colorCalcOffset = depthOnlyBlendOffset + 64;
 constexpr unsigned ccViewportOffset = colorCalcOffset + 64;
 constexpr unsigned sfViewportOffset = ccViewportOffset + 64;
 constexpr unsigned shaderOffset = sfViewportOffset + 64;
+constexpr unsigned textureShaderOffset = shaderOffset + 256;
+constexpr unsigned samplerOffset = textureShaderOffset + 192;
+constexpr unsigned samplerStride = 32;
+constexpr unsigned samplerVariants = 16;
 constexpr unsigned stateSizeInPages = (vertexOffset - stateOffset) / 4096;
 
 constexpr uint32_t writeBackMocs = 2u << 1;
@@ -27,6 +34,8 @@ constexpr uint32_t triangleList = 4;
 constexpr uint32_t commandStreamerStall = 1u << 20;
 constexpr uint32_t renderTargetFlush = 1u << 12;
 constexpr uint32_t dataCacheFlush = 1u << 5;
+constexpr uint32_t depthCacheFlush = 1u << 0;
+constexpr uint32_t textureAndStateInvalidate = (1u << 10) | (1u << 2);
 constexpr uint32_t stateAndVertexInvalidate = (1u << 11) | (1u << 4) | (1u << 3) | (1u << 2);
 
 // Xe-LP SIMD16 pixel shader, assembled with Intel IGA -p=12p1.
@@ -50,7 +59,24 @@ constexpr uint32_t diffuseShader[]{
     0x80040061, 0x77054aa0, 0x00000000, 0x3f800000,
     0x80040131, 0x00000004, 0x50007144, 0x00c40000,
 };
-static_assert(shaderOffset + sizeof(diffuseShader) <= vertexOffset - stateOffset);
+static_assert(shaderOffset + sizeof(diffuseShader) <= textureShaderOffset);
+
+// Xe-LP SIMD16, assembled with IGA -p=12p1 from texture_shader.asm.
+// Interpolate normalized S/T, sample texture binding 1 with sampler 0 and write binding 0.
+constexpr uint32_t textureShader[]{
+    0x8003005b, 0x200002f0, 0x0a0a0664, 0x06040205,
+    0x8003005b, 0x20040fa8, 0x0a0a2001, 0x06240305,
+    0x8013005b, 0x200002f0, 0x0a0a0664, 0x06040405,
+    0x8013005b, 0x21040fa8, 0x0a0a2001, 0x06240505,
+    0x8003005b, 0x200002f0, 0x0a0a06e4, 0x06840205,
+    0x8003005b, 0x22040fa8, 0x0a0a2001, 0x06a40305,
+    0x8013005b, 0x200002f0, 0x0a0a06e4, 0x06840405,
+    0x8013005b, 0x23040fa8, 0x0a0a2001, 0x06a40505,
+    0x80049031, 0x71440000, 0x20022024, 0x01000000,
+    0x80042031, 0x00000004, 0x50007144, 0x00c40000,
+};
+static_assert(textureShaderOffset + sizeof(textureShader) <= samplerOffset);
+static_assert(samplerOffset + samplerVariants * samplerStride <= vertexOffset - stateOffset);
 
 class Batch {
     /** Starts recording at the GPU batch's mapped address. */
@@ -83,10 +109,11 @@ void packAddress(uint32_t* words, uint64_t address) {
     words[1] = static_cast<uint32_t>(address >> 32);
 }
 
-/** Defines one BGRA render target and its binding table in the shared state heap. */
-void writeRenderTarget(unsigned char* mapping, unsigned surfaceOffset, uint64_t framebuffer,
+/** Defines a BGRA 2D surface in the shared state heap. */
+void writeSurface(unsigned char* mapping, unsigned surfaceOffset, uint64_t framebuffer,
                        unsigned width, unsigned height, unsigned pitch, bool tiled) {
     auto* surface = reinterpret_cast<uint32_t*>(mapping + surfaceOffset);
+    std::fill_n(surface, 16, 0u);
     // 2D surface, 4x4 alignment, read/write render cache, optional Intel Y tiling.
     surface[0] = (1u << 29) | (bgra8Unorm << 18) | (1u << 16) | (1u << 14) | (1u << 8);
     if (tiled) {
@@ -98,8 +125,6 @@ void writeRenderTarget(unsigned char* mapping, unsigned surfaceOffset, uint64_t 
     surface[5] = 1u << 8; // Mip-tail start LOD.
     surface[7] = (4u << 25) | (5u << 22) | (6u << 19) | (7u << 16); // RGBA selectors.
     packAddress(surface + 8, framebuffer);
-
-    *reinterpret_cast<uint32_t*>(mapping + surfaceOffset + 64) = surfaceOffset;
 }
 
 /** Initializes the immutable blend, viewport and shader data in the shared heap. */
@@ -108,9 +133,22 @@ void writePipelineState(unsigned char* mapping) {
     auto* blend = reinterpret_cast<uint32_t*>(mapping + blendOffset);
     blend[1] = (1u << 26) | (17u << 21); // Source ONE, destination ZERO, blending disabled.
     blend[2] = 1u << 1; // Clamp source color to UNORM.
+    // Use the same pipeline to clear only depth with all four color channels masked.
+    auto* depthOnlyBlend = reinterpret_cast<uint32_t*>(mapping + depthOnlyBlendOffset);
+    depthOnlyBlend[1] = blend[1] | 0xfu;
+    depthOnlyBlend[2] = blend[2];
     auto* depthRange = reinterpret_cast<uint32_t*>(mapping + ccViewportOffset);
     depthRange[1] = std::bit_cast<uint32_t>(1.0f);
     std::memcpy(mapping + shaderOffset, diffuseShader, sizeof(diffuseShader));
+    std::memcpy(mapping + textureShaderOffset, textureShader, sizeof(textureShader));
+    // Store immutable point/linear and wrap/clamp variants for sampler zero.
+    for (unsigned flags = 0; flags < samplerVariants; ++flags) {
+        auto* sampler = reinterpret_cast<uint32_t*>(mapping + samplerOffset + flags * samplerStride);
+        sampler[0] = ((flags & d3d9MinLinear) ? 1u << 14 : 0) |
+                     ((flags & d3d9MagLinear) ? 1u << 17 : 0);
+        sampler[3] = ((flags & d3d9ClampU) ? 2u << 6 : 0) |
+                     ((flags & d3d9ClampV) ? 2u << 3 : 0) | (0x3fu << 13);
+    }
 }
 
 /** Initializes the 3D pipeline and programs the bases of the batch's state heaps. */
@@ -162,6 +200,15 @@ void emitVertexState(Batch& batch) {
     batch.emit(0x784b0000, 2, {triangleList}); // 3DSTATE_VF_TOPOLOGY.
 }
 
+/** Selects the diffuse or texture shader and the binding table range it consumes. */
+void emitPixelShader(Batch& batch, bool textured) {
+    auto* ps = batch.emit(0x7820000a, 12); // 3DSTATE_PS.
+    ps[1] = textured ? textureShaderOffset : shaderOffset;
+    ps[3] = textured ? (2u << 18) | (1u << 27) : 1u << 18;
+    ps[6] = (62u << 23) | (1u << 1); // Thread limit and SIMD16 dispatch.
+    ps[7] = 6u << 16; // Varying setup data starts at r6.
+}
+
 /** Configures the rasterizer, perspective barycentrics and diffuse pixel shader. */
 void emitRasterState(Batch& batch, unsigned width, unsigned height) {
     batch.emit(0x78230000, 2, {ccViewportOffset}); // 3DSTATE_VIEWPORT_STATE_POINTERS_CC.
@@ -179,11 +226,7 @@ void emitRasterState(Batch& batch, unsigned width, unsigned height) {
     batch.emit(0x781f0004, 6, {(3u << 28) | (1u << 22) | (1u << 11) | (1u << 5), 0, 0, 3});
     batch.emit(0x78510009, 11); // 3DSTATE_SBE_SWIZ, no remapping.
     batch.emit(0x78140000, 2, {1u << 11}); // 3DSTATE_WM, perspective pixel barycentrics.
-    auto* ps = batch.emit(0x7820000a, 12); // 3DSTATE_PS.
-    ps[1] = shaderOffset;
-    ps[3] = 1u << 18; // One binding-table entry.
-    ps[6] = (62u << 23) | (1u << 1); // Thread limit and SIMD16 dispatch.
-    ps[7] = 6u << 16; // Varying setup data starts at r6.
+    emitPixelShader(batch, false);
     batch.emit(0x784d0000, 2, {1u << 30}); // 3DSTATE_PS_BLEND, writable RT.
     batch.emit(0x784f0000, 2, {(1u << 31) | (1u << 8)}); // 3DSTATE_PS_EXTRA, valid PS + attributes.
     batch.emit(0x782f0000, 2); // 3DSTATE_SAMPLER_STATE_POINTERS_PS.
@@ -223,13 +266,24 @@ void emitShaderStages(Batch& batch) {
 } // namespace
 
 /** Records the fixed pipeline once for the lifetime of the Xe render queue. */
-void preparePipeline(unsigned char* mapping, uint64_t address, unsigned width, unsigned height) {
+void preparePipeline(unsigned char* mapping, uint64_t address, unsigned width, unsigned height,
+                     uint64_t depthAddress, unsigned depthPitch, unsigned depthRows) {
     writePipelineState(mapping + stateOffset);
     Batch batch(mapping);
     emitStateBases(batch, address + stateOffset);
     emitShaderStages(batch);
     emitRasterState(batch, width, height);
     emitVertexState(batch);
+    // The swap chain retains one discardable depth attachment on this ordered queue.
+    if (depthAddress) {
+        auto* depth = batch.emit(0x78050006, 8); // 3DSTATE_DEPTH_BUFFER.
+        depth[1] = (1u << 29) | (1u << 28) | (3u << 24) | (depthPitch - 1); // 2D D24X8.
+        packAddress(depth + 2, depthAddress);
+        depth[4] = ((height - 1) << 17) | ((width - 1) << 1);
+        depth[5] = writeBackMocs;
+        depth[6] = 15u << 26; // No mip tail in this single-level surface.
+        depth[7] = depthRows / 4;
+    }
     batch.emit(0x05000000, 1); // MI_BATCH_BUFFER_END.
 }
 
@@ -238,11 +292,62 @@ uint32_t* prepareFrame(unsigned char* mapping, unsigned char* shared, unsigned s
                        uint64_t address, uint64_t framebuffer, unsigned width, unsigned height,
                        unsigned pitch, bool tiled) {
     const unsigned surfaceOffset = frameStateOffset + slot * frameStateSize;
-    writeRenderTarget(shared + stateOffset, surfaceOffset, framebuffer, width, height, pitch, tiled);
+    writeSurface(shared + stateOffset, surfaceOffset, framebuffer, width, height, pitch, tiled);
+    auto* bindings = reinterpret_cast<uint32_t*>(shared + stateOffset + surfaceOffset + bindingTableOffset);
+    bindings[0] = surfaceOffset;
+    bindings[1] = surfaceOffset + 64;
     Batch batch(mapping + frameBatchOffset);
-    batch.emit(0x782a0000, 2, {surfaceOffset + 64}); // 3DSTATE_BINDING_TABLE_POINTERS_PS.
+    batch.emit(0x782a0000, 2, {surfaceOffset + bindingTableOffset}); // 3DSTATE_BINDING_TABLE_POINTERS_PS.
     emitVertexBuffer(batch, address + vertexOffset);
     return batch.cursor();
+}
+
+/** Updates the slot's sampler surface after its previous batch has completed. */
+void writeTextureSurface(unsigned char* shared, unsigned slot, uint64_t address,
+                         unsigned width, unsigned height, unsigned pitch, bool tiled) {
+    writeSurface(shared + stateOffset, frameStateOffset + slot * frameStateSize + 64,
+                 address, width, height, pitch, tiled);
+}
+
+/** Discards stale texture and state cache lines after a managed upload. */
+void emitTextureInvalidate(uint32_t*& next) {
+    Batch batch(reinterpret_cast<unsigned char*>(next));
+    batch.emit(0x7a000004, 6, {commandStreamerStall | textureAndStateInvalidate});
+    next = batch.cursor();
+}
+
+/** Writes a post-sync GPU timestamp for an opt-in profiling boundary. */
+void emitTimestamp(uint32_t*& next, uint64_t address) {
+    Batch batch(reinterpret_cast<unsigned char*>(next));
+    auto* packet = batch.emit(0x7a000004, timestampDwords,
+        {commandStreamerStall | renderTargetFlush | depthCacheFlush | (3u << 14)});
+    packAddress(packet + 2, address);
+    next = batch.cursor();
+}
+
+/** Selects the shader and sampler for this draw. */
+void emitTexturePipeline(uint32_t*& next, bool textured, unsigned sampler) {
+    Batch batch(reinterpret_cast<unsigned char*>(next));
+    emitPixelShader(batch, textured);
+    batch.emit(0x782f0000, 2, {textured ? samplerOffset + sampler * samplerStride : 0});
+    next = batch.cursor();
+}
+
+/** Changes the Gen12 rasterizer cull mode, with clockwise defined as front. */
+void emitCull(uint32_t*& next, D3DCULL cull) {
+    Batch batch(reinterpret_cast<unsigned char*>(next));
+    batch.emit(0x78500003, rasterDwords, {static_cast<uint32_t>(cull) << 16});
+    next = batch.cursor();
+}
+
+/** Programs ALWAYS for a depth clear and LESSEQUAL for depth-tested geometry. */
+void emitDepthState(uint32_t*& next, bool depth, bool clear, bool color) {
+    Batch batch(reinterpret_cast<unsigned char*>(next));
+    const uint32_t compare = clear ? 0u : 4u;
+    const uint32_t enable = depth ? 3u : 0u; // Both depth test and depth write.
+    batch.emit(0x784e0002, 4, {enable | (compare << 5)});
+    batch.emit(0x78240000, 2, {(color ? blendOffset : depthOnlyBlendOffset) | 1u});
+    next = batch.cursor();
 }
 
 /** Appends a draw using the vertex offset relative to the preconfigured buffer. */

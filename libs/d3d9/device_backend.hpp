@@ -1,16 +1,36 @@
 #pragma once
 
 #include <d3d9.h>
+#include <vector>
+
+constexpr unsigned d3d9MaxTextureDimension = 1024;
+constexpr unsigned d3d9MinLinear = 1u << 0;
+constexpr unsigned d3d9MagLinear = 1u << 1;
+constexpr unsigned d3d9ClampU = 1u << 2;
+constexpr unsigned d3d9ClampV = 1u << 3;
+
+struct D3D9TextureData {
+    UINT width, height;
+    std::uint64_t owner, identity;
+    std::uint64_t revision = 0;
+    bool locked = false;
+    bool readOnly = false;
+    std::vector<D3DCOLOR> pixels;
+};
+
+/** Returns an identity that will not be reused when a resource is freed. */
+std::uint64_t d3d9ResourceIdentity();
 
 class D3D9DeviceBackend {
     /** Releases the backend's device resources. */
     public:virtual ~D3D9DeviceBackend() = default;
 
     /** Transfers an initialized backend to the Direct3D device. */
-    public:static void attach(IDirect3DDevice9& device, HWND window, D3D9DeviceBackend* backend);
+    public:static void attach(IDirect3DDevice9& device, HWND window, D3D9DeviceBackend* backend,
+                              DWORD behavior, const D3DPRESENT_PARAMETERS& parameters);
 
     /** Fills the full color backbuffer with the supplied D3D color. */
-    public:virtual HRESULT clear(D3DCOLOR color) = 0;
+    public:virtual HRESULT clear(DWORD flags, D3DCOLOR color, float depth) = 0;
 
     /** Presents the completed backbuffer to its window. */
     public:virtual HRESULT present(HWND window) = 0;
@@ -19,8 +39,15 @@ class D3D9DeviceBackend {
     public:virtual HRESULT cooperativeLevel() const = 0;
 
     /** Replaces the drawable backbuffer using the supplied presentation settings. */
-    public:virtual HRESULT reset(HWND window, const D3DPRESENT_PARAMETERS& parameters) = 0;
+    public:virtual HRESULT reset(HWND window, const D3DPRESENT_PARAMETERS& parameters,
+                                 UINT& width, UINT& height) = 0;
+
+    /** Reports whether the native pipeline can sample a managed 2D texture. */
+    public:virtual bool supportsTextures() const = 0;
 
     /** Renders a list of screen-space XYZRHW vertices with packed diffuse color. */
-    public:virtual HRESULT drawTriangles(const void* vertices, UINT count, UINT stride) = 0;
+    public:virtual HRESULT drawTriangles(const void* vertices, UINT count, UINT stride,
+                                         D3DCULL cull, bool depth,
+                                         const D3D9TextureData* texture = nullptr,
+                                         unsigned sampler = 0) = 0;
 };

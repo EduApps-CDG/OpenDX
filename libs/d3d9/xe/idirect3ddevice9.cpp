@@ -151,6 +151,8 @@ class XeTransport {
     public:static constexpr const char* statsVariable = "OPENDX_XE_STATS";
     public:static constexpr const char* noDmaBufVariable = "OPENDX_XE_NO_DMABUF";
     public:static constexpr bool supportsTiling = true;
+    public:static constexpr bool supportsDepth = true;
+    public:static constexpr bool supportsTextures = true;
     public:static constexpr unsigned endDwords = intel::endDwords;
 
     /** Borrows the render file for the lifetime of the swap chain. */
@@ -228,14 +230,14 @@ class XeTransport {
         return static_cast<unsigned char*>(mapping);
     }
 
-    /** Binds the two slot objects to the Xe VM and retains the bind fence. */
+    /** Binds the slot objects to the Xe VM and retains the bind fence. */
     public:bool bindSlot(const Adapter& adapter, FrameSlot& slot) {
         if (drmSyncobjCreate(fd, 0, &slot.sync)) {
             return false;
         }
 
         const uint64_t framebuffer = slot.address + intel::batchSize;
-        drm_xe_vm_bind_op operations[2]{};
+        drm_xe_vm_bind_op operations[3]{};
         operations[0].obj = slot.commandsHandle;
         operations[0].range = intel::batchSize;
         operations[0].addr = slot.address;
@@ -247,14 +249,42 @@ class XeTransport {
         operations[1].pat_index = adapter.blitter.patIndex;
         operations[1].op = DRM_XE_VM_BIND_OP_MAP;
 
+        unsigned count = 2;
+        // A depth-enabled slot also has a private, tiled depth surface.
+        if (slot.depthHandle) {
+            operations[2].obj = slot.depthHandle;
+            operations[2].range = slot.depthSize;
+            operations[2].addr = framebuffer + slot.image->size;
+            operations[2].pat_index = adapter.blitter.patIndex;
+            operations[2].op = DRM_XE_VM_BIND_OP_MAP;
+            ++count;
+        }
+
         auto signal = completionSignal(slot);
         drm_xe_vm_bind bind{};
         bind.vm_id = vmId;
-        bind.num_binds = std::size(operations);
+        bind.num_binds = count;
         bind.vector_of_binds = reinterpret_cast<uintptr_t>(operations);
         bind.num_syncs = 1;
         bind.syncs = reinterpret_cast<uintptr_t>(&signal);
         return callXe(fd, DRM_IOCTL_XE_VM_BIND, &bind, "VM_BIND") && exportFence(slot);
+    }
+
+    /** Binds the slot's sampler BO and retains a fence for the VM update. */
+    public:bool bindTexture(const Adapter& adapter, FrameSlot& slot, uint32_t handle,
+                            uint64_t address, size_t size) {
+        auto signal = completionSignal(slot);
+        drm_xe_vm_bind bind{};
+        bind.vm_id = vmId;
+        bind.num_binds = 1;
+        bind.bind.obj = handle;
+        bind.bind.range = size;
+        bind.bind.addr = address;
+        bind.bind.pat_index = adapter.blitter.patIndex;
+        bind.bind.op = DRM_XE_VM_BIND_OP_MAP;
+        bind.num_syncs = 1;
+        bind.syncs = reinterpret_cast<uintptr_t>(&signal);
+        return callXe(fd, DRM_IOCTL_XE_VM_BIND, &bind, "VM_BIND texture") && exportFence(slot);
     }
 
     /** Submits one batch to this queue and retains its completion fence. */
@@ -298,8 +328,8 @@ class XeTransport {
 } // namespace
 
 /** Exposes the Xe device factory to libd3d9's driver loader. */
-extern "C" HRESULT odx_create_xe_device(int adapterFd, D3DDEVTYPE type, HWND focusWindow,
+extern "C" HRESULT odx_create_xe_device(int adapterFd, D3DDEVTYPE type, HWND focusWindow, DWORD behavior,
                                        D3DPRESENT_PARAMETERS* parameters,
                                        IDirect3DDevice9** output) {
-    return intel::createDevice<XeTransport>(adapterFd, type, focusWindow, parameters, output);
+    return intel::createDevice<XeTransport>(adapterFd, type, focusWindow, behavior, parameters, output);
 }

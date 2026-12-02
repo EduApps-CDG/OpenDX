@@ -38,18 +38,22 @@ The preview shows both windows sharing the GPU. The table reports separate bench
 
 #### Direct3D 9 colored-square sample
 
-| Driver | OpenDX | Wine (DXVK) | DirectX |
+| Driver | OpenDX | Wine (DXVK) | Windows Direct3D 9 (KVM/VFIO) |
 | --- | ---: | ---: | ---: |
-| `xe` · Intel UHD Graphics 770 | 640 × 480 · **29,481 FPS**<br>1280 × 720 · **14,435 FPS** | 640 × 480 · **9,324 FPS**<br>1280 × 720 · **4,750 FPS** | 640 × 480 · **18,266 FPS**<br>1280 × 720 · **8,442 FPS** |
+| `xe` · Intel UHD Graphics 770 | 640 × 480 · **29,481 FPS**<br>1280 × 720 · **14,435 FPS** | 640 × 480 · **9,324 FPS**<br>1280 × 720 · **4,750 FPS** | 640 × 480 · **3,272 FPS**<br>1280 × 720 · **3,229 FPS** |
 | `i915` · Intel UHD Graphics 770 | Pending measurement | Pending measurement | Pending measurement |
 | `amdgpu` · AMD Radeon | Pending measurement | Pending measurement | Pending measurement |
 | `nouveau` · NVIDIA GeForce | Pending measurement | Pending measurement | Pending measurement |
 | `vmwgfx` | | | |
 | `bochs` | | | |
 
-The `xe` measurements used Intel UHD Graphics 770 (Core i9-14900K, 32 EUs, up to 1.65 GHz). Each table value is the median of 30 one-second readings across three runs after warm-up. OpenDX and Wine 11.0 with DXVK 3.2 ran on native Wayland in an isolated Weston session using the Intel GPU. DirectX ran on Windows 10 Pro (build 10240) in VirtualBox 7.2.20 with Guest Additions and VBoxSVGA 3D acceleration. The VirtualBox Graphics Adapter (WDDM) uses the host UHD 770 through VirtualBox's DXVK 2.6.2 backend. All three ran the same sample with immediate presentation. FPS counts successful `Present` calls. [Benchmark instructions](./BENCHMARKING.md) · [Intel GPU specifications](https://www.intel.com/content/www/us/en/products/sku/236773/intel-core-i9-processor-14900k-36m-cache-up-to-6-00-ghz/specifications.html)
+All three columns use the Intel UHD Graphics 770 (`8086:a780`, Core i9-14900K). Each value is the median of 30 one-second readings across three runs after warm-up. OpenDX and Wine 11.0 with DXVK 3.2 ran on native Wayland in an isolated Weston session. The Windows measurements were collected separately on Windows 10 Pro (build 19042.1706) with four vCPUs and 8 GiB RAM, using QEMU 11.0.3 with KVM and VFIO passthrough of the physical GPU. The sample loaded Microsoft's `d3d9.dll` and Intel's `igdumdim64.dll` 32.0.101.7092 in every Windows run. All three ran the same scene with immediate presentation. FPS counts successful `Present` calls. [Benchmark instructions](./BENCHMARKING.md) · [Intel GPU specifications](https://www.intel.com/content/www/us/en/products/sku/236773/intel-core-i9-processor-14900k-36m-cache-up-to-6-00-ghz/specifications.html)
+
+The FPS values measure application throughput. During one 640 × 480 OpenDX run, `xe` completed 354,071 GPU frames and published 727 images to Weston, including warm-up. The Windows event query confirmed GPU completion. Publication and scanout were outside the Windows measurement.
 
 The `i915` backend has an initial implementation for PCI ID `8086:a780` and awaits hardware validation. The `amdgpu` and `nouveau` backends are still pending.
+
+The [Direct3D 9 cube](./tests/d3d9cube/README.md) exercises fixed-function transforms and depth testing on `xe` and exports its own OpenDX and Wine/DXVK benchmark.
 
 ## [Join the OpenDX Community](https://github.com/EduApps-CDG/OpenDX/discussions)
 If you are interested in contributing to OpenDX or just want to stay up-to-date on the project, please join the community and share your toughts.

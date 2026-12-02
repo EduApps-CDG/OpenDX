@@ -54,7 +54,7 @@ Use a fresh results directory. Replace the driver, render node, and Vulkan devic
 
 ```sh
 started=$(date +%s)
-env -u DISPLAY WAYLAND_DISPLAY=wayland-opendx python3 tests/benchmark_d3d9.py \
+env -u DISPLAY WAYLAND_DISPLAY=wayland-opendx python3 tests/basic_window/benchmark_d3d9.py \
     --driver i915 --render-node /dev/dri/renderD128 \
     --optimized build/opendx/bin/sample \
     --wine-prefix /path/to/wine-prefix --wine-sample build-windows/sample.exe \
@@ -69,13 +69,17 @@ For a separate side-by-side preview on a Wayland desktop with Sway, run `DXVK_DL
 
 ## Measure Windows DirectX
 
-The historical comparison uses Windows 10 on VirtualBox with Guest Additions, VBoxSVGA and 3D acceleration. Select the same host GPU and verify the selection in the VirtualBox log. Record the host GPU, the VirtualBox version and acceleration backend, plus the Windows build and WDDM adapter. A run on native Windows should be labeled as such.
+For a comparison on the same physical GPU, use Windows on bare metal or assign the GPU to a KVM guest with VFIO. Record which configuration was used, the Windows build and the graphics driver version. Confirm that the physical GPU is the default Direct3D 9 adapter and that the sample loads both the Microsoft system `d3d9.dll` and the hardware vendor's Direct3D 9 driver. On the UHD 770, the expected PCI ID is `8086:a780` and the 64-bit Intel driver module is `igdumdim64.dll`.
+
+The historical VirtualBox results used VBoxSVGA and its host DXVK backend. Record that graphics path alongside the VirtualBox and Windows versions when reporting those measurements.
 
 Copy `sample.exe` to a directory with its MinGW runtime DLLs if required. Run it on an interactive Windows desktop with an output large enough for a 1280 × 720 client window and its decorations. Use the Windows system Direct3D DLL. This PowerShell example runs all six samples and saves their logs. Change the output directory for each attempt.
 
 ```powershell
 $env:OPENDX_SAMPLE_BENCHMARK = '1'
 $env:OPENDX_SAMPLE_GPU_DRAIN = '1'
+$systemD3D = Join-Path $env:WINDIR 'System32\d3d9.dll'
+$vendorModule = 'igdumdim64.dll' # UHD 770 with the Intel Windows driver
 Remove-Item Env:OPENDX_SAMPLE_SCENE -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path directx-results -ErrorAction Stop | Out-Null
 foreach ($run in 1..3) {
@@ -85,6 +89,17 @@ foreach ($run in 1..3) {
         $process = Start-Process .\sample.exe -PassThru `
             -RedirectStandardOutput "$base.log" -RedirectStandardError "$base.err"
         $null = $process.Handle
+        $d3d = $null
+        $vendor = $null
+        for ($attempt = 0; $attempt -lt 50 -and -not ($d3d -and $vendor); $attempt++) {
+            $process.Refresh()
+            $d3d = $process.Modules | Where-Object FileName -IEQ $systemD3D | Select-Object -First 1
+            $vendor = $process.Modules | Where-Object ModuleName -IEQ $vendorModule | Select-Object -First 1
+            if (-not ($d3d -and $vendor)) { Start-Sleep -Milliseconds 60 }
+        }
+        if (-not ($d3d -and $vendor)) { throw "Expected Direct3D modules were not loaded at $size" }
+        $d3d, $vendor | Select-Object FileName, @{Name='Version';Expression={$_.FileVersionInfo.FileVersion}} |
+            Export-Csv "$base.modules.csv" -NoTypeInformation
         if (-not $process.WaitForExit(45000)) {
             $process.Kill()
             throw "Sample timed out. See $base.log and $base.err"

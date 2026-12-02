@@ -10,6 +10,7 @@ UBUNTU_PACKAGES=(
     gcc
     cmake
     make
+    python3
     libdrm-dev
     libgtk-4-dev
     rpm # For cpack RPM generation ("rpm-build" in some distros)
@@ -20,6 +21,7 @@ ARCH_PACKAGES=(
     gcc
     cmake
     make
+    python
     libdrm
     gtk4
     rpm-tools # For cpack RPM generation ("rpm-build" in some distros)

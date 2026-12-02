@@ -15,7 +15,7 @@ Usage: ./compare.sh [640x480|1280x720] [--no-build]
 Builds the Direct3D 9 sample for OpenDX and Wine (DXVK), then opens both
 windows side by side in a nested Sway compositor on the Wayland desktop.
 Set DXVK_DLL to the path of DXVK's x64/d3d9.dll.
-The windows share the GPU. Use tests/benchmark_d3d9.py for measured comparisons.
+The windows share the GPU. Use tests/basic_window/benchmark_d3d9.py for measured comparisons.
 
 Overrides: OPENDX_BUILD_DIR, OPENDX_WINE_BUILD_DIR, MINGW_CXX, MINGW_CC,
            WINE, WINEPREFIX, DXVK_DLL

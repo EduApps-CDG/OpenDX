@@ -38,6 +38,9 @@ constexpr uint32_t batchBufferEnd = 0x0au << 23;
 constexpr unsigned tileWidth = 128;
 constexpr unsigned tileHeight = 32;
 constexpr size_t expandedQueueImageLimit = 16 * 1024 * 1024;
+constexpr uint64_t textureBaseAddress = 1ull << 34;
+constexpr size_t textureBytes = size_t(d3d9MaxTextureDimension) * d3d9MaxTextureDimension * sizeof(D3DCOLOR);
+constexpr uint64_t sharedTextureAddress = textureBaseAddress + intel::maxFrameSlots * textureBytes;
 
 struct BlitterFormat {
     uint32_t commandLength;
@@ -67,6 +70,23 @@ struct Damage {
     unsigned right = 0;
     unsigned bottom = 0;
 
+    /** Includes the nonempty portion of another attachment's damage. */
+    void unite(const Damage& other) {
+        // An untouched attachment contributes no pixels to the clear.
+        if (!other.right) {
+            return;
+        }
+        // An empty rectangle has no meaningful top or left coordinates.
+        if (!right) {
+            *this = other;
+            return;
+        }
+        left = std::min(left, other.left);
+        top = std::min(top, other.top);
+        right = std::max(right, other.right);
+        bottom = std::max(bottom, other.bottom);
+    }
+
     /** Expands the box to include a vertex and the neighboring rasterization pixels. */
     void include(unsigned x, unsigned y, unsigned width, unsigned height) {
         if (!right) {
@@ -84,6 +104,12 @@ struct FrameSlot {
     uint64_t address = 0;
     uint32_t commandsHandle = 0;
     uint32_t imageHandle = 0;
+    uint32_t depthHandle = 0;
+    size_t depthSize = 0;
+    unsigned char* texturePixels = nullptr;
+    uint32_t textureHandle = 0;
+    uint64_t textureIdentity = 0;
+    uint64_t textureRevision = 0;
     uint32_t sync = 0;
     int fence = -1;
     unsigned char* commands = nullptr;
@@ -94,6 +120,7 @@ struct FrameSlot {
     Damage dirty{};
     D3DCOLOR clearColor = 0;
     bool hasClearColor = false;
+    unsigned profileMarkers = 0;
 };
 
 struct FrameStats {
@@ -106,12 +133,33 @@ struct FrameStats {
     uint64_t mapped = 0;
     uint64_t copied = 0;
     uint64_t tiled = 0;
+    uint64_t profileFrames = 0;
+    uint64_t profileClear = 0;
+    uint64_t profileSecondClear = 0;
+    uint64_t profileDraw = 0;
 };
 
 /** Returns the byte pitch required by the texture modifier. */
 unsigned renderPitch(unsigned width, bool tiled) {
     const unsigned alignment = tiled ? tileWidth : 64;
     return (width * sizeof(uint32_t) + alignment - 1) & ~(alignment - 1);
+}
+
+/** Uploads an immutable texture in the sampler's Y-tiled layout. */
+void uploadTiledTexture(unsigned char* mapping, const D3D9TextureData& texture, unsigned pitch) {
+    const unsigned rowBytes = texture.width * sizeof(D3DCOLOR);
+    const auto* source = reinterpret_cast<const unsigned char*>(texture.pixels.data());
+    // Y tiles contain eight 16-byte columns, each storing 32 scanline segments.
+    for (unsigned y = 0; y < texture.height; ++y) {
+        const size_t tileRow = size_t(y / tileHeight) * pitch * tileHeight;
+        // Copy only texels inside the legal sampler extent, including partial columns.
+        for (unsigned x = 0; x < rowBytes; x += 16) {
+            const size_t offset = tileRow + (x / tileWidth) * 4096 +
+                (x % tileWidth) * tileHeight + (y % tileHeight) * 16;
+            std::memcpy(mapping + offset, source + size_t(y) * rowBytes + x,
+                        std::min(16u, rowBytes - x));
+        }
+    }
 }
 
 /** Reports the DRM render node and its PCI identity for a benchmark run. */
@@ -150,12 +198,21 @@ template<class Transport>
 class IntelSwapchain {
     /** Computes the pitches and non-overlapping VM ranges for the frame slots. */
     public:IntelSwapchain(int fd, const typename Transport::Adapter& adapter, unsigned width, unsigned height,
-                       FrameStats& stats, bool tiled)
+                       FrameStats& stats, bool tiled, bool depth)
         : width(width), height(height), pitch(renderPitch(width, tiled)),
           fd(fd), adapter(adapter), stats(stats), tiled(tiled), transport(fd) {
         const auto rows = tiled ? (height + tileHeight - 1) / tileHeight * tileHeight : height;
         const size_t pixels = size_t(pitch) * rows;
         imageSize = (pixels + adapter.pageSize - 1) / adapter.pageSize * adapter.pageSize;
+        // Xe-LP depth surfaces use Y tiling regardless of the color target layout.
+        if (depth) {
+            depthPitch = renderPitch(width, true);
+            depthRows = (height + tileHeight - 1) / tileHeight * tileHeight;
+            const size_t bytes = size_t(depthPitch) * depthRows;
+            depthSize = (bytes + adapter.pageSize - 1) / adapter.pageSize * adapter.pageSize;
+            profileMode = std::getenv("OPENDX_XE_CLEAR_PROFILE");
+            profileFullClear = profileMode && std::strcmp(profileMode, "full") == 0;
+        }
     }
 
     /** Releases the queue and VM before dropping the slots' GEM handles. */
@@ -164,6 +221,14 @@ class IntelSwapchain {
         g_clear_object(&dmaBufBuilder);
 #endif
         transport.shutdown();
+        // The first revision remains immutable for all frames recorded on this queue.
+        if (sharedTexturePixels) {
+            munmap(sharedTexturePixels, textureBytes);
+        }
+        // Release the BO even if creation stopped before mapping it.
+        if (sharedTextureHandle) {
+            drmCloseBufferHandle(fd, sharedTextureHandle);
+        }
         for (auto& slot : slots) {
             if (slot.commands) {
                 munmap(slot.commands, intel::batchSize);
@@ -173,6 +238,18 @@ class IntelSwapchain {
             }
             if (slot.imageHandle) {
                 drmCloseBufferHandle(fd, slot.imageHandle);
+            }
+            // The queue can no longer access this slot's private depth storage.
+            if (slot.depthHandle) {
+                drmCloseBufferHandle(fd, slot.depthHandle);
+            }
+            // A sampler upload belongs to the slot for its entire lifetime.
+            if (slot.texturePixels) {
+                munmap(slot.texturePixels, textureBytes);
+            }
+            // Allocation can fail after returning a GEM handle but before mapping it.
+            if (slot.textureHandle) {
+                drmCloseBufferHandle(fd, slot.textureHandle);
             }
             if (slot.fence >= 0) {
                 close(slot.fence);
@@ -188,7 +265,7 @@ class IntelSwapchain {
         // Keep render work queued while GTK retains published images. Bound the extra
         // storage on large surfaces and retain the blitter's original queue depth.
         unsigned count = 3;
-        if (adapter.renderTriangles && imageSize <= expandedQueueImageLimit) {
+        if (adapter.renderTriangles && imageSize + depthSize <= expandedQueueImageLimit) {
             count = tiled ? intel::maxFrameSlots : 4;
         }
         slots.resize(count);
@@ -199,14 +276,17 @@ class IntelSwapchain {
         uint64_t address = batchAddress;
         for (auto& slot : slots) {
             slot.address = address;
+            // Only the first slot owns the depth surface used by the ordered render queue.
+            slot.depthSize = &slot == &slots.front() ? depthSize : 0;
             if (!initializeSlot(slot)) {
                 return false;
             }
-            address += intel::batchSize + imageSize;
+            address += intel::batchSize + imageSize + slot.depthSize;
         }
         if (adapter.renderTriangles) {
             auto& first = slots.front();
-            intel::preparePipeline(first.commands, first.address, width, height);
+            intel::preparePipeline(first.commands, first.address, width, height,
+                depthSize ? first.address + intel::batchSize + imageSize : 0, depthPitch, depthRows);
             for (unsigned i = 0; i < slots.size(); ++i) {
                 auto& slot = slots[i];
                 slot.firstPacket = intel::prepareFrame(slot.commands, first.commands, i, slot.address,
@@ -219,8 +299,8 @@ class IntelSwapchain {
         return true;
     }
 
-    /** Records an opaque full-target clear on the same queue as any subsequent triangles. */
-    public:bool clear(D3DCOLOR color) {
+    /** Records color and depth clears on the same queue as subsequent triangles. */
+    public:bool clear(DWORD flags, D3DCOLOR color, float z) {
         if (!adapter.renderTriangles) {
             const auto& format = adapter.blitter;
             if (!reserve(0, format.commandLength)) {
@@ -239,15 +319,26 @@ class IntelSwapchain {
             return true;
         }
 
-        if (!reserve(6, intel::drawDwords)) {
+        const bool clearDepth = (flags & D3DCLEAR_ZBUFFER) != 0;
+        const bool clearColor = (flags & D3DCLEAR_TARGET) != 0;
+        if (!reserve(6, intel::drawDwords + drawStateDwords(D3DCULL_CCW, false, 0))) {
             return false;
         }
         color = 0xff000000u | (color & 0x00ffffffu);
         Damage area{0, 0, width, height};
-        if (current->hasClearColor && current->clearColor == color) {
-            // Pixels outside the accumulated draw bounds still have this clear color.
-            // Draw at least one pixel so a repeated clear remains a submitted operation.
-            area = current->dirty.right ? current->dirty : Damage{0, 0, 1, 1};
+        // The unmodified parts of both attachments still contain their previous clear values.
+        if (!profileFullClear &&
+            (!clearColor || (current->hasClearColor && current->clearColor == color)) &&
+            (!clearDepth || (hasClearDepth && clearDepthValue == z))) {
+            area = clearColor ? current->dirty : Damage{};
+            // A combined clear must cover every write to either attachment.
+            if (clearDepth) {
+                area.unite(depthDirty);
+            }
+            // Keep one pixel so even an empty clear records a GPU operation.
+            if (!area.right) {
+                area = {0, 0, 1, 1};
+            }
         }
         const float left = float(area.left);
         const float top = float(area.top);
@@ -256,49 +347,87 @@ class IntelSwapchain {
         const float red = float((color >> 16) & 0xff) / 255.0f;
         const float green = float((color >> 8) & 0xff) / 255.0f;
         const float blue = float(color & 0xff) / 255.0f;
-        const intel::RenderVertex tl{left, top, 0, 1, red, green, blue, 1};
-        const intel::RenderVertex tr{right, top, 0, 1, red, green, blue, 1};
-        const intel::RenderVertex bl{left, bottom, 0, 1, red, green, blue, 1};
-        const intel::RenderVertex br{right, bottom, 0, 1, red, green, blue, 1};
+        const float depth = clearDepth ? z : 0.0f;
+        const intel::RenderVertex tl{left, top, depth, 1, red, green, blue, 1};
+        const intel::RenderVertex tr{right, top, depth, 1, red, green, blue, 1};
+        const intel::RenderVertex bl{left, bottom, depth, 1, red, green, blue, 1};
+        const intel::RenderVertex br{right, bottom, depth, 1, red, green, blue, 1};
         const intel::RenderVertex rectangle[]{tl, tr, bl, tr, br, bl};
         std::memcpy(vertices() + usedVertices, rectangle, sizeof(rectangle));
+        drawState(D3DCULL_CCW, clearDepth, true, clearColor, false, 0);
         draw(6);
-        current->clearColor = color;
-        current->hasClearColor = true;
-        current->dirty = {};
+        // A sampled frame records at most two clear stages before its final timestamp.
+        if (current->profileMarkers && current->profileMarkers < 3) {
+            markTimestamp(*current);
+        }
+        // A depth-only clear keeps the existing color and its damage bounds.
+        if (clearColor) {
+            current->clearColor = color;
+            current->hasClearColor = true;
+            current->dirty = {};
+        }
+        // Color-only clears leave depth damage intact.
+        if (clearDepth) {
+            clearDepthValue = z;
+            hasClearDepth = true;
+            depthDirty = {};
+        }
         return true;
     }
 
     /** Copies UP vertices before returning and spills only at whole-triangle boundaries. */
-    public:HRESULT drawTriangles(const void* data, UINT count, UINT stride) {
+    public:HRESULT drawTriangles(const void* data, UINT count, UINT stride, D3DCULL cull, bool depth,
+                                 const D3D9TextureData* texture, unsigned sampler) {
         if (!adapter.renderTriangles) {
             return E_NOTIMPL;
         }
 
         const auto* source = static_cast<const unsigned char*>(data);
         while (count) {
-            if (!reserve(3, intel::drawDwords)) {
+            const unsigned state = drawStateDwords(cull, texture != nullptr, sampler);
+            // Reserve room for a possible texture upload's cache invalidate.
+            if (!reserve(3, intel::drawDwords + state + (texture ? intel::textureInvalidateDwords : 0)) ||
+                (texture && !prepareTexture(*texture))) {
                 return D3DERR_DEVICELOST;
             }
             const unsigned chunk = std::min(count, intel::vertexCapacity - usedVertices);
             auto* destination = vertices() + usedVertices;
+            Damage drawDamage{};
             for (unsigned i = 0; i < chunk; ++i) {
                 const auto* vertex = source + size_t(i) * stride;
                 float position[4];
                 D3DCOLOR color;
                 std::memcpy(position, vertex, sizeof(position));
                 std::memcpy(&color, vertex + sizeof(position), sizeof(color));
-                // D3D9 pixel centers are integers. The hardware uses half-pixels.
+                // The VUE position is divided by W even with viewport scaling disabled.
+                // Undo that divide here and convert D3D9 integer pixel centers to half-pixels.
+                const float w = 1.0f / position[3];
+                const float x = position[0] + 0.5f;
+                const float y = position[1] + 0.5f;
                 destination[i] = {
-                    position[0] + 0.5f, position[1] + 0.5f, position[2], 1.0f / position[3],
+                    x * w, y * w, position[2] * w, w,
                     float((color >> 16) & 0xff) / 255.0f,
                     float((color >> 8) & 0xff) / 255.0f,
                     float(color & 0xff) / 255.0f, 1.0f
                 };
-                if (current->hasClearColor) {
-                    accountForDraw(destination[i]);
+                // The texture shader reads S/T from the existing diffuse varying.
+                if (texture) {
+                    float uv[2];
+                    std::memcpy(uv, vertex + sizeof(position) + sizeof(color), sizeof(uv));
+                    destination[i].red = uv[0];
+                    destination[i].green = uv[1];
+                }
+                // Track only attachments whose clear value is available for reuse.
+                if (current->hasClearColor || (depth && hasClearDepth)) {
+                    accountForDraw(drawDamage, x, y, position[2], w);
                 }
             }
+            current->dirty.unite(drawDamage);
+            // Depth-disabled draws can only affect the color attachment.
+            if (depth && hasClearDepth) {
+                depthDirty.unite(drawDamage);
+            }
+            drawState(cull, depth, false, true, texture != nullptr, sampler);
             draw(chunk);
             count -= chunk;
             if (count) {
@@ -381,6 +510,15 @@ class IntelSwapchain {
         if (drmPrimeHandleToFD(fd, slot.imageHandle, DRM_CLOEXEC, &slot.image->dmaBuf)) {
             slot.image->dmaBuf = -1;
         }
+        // Depth is private to the GPU. Drop the temporary allocation mapping before binding.
+        if (slot.depthSize) {
+            auto* depth = transport.allocate(adapter, slot.depthHandle, slot.depthSize, false);
+            // A failed map still leaves any allocated handle to the slot destructor.
+            if (!depth) {
+                return false;
+            }
+            munmap(depth, slot.depthSize);
+        }
         slot.firstPacket = reinterpret_cast<uint32_t*>(slot.commands);
         return transport.bindSlot(adapter, slot) && wait(slot, false);
     }
@@ -396,6 +534,15 @@ class IntelSwapchain {
             close(slot.fence);
             slot.fence = -1;
             stats.completed += slot.frame != 0;
+            // Timestamp writes are visible through the mapped BO after a successful fence.
+            if (slot.frame && slot.profileMarkers >= 3) {
+                const auto* ticks = reinterpret_cast<const uint64_t*>(slot.commands + intel::timestampOffset);
+                const unsigned last = slot.profileMarkers - 1;
+                stats.profileClear += uint32_t(ticks[1] - ticks[0]);
+                stats.profileSecondClear += last == 3 ? uint32_t(ticks[2] - ticks[1]) : 0;
+                stats.profileDraw += uint32_t(ticks[last] - ticks[last - 1]);
+                ++stats.profileFrames;
+            }
         }
         return true;
     }
@@ -480,6 +627,11 @@ class IntelSwapchain {
                 current->frame = 0;
                 next = current->firstPacket;
                 usedVertices = 0;
+                current->profileMarkers = 0;
+                // Only sample every 128th frame to limit perturbation of the queue.
+                if (profileMode && (stats.submitted & 127) == 127) {
+                    markTimestamp(*current);
+                }
                 return true;
             }
         }
@@ -491,7 +643,9 @@ class IntelSwapchain {
             return acquire();
         }
         const auto* limit = reinterpret_cast<const uint32_t*>(current->commands + intel::stateOffset);
-        if (vertices <= intel::vertexCapacity - usedVertices && limit - next >= dwords + Transport::endDwords) {
+        const unsigned profiling = current->profileMarkers ? 2 * intel::timestampDwords : 0;
+        if (vertices <= intel::vertexCapacity - usedVertices &&
+            limit - next >= dwords + Transport::endDwords + profiling) {
             return true;
         }
         if (!submit(*current, false) || !wait(*current, true)) {
@@ -503,19 +657,109 @@ class IntelSwapchain {
     }
 
     /** Tracks screen-space writes, using the entire surface for unbounded or invalid vertices. */
-    private:void accountForDraw(const intel::RenderVertex& vertex) {
-        if (vertex.x >= 0 && vertex.x < width && vertex.y >= 0 && vertex.y < height &&
-            std::isfinite(vertex.z) && std::isfinite(vertex.w) && vertex.w > 0) {
-            current->dirty.include(static_cast<unsigned>(vertex.x), static_cast<unsigned>(vertex.y),
-                                  width, height);
+    private:void accountForDraw(Damage& damage, float x, float y, float z, float w) const {
+        // Track pixel coordinates before they are reconstructed as homogeneous positions.
+        if (x >= 0 && x < width && y >= 0 && y < height &&
+            std::isfinite(z) && std::isfinite(w) && w > 0) {
+            damage.include(static_cast<unsigned>(x), static_cast<unsigned>(y), width, height);
         } else {
-            current->dirty = {0, 0, width, height};
+            damage = {0, 0, width, height};
         }
     }
 
     /** Returns the triangle storage in the slot currently being recorded. */
     private:intel::RenderVertex* vertices() const {
         return reinterpret_cast<intel::RenderVertex*>(current->commands + intel::vertexOffset);
+    }
+
+    /** Uploads dirty pixels into an idle slot without changing earlier recorded draws. */
+    private:bool prepareTexture(const D3D9TextureData& texture) {
+        // Native variants without a sampler must never allocate a texture mapping.
+        if constexpr (!Transport::supportsTextures) {
+            return false;
+        } else {
+            auto& slot = *current;
+            // Each slot reuses its uploaded pixels until the managed resource changes.
+            if (slot.textureIdentity == texture.identity && slot.textureRevision == texture.revision) {
+                return true;
+            }
+            // Earlier draws may reference the slot's old texture. Retire them before overwriting it.
+            if (slot.textureIdentity && usedVertices) {
+                if (!submit(slot, false) || !wait(slot, true)) {
+                    return false;
+                }
+                next = slot.firstPacket;
+                usedVertices = 0;
+            }
+            const auto index = static_cast<unsigned>(&slot - slots.data());
+            // Share the first immutable revision. Later revisions use writable per-slot storage.
+            const bool shared = !sharedTextureIdentity ||
+                (sharedTextureIdentity == texture.identity && sharedTextureRevision == texture.revision);
+            auto& mapping = shared ? sharedTexturePixels : slot.texturePixels;
+            auto& handle = shared ? sharedTextureHandle : slot.textureHandle;
+            const uint64_t address = shared ? sharedTextureAddress : textureBaseAddress + index * textureBytes;
+            const bool upload = !shared || !sharedTextureIdentity;
+            // Defer allocating sampler storage until the first draw that requires it.
+            if (!mapping) {
+                mapping = transport.allocate(adapter, handle, textureBytes, false);
+                if (!mapping || !transport.bindTexture(adapter, slot, handle, address, textureBytes) ||
+                    !wait(slot, false)) {
+                    return false;
+                }
+            }
+            const unsigned bytes = texture.width * sizeof(D3DCOLOR);
+            const unsigned texturePitch = renderPitch(texture.width, shared);
+            // All slots sample the same BO once the shared revision has been copied.
+            if (shared && upload) {
+                uploadTiledTexture(mapping, texture, texturePitch);
+                sharedTextureIdentity = texture.identity;
+                sharedTextureRevision = texture.revision;
+            } else if (upload) {
+                // Dynamic revisions stay linear for quick replacement on an idle slot.
+                for (unsigned row = 0; row < texture.height; ++row) {
+                    std::memcpy(mapping + size_t(row) * texturePitch,
+                                texture.pixels.data() + size_t(row) * texture.width, bytes);
+                }
+            }
+            intel::writeTextureSurface(slots.front().commands, index, address, texture.width,
+                                      texture.height, texturePitch, shared);
+            slot.textureIdentity = texture.identity;
+            slot.textureRevision = texture.revision;
+            intel::emitTextureInvalidate(next);
+            return true;
+        }
+    }
+
+    /** Reports whether this draw changes the active shader or uses a different sampler. */
+    private:bool textureStateChanges(bool textured, unsigned sampler) const {
+        return queuedTextured != textured || (textured && queuedSampler != sampler);
+    }
+
+    /** Counts raster, depth and sampler state required by the next draw. */
+    private:unsigned drawStateDwords(D3DCULL cull, bool textured, unsigned sampler) const {
+        return (cull != queuedCull ? intel::rasterDwords : 0) +
+               (depthSize ? intel::depthStateDwords : 0) +
+               (textureStateChanges(textured, sampler) ? intel::textureStateDwords : 0);
+    }
+
+    /** Records state in draw order, keeping color-only sample draws on their existing path. */
+    private:void drawState(D3DCULL cull, bool depth, bool clear, bool color,
+                           bool textured, unsigned sampler) {
+        // The render queue retains cull state between batches.
+        if (cull != queuedCull) {
+            intel::emitCull(next, cull);
+            queuedCull = cull;
+        }
+        // A depth swap chain may alternate between clears and depth-tested draws.
+        if (depthSize) {
+            intel::emitDepthState(next, depth, clear, color);
+        }
+        // State is ordered across slot submissions on the same render queue.
+        if (textureStateChanges(textured, sampler)) {
+            intel::emitTexturePipeline(next, textured, sampler);
+            queuedTextured = textured;
+            queuedSampler = sampler;
+        }
     }
 
     /** Issues a draw referencing the newly staged triangle-list vertices. */
@@ -529,8 +773,20 @@ class IntelSwapchain {
         return transport.execute(slot, slots.front(), address);
     }
 
+    /** Appends a profiling marker and selects a distinct output word for the next one. */
+    private:void markTimestamp(FrameSlot& slot) {
+        intel::emitTimestamp(next, slot.address + intel::timestampOffset +
+                                  slot.profileMarkers++ * sizeof(uint64_t));
+    }
+
     /** Queues the recorded commands and counts a successfully submitted final chunk. */
     private:bool submit(FrameSlot& slot, bool final) {
+        // Only uninterrupted samples can attribute all stages to this batch.
+        if (!final) {
+            slot.profileMarkers = 0;
+        } else if (slot.profileMarkers >= 2) {
+            markTimestamp(slot);
+        }
         if (adapter.renderTriangles) {
             transport.endRenderBatch(next);
         } else {
@@ -625,6 +881,21 @@ class IntelSwapchain {
     private:GdkDmabufTextureBuilder* dmaBufBuilder = nullptr;
 #endif
     private:size_t imageSize = 0;
+    private:size_t depthSize = 0;
+    private:unsigned depthPitch = 0;
+    private:unsigned depthRows = 0;
+    private:Damage depthDirty{};
+    private:float clearDepthValue = 0;
+    private:bool hasClearDepth = false;
+    private:unsigned char* sharedTexturePixels = nullptr;
+    private:uint32_t sharedTextureHandle = 0;
+    private:uint64_t sharedTextureIdentity = 0;
+    private:uint64_t sharedTextureRevision = 0;
+    private:D3DCULL queuedCull = D3DCULL_CCW;
+    private:bool queuedTextured = false;
+    private:unsigned queuedSampler = 0;
+    private:const char* profileMode = nullptr;
+    private:bool profileFullClear = false;
     private:Transport transport;
     private:std::vector<FrameSlot> slots;
     private:FrameSlot* current = nullptr;
@@ -643,7 +914,7 @@ HRESULT getBackbufferSize(HWND window, const D3DPRESENT_PARAMETERS& parameters,
     if (!GetClientRect(window, &client) || !parameters.Windowed ||
         (parameters.hDeviceWindow && parameters.hDeviceWindow != window) ||
         parameters.SwapEffect != D3DSWAPEFFECT_DISCARD ||
-        parameters.EnableAutoDepthStencil || parameters.BackBufferCount > 1 ||
+        parameters.BackBufferCount > 1 ||
         parameters.MultiSampleType != D3DMULTISAMPLE_NONE ||
         (parameters.BackBufferFormat != D3DFMT_UNKNOWN &&
          parameters.BackBufferFormat != D3DFMT_X8R8G8B8)) {
@@ -671,7 +942,7 @@ class IntelDevice final : public D3D9DeviceBackend {
         if (FAILED(result)) {
             return result;
         }
-        result = reset(window, parameters);
+        result = reset(window, parameters, parameters.BackBufferWidth, parameters.BackBufferHeight);
         if (FAILED(result)) {
             return result;
         }
@@ -704,6 +975,13 @@ class IntelDevice final : public D3D9DeviceBackend {
             swapchain->drain();
         }
         swapchain.reset();
+        // These counters include only fence-verified GPU timestamp samples.
+        if (stats.profileFrames) {
+            g_printerr("OpenDX %s profile: frames=%" PRIu64 " clear_ticks=%" PRIu64
+                       " second_clear_ticks=%" PRIu64 " draw_ticks=%" PRIu64 "\n",
+                       Transport::name, stats.profileFrames, stats.profileClear,
+                       stats.profileSecondClear, stats.profileDraw);
+        }
         if (fd >= 0 && (std::getenv(Transport::statsVariable) || std::getenv("OPENDX_DRM_STATS"))) {
             printAdapter(fd, Transport::name);
             g_printerr("OpenDX %s: submitted=%" PRIu64 " completed=%" PRIu64
@@ -722,16 +1000,23 @@ class IntelDevice final : public D3D9DeviceBackend {
     }
 
     /** Builds a complete replacement before releasing the previous swap chain. */
-    public:HRESULT reset(HWND window, const D3DPRESENT_PARAMETERS& parameters) override {
-        unsigned width = 0;
-        unsigned height = 0;
+    public:HRESULT reset(HWND window, const D3DPRESENT_PARAMETERS& parameters,
+                         UINT& width, UINT& height) override {
         const HRESULT result = getBackbufferSize(window, parameters, width, height);
         if (FAILED(result)) {
             return result;
         }
+        const bool depth = parameters.EnableAutoDepthStencil != FALSE;
+        // Only the native Xe render engine can bind the managed depth surface.
+        if (depth && (!Transport::supportsDepth || !adapter.renderTriangles ||
+                      parameters.AutoDepthStencilFormat != D3DFMT_D24X8 ||
+                      !(parameters.Flags & D3DPRESENTFLAG_DISCARD_DEPTHSTENCIL))) {
+            return D3DERR_INVALIDCALL;
+        }
         try {
             auto replacement = std::make_unique<IntelSwapchain<Transport>>(fd, adapter, width, height, stats,
-                Transport::supportsTiling && adapter.renderTriangles && dmaBufEnabled && supportsTiledTarget(GTK_WIDGET(window)));
+                Transport::supportsTiling && adapter.renderTriangles && dmaBufEnabled &&
+                    supportsTiledTarget(GTK_WIDGET(window)), depth);
             if (!replacement->initialize()) {
                 healthy = false;
                 return E_FAIL;
@@ -752,17 +1037,24 @@ class IntelDevice final : public D3D9DeviceBackend {
     }
 
     /** Records a full color clear for the current frame. */
-    public:HRESULT clear(D3DCOLOR color) override {
-        healthy = healthy && swapchain->clear(color);
+    public:HRESULT clear(DWORD flags, D3DCOLOR color, float depth) override {
+        healthy = healthy && swapchain->clear(flags, color, depth);
         return healthy ? D3D_OK : D3DERR_DEVICELOST;
     }
 
+    /** Reports whether this adapter has the supported native sampler pipeline. */
+    public:bool supportsTextures() const override {
+        return Transport::supportsTextures && adapter.renderTriangles;
+    }
+
     /** Records a triangle list while the caller's UP storage is valid. */
-    public:HRESULT drawTriangles(const void* vertices, UINT count, UINT stride) override {
+    public:HRESULT drawTriangles(const void* vertices, UINT count, UINT stride,
+                                 D3DCULL cull, bool depth, const D3D9TextureData* texture,
+                                 unsigned sampler) override {
         if (!healthy) {
             return D3DERR_DEVICELOST;
         }
-        const HRESULT result = swapchain->drawTriangles(vertices, count, stride);
+        const HRESULT result = swapchain->drawTriangles(vertices, count, stride, cull, depth, texture, sampler);
         healthy = result != D3DERR_DEVICELOST;
         return result;
     }
@@ -804,7 +1096,7 @@ class IntelDevice final : public D3D9DeviceBackend {
 
 /** Creates a windowed Intel HAL device and transfers ownership to the caller on success. */
 template<class Transport>
-HRESULT createDevice(int adapterFd, D3DDEVTYPE type, HWND focusWindow,
+HRESULT createDevice(int adapterFd, D3DDEVTYPE type, HWND focusWindow, DWORD behavior,
                                    D3DPRESENT_PARAMETERS* parameters, IDirect3DDevice9** output) {
     HWND window = parameters->hDeviceWindow ? parameters->hDeviceWindow : focusWindow;
     if (type != D3DDEVTYPE_HAL || !window) {
@@ -821,7 +1113,7 @@ HRESULT createDevice(int adapterFd, D3DDEVTYPE type, HWND focusWindow,
         return result;
     }
 
-    D3D9DeviceBackend::attach(*device, window, backend.release());
+    D3D9DeviceBackend::attach(*device, window, backend.release(), behavior, *parameters);
     *output = device.release();
     return D3D_OK;
 }

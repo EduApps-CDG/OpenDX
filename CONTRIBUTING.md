@@ -10,6 +10,7 @@ But if you want to do it manually. Here is the list of dependencies:
 |[`gcc`](https://packages.ubuntu.com/lunar/gcc)|`12.2.0`|
 |[`cmake`](https://packages.ubuntu.com/lunar/cmake)|`3.25.1`|
 |[`make`](https://packages.ubuntu.com/lunar/make)|`4.3`|
+|Python|3|
 |[`libgtk-4-dev`](https://packages.ubuntu.com/lunar/libgtk-4-dev)|`4.10.1`|
 |[`libdrm-dev`](https://packages.ubuntu.com/lunar/libdrm-dev)|`4.10.1`|
 
@@ -29,6 +30,7 @@ source ./setpath.sh
 #commands available to run:
 dxdiag
 sample
+d3d9cube
 ```
 
 See the [OpenDX SDK headers guide](include/compat/README.md) for the generated

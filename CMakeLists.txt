@@ -11,9 +11,7 @@ cmake_minimum_required(VERSION 3.25)
 project(OpenDX VERSION 1.0.0)
 
 if(WIN32)
-    add_executable(sample WIN32 tests/basic_window.cpp)
-    target_compile_features(sample PRIVATE cxx_std_17)
-    target_link_libraries(sample PRIVATE d3d9 user32)
+    add_subdirectory(tests)
     return()
 endif()
 
@@ -124,7 +122,7 @@ install(TARGETS dxdiag DESTINATION usr/bin)
 install(FILES build/opendx/usr/share/applications/dxdiag.desktop
         DESTINATION usr/share/applications)
 
-include(tests/CMakeLists.txt)
+add_subdirectory(tests)
 
 #Package
 set(CPACK_GENERATOR "STGZ;TGZ;TZ;DEB;RPM")

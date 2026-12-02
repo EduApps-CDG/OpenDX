@@ -20,7 +20,7 @@ IDirect3D9::~IDirect3D9() {
 
 namespace {
 
-using CreateNative = HRESULT (*)(int, D3DDEVTYPE, HWND, D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
+using CreateNative = HRESULT (*)(int, D3DDEVTYPE, HWND, DWORD, D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
 
 /** Loads a native factory and retains the module for the devices it creates. */
 CreateNative loadNativeFactory(const char* library, const char* symbol) {
@@ -69,12 +69,12 @@ export HRESULT WINAPI IDirect3D9::CreateDevice(
 
     if (driver == "xe") {
         static const auto create = loadNativeFactory("libd3d9_xe.so", "odx_create_xe_device");
-        return create ? create(fd, DeviceType, hFocusWindow, pPresentationParameters,
+        return create ? create(fd, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters,
                                ppReturnedDeviceInterface) : E_FAIL;
     }
     if (driver == "i915") {
         static const auto create = loadNativeFactory("libd3d9_i915.so", "odx_create_i915_device");
-        return create ? create(fd, DeviceType, hFocusWindow, pPresentationParameters,
+        return create ? create(fd, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters,
                                ppReturnedDeviceInterface) : E_FAIL;
     }
 

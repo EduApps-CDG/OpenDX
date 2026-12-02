@@ -39,6 +39,8 @@ class I915Transport {
     public:static constexpr const char* statsVariable = "OPENDX_I915_STATS";
     public:static constexpr const char* noDmaBufVariable = "OPENDX_I915_NO_DMABUF";
     public:static constexpr bool supportsTiling = false;
+    public:static constexpr bool supportsDepth = false;
+    public:static constexpr bool supportsTextures = false;
     public:static constexpr unsigned endDwords = 6 + intel::endDwords;
 
     /** Borrows the private render file for one swap chain. */
@@ -165,8 +167,8 @@ class I915Transport {
 } // namespace
 
 /** Creates the windowed i915 device for the render node associated with the selected adapter. */
-extern "C" HRESULT odx_create_i915_device(int adapterFd, D3DDEVTYPE type, HWND focusWindow,
+extern "C" HRESULT odx_create_i915_device(int adapterFd, D3DDEVTYPE type, HWND focusWindow, DWORD behavior,
                                          D3DPRESENT_PARAMETERS* parameters,
                                          IDirect3DDevice9** output) {
-    return intel::createDevice<I915Transport>(adapterFd, type, focusWindow, parameters, output);
+    return intel::createDevice<I915Transport>(adapterFd, type, focusWindow, behavior, parameters, output);
 }

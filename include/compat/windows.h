@@ -23,6 +23,7 @@
 //windows types:
 #define WCHAR wchar_t
 #define TCHAR char
+using INT = int;
 #define UINT unsigned int
 #define ULONG unsigned long
 #define ULONG_PTR unsigned long

@@ -200,9 +200,14 @@ class D3D9DeviceBackend;
 
 using D3DCOLOR = std::uint32_t;
 constexpr DWORD D3DCLEAR_TARGET = 0x00000001;
+constexpr DWORD D3DCLEAR_ZBUFFER = 0x00000002;
+constexpr DWORD D3DPRESENTFLAG_DISCARD_DEPTHSTENCIL = 0x00000002;
 constexpr UINT D3DPRESENT_INTERVAL_IMMEDIATE = 0x80000000u;
+constexpr DWORD D3DFVF_XYZ = 0x002;
 constexpr DWORD D3DFVF_XYZRHW = 0x004;
 constexpr DWORD D3DFVF_DIFFUSE = 0x040;
+constexpr DWORD D3DFVF_TEX1 = 0x100;
+constexpr DWORD D3DLOCK_READONLY = 0x0010;
 constexpr HRESULT D3D_OK = S_OK;
 constexpr HRESULT D3DERR_DEVICELOST = static_cast<HRESULT>(0x88760868);
 constexpr HRESULT D3DERR_DEVICENOTRESET = static_cast<HRESULT>(0x88760869);
@@ -221,6 +226,128 @@ typedef enum _D3DPRIMITIVETYPE {
 typedef struct D3DRECT {
     LONG x1, y1, x2, y2;
 } D3DRECT;
+
+typedef struct _D3DMATRIX {
+    union {
+        struct {
+            float _11, _12, _13, _14;
+            float _21, _22, _23, _24;
+            float _31, _32, _33, _34;
+            float _41, _42, _43, _44;
+        };
+        float m[4][4];
+    };
+} D3DMATRIX;
+
+typedef enum _D3DTRANSFORMSTATETYPE {
+    D3DTS_VIEW = 2,
+    D3DTS_PROJECTION = 3,
+    D3DTS_FORCE_DWORD = 0x7fffffff
+} D3DTRANSFORMSTATETYPE;
+constexpr D3DTRANSFORMSTATETYPE D3DTS_WORLD = static_cast<D3DTRANSFORMSTATETYPE>(256);
+
+typedef enum _D3DRENDERSTATETYPE {
+    D3DRS_ZENABLE = 7,
+    D3DRS_CULLMODE = 22,
+    D3DRS_LIGHTING = 137,
+    D3DRS_FORCE_DWORD = 0x7fffffff
+} D3DRENDERSTATETYPE;
+
+typedef enum _D3DCULL {
+    D3DCULL_NONE = 1,
+    D3DCULL_CW = 2,
+    D3DCULL_CCW = 3,
+    D3DCULL_FORCE_DWORD = 0x7fffffff
+} D3DCULL;
+
+typedef enum _D3DPOOL {
+    D3DPOOL_DEFAULT = 0,
+    D3DPOOL_MANAGED = 1,
+    D3DPOOL_SYSTEMMEM = 2,
+    D3DPOOL_SCRATCH = 3,
+    D3DPOOL_FORCE_DWORD = 0x7fffffff
+} D3DPOOL;
+
+typedef enum _D3DSAMPLERSTATETYPE {
+    D3DSAMP_ADDRESSU = 1,
+    D3DSAMP_ADDRESSV = 2,
+    D3DSAMP_MAGFILTER = 5,
+    D3DSAMP_MINFILTER = 6,
+    D3DSAMP_MIPFILTER = 7,
+    D3DSAMP_FORCE_DWORD = 0x7fffffff
+} D3DSAMPLERSTATETYPE;
+
+typedef enum _D3DTEXTUREADDRESS {
+    D3DTADDRESS_WRAP = 1,
+    D3DTADDRESS_CLAMP = 3,
+    D3DTADDRESS_FORCE_DWORD = 0x7fffffff
+} D3DTEXTUREADDRESS;
+
+typedef enum _D3DTEXTUREFILTERTYPE {
+    D3DTEXF_NONE = 0,
+    D3DTEXF_POINT = 1,
+    D3DTEXF_LINEAR = 2,
+    D3DTEXF_FORCE_DWORD = 0x7fffffff
+} D3DTEXTUREFILTERTYPE;
+
+typedef enum _D3DTEXTURESTAGESTATETYPE {
+    D3DTSS_COLOROP = 1,
+    D3DTSS_COLORARG1 = 2,
+    D3DTSS_FORCE_DWORD = 0x7fffffff
+} D3DTEXTURESTAGESTATETYPE;
+
+typedef enum _D3DTEXTUREOP {
+    D3DTOP_SELECTARG1 = 2,
+    D3DTOP_MODULATE = 4,
+    D3DTOP_FORCE_DWORD = 0x7fffffff
+} D3DTEXTUREOP;
+
+constexpr DWORD D3DTA_TEXTURE = 2;
+
+typedef struct _D3DLOCKED_RECT {
+    INT Pitch;
+    void* pBits;
+} D3DLOCKED_RECT;
+
+struct D3D9TextureData;
+struct IDirect3DTexture9;
+
+struct IDirect3DBaseTexture9 : IUnknown {
+    friend struct IDirect3DDevice9;
+    friend struct IDirect3DTexture9;
+
+    /** Retains the texture and returns the new reference count. */
+    public:ULONG WINAPI AddRef();
+    /** Releases the texture at zero references and returns the remaining count. */
+    public:ULONG WINAPI Release();
+
+    /** Takes ownership of the managed storage for a supported 2D texture. */
+    private:explicit IDirect3DBaseTexture9(D3D9TextureData* data);
+    /** Releases managed storage after the last reference has been dropped. */
+    private:~IDirect3DBaseTexture9();
+    private:IDirect3DBaseTexture9(const IDirect3DBaseTexture9&) = delete;
+    private:IDirect3DBaseTexture9& operator=(const IDirect3DBaseTexture9&) = delete;
+    private:D3D9TextureData* data;
+    private:ULONG references = 1;
+};
+
+struct IDirect3DTexture9 : IDirect3DBaseTexture9 {
+    friend struct IDirect3DDevice9;
+    friend struct IDirect3DBaseTexture9;
+
+    /** Exposes the requested region of the managed level until UnlockRect. */
+    public:HRESULT WINAPI LockRect(UINT level, D3DLOCKED_RECT* locked, const RECT* rect, DWORD flags);
+    /** Ends CPU access and marks writes for upload before the next draw. */
+    public:HRESULT WINAPI UnlockRect(UINT level);
+
+    /** Creates a 2D texture that owns the provided managed storage. */
+    private:explicit IDirect3DTexture9(D3D9TextureData* data);
+    /** Releases the concrete texture through its base reference count. */
+    private:~IDirect3DTexture9() = default;
+};
+
+typedef IDirect3DBaseTexture9 *LPDIRECT3DBASETEXTURE9;
+typedef IDirect3DTexture9 *LPDIRECT3DTEXTURE9;
 
 struct IDirect3DDevice9 : IUnknown {
     friend class IDirect3D9;
@@ -261,6 +388,23 @@ struct IDirect3DDevice9 : IUnknown {
     /** Selects the fixed-function layout used by subsequent draw calls. */
     public:HRESULT WINAPI SetFVF(DWORD format);
 
+    /** Copies a world, view, or projection matrix into the fixed-function device state. */
+    public:HRESULT WINAPI SetTransform(D3DTRANSFORMSTATETYPE state, const D3DMATRIX* matrix);
+
+    /** Sets a supported fixed-function raster or vertex processing state. */
+    public:HRESULT WINAPI SetRenderState(D3DRENDERSTATETYPE state, DWORD value);
+
+    /** Creates a managed, lockable 2D texture on a device with sampler support. */
+    public:HRESULT WINAPI CreateTexture(UINT width, UINT height, UINT levels, DWORD usage,
+                                       D3DFORMAT format, D3DPOOL pool, IDirect3DTexture9** texture,
+                                       HANDLE* sharedHandle);
+    /** Retains or clears the texture bound to sampler zero. */
+    public:HRESULT WINAPI SetTexture(DWORD sampler, IDirect3DBaseTexture9* texture);
+    /** Sets filtering or addressing for sampler zero. */
+    public:HRESULT WINAPI SetSamplerState(DWORD sampler, D3DSAMPLERSTATETYPE state, DWORD value);
+    /** Selects a color operation or source supported by the fixed-function texture stage. */
+    public:HRESULT WINAPI SetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE state, DWORD value);
+
     /** Draws the supplied primitives synchronously from user memory. */
     public:HRESULT WINAPI DrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT primitiveCount,
                                           const void* vertices, UINT stride);
@@ -278,8 +422,22 @@ struct IDirect3DDevice9 : IUnknown {
     private:D3D9DeviceBackend* backend = nullptr;
     private:ULONG references = 1;
     private:DWORD vertexFormat = 0;
+    private:D3DMATRIX transforms[3]{};
+    private:UINT viewportWidth = 0;
+    private:UINT viewportHeight = 0;
+    private:D3DCULL cullMode = D3DCULL_CCW;
+    private:bool softwareVertexProcessing = false;
+    private:bool hasDepth = false;
+    private:bool depthEnabled = false;
+    private:bool lighting = true;
     private:bool inScene = false;
+    private:IDirect3DBaseTexture9* texture = nullptr;
+    private:unsigned samplerFlags = 0;
+    private:const std::uint64_t resourceOwner;
     private:const std::thread::id owner = std::this_thread::get_id();
+
+    /** Restores fixed-function defaults for a successfully created backbuffer. */
+    private:void resetRenderState(UINT width, UINT height, bool depth);
 };
 typedef IDirect3DDevice9 *LPDIRECT3DDEVICE9, *PDIRECT3DDEVICE9;
 
