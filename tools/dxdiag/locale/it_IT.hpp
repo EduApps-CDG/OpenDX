@@ -30,7 +30,7 @@ Translation_t Translation_itIT() {
 	r.system_info_label = (char*) "Informazioni di sistema";
 	r.system_info_currentDate = (char*) "Data/ora corrente";
 	r.system_info_pcName = (char*) "Nome del computer";
-	r.system_info_os = (char*) "Systema Operativo";
+	r.system_info_os = (char*) "Sistema Operativo";
 	r.system_info_language = (char*) "Lingua";
 	r.system_info_manufacturer = (char*) "Produttore del sistema";
 	r.system_info_model = (char*) "Modello del sistema";
