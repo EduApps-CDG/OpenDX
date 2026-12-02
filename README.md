@@ -51,9 +51,9 @@ All three columns use the Intel UHD Graphics 770 (`8086:a780`, Core i9-14900K). 
 
 The FPS values measure application throughput. During one 640 × 480 OpenDX run, `xe` completed 354,071 GPU frames and published 727 images to Weston, including warm-up. The Windows event query confirmed GPU completion. Publication and scanout were outside the Windows measurement.
 
-The `i915` backend has an initial implementation for PCI ID `8086:a780` and awaits hardware validation. The `amdgpu` and `nouveau` backends are still pending.
+The `i915` backend targets PCI ID `8086:a780`. The experimental `amdgpu` (Navi 23) and `nouveau` (TU106) backends run the D3D9 sample pipeline through native DRM compute dispatches. These backends await physical validation. [Community test instructions](./BENCHMARKING.md#test-the-experimental-amd-and-nvidia-backends)
 
-The [Direct3D 9 cube](./tests/d3d9cube/README.md) exercises fixed-function transforms and depth testing on `xe` and exports its own OpenDX and Wine/DXVK benchmark.
+The [Direct3D 9 cube](./tests/d3d9cube/README.md) exercises fixed-function transforms and depth testing and exports its own OpenDX and Wine/DXVK benchmark.
 
 ## [Join the OpenDX Community](https://github.com/EduApps-CDG/OpenDX/discussions)
 If you are interested in contributing to OpenDX or just want to stay up-to-date on the project, please join the community and share your toughts.

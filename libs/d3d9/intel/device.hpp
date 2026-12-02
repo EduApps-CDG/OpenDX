@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../device_backend.hpp"
+#include "../native/present.hpp"
 #include "../../opendx/win32_window.hpp"
 #include "render.hpp"
 
@@ -46,22 +47,6 @@ struct BlitterFormat {
     uint32_t commandLength;
     uint32_t mocs;
     uint16_t patIndex;
-};
-
-struct FrameImage {
-    unsigned char* pixels = nullptr;
-    size_t size = 0;
-    int dmaBuf = -1;
-
-    /** Keeps the pixels and descriptor alive until the last GTK consumer releases them. */
-    ~FrameImage() {
-        if (pixels) {
-            munmap(pixels, size);
-        }
-        if (dmaBuf >= 0) {
-            close(dmaBuf);
-        }
-    }
 };
 
 struct Damage {
@@ -113,7 +98,7 @@ struct FrameSlot {
     uint32_t sync = 0;
     int fence = -1;
     unsigned char* commands = nullptr;
-    std::shared_ptr<FrameImage> image;
+    std::shared_ptr<d3d9_native::FrameImage> image;
     uint32_t* firstPacket = nullptr;
     uint64_t submission = 0;
     uint64_t frame = 0;
@@ -189,11 +174,6 @@ bool supportsTiledTarget(GtkWidget* window) {
 #endif
 }
 
-/** Releases the presenter's reference to the GEM mapping from any GDK thread. */
-void releaseImage(gpointer data) {
-    delete static_cast<std::shared_ptr<FrameImage>*>(data);
-}
-
 template<class Transport>
 class IntelSwapchain {
     /** Computes the pitches and non-overlapping VM ranges for the frame slots. */
@@ -217,9 +197,6 @@ class IntelSwapchain {
 
     /** Releases the queue and VM before dropping the slots' GEM handles. */
     public:~IntelSwapchain() {
-#if GTK_CHECK_VERSION(4, 14, 0)
-        g_clear_object(&dmaBufBuilder);
-#endif
         transport.shutdown();
         // The first revision remains immutable for all frames recorded on this queue.
         if (sharedTexturePixels) {
@@ -500,7 +477,7 @@ class IntelSwapchain {
 
     /** Allocates slot storage and exposes the image to the GTK presenter. */
     private:bool initializeSlot(FrameSlot& slot) {
-        slot.image = std::make_shared<FrameImage>();
+        slot.image = std::make_shared<d3d9_native::FrameImage>();
         slot.image->size = imageSize;
         slot.commands = transport.allocate(adapter, slot.commandsHandle, intel::batchSize, false);
         slot.image->pixels = transport.allocate(adapter, slot.imageHandle, imageSize, true);
@@ -805,46 +782,19 @@ class IntelSwapchain {
     /** Imports DMA-BUF when available or binds a GTK texture to the mapped image's lifetime. */
     private:GdkTexture* makeTexture(FrameSlot& slot, GtkPicture* picture, bool lease,
                                     bool& dmaBufEnabled) {
-#if GTK_CHECK_VERSION(4, 14, 0)
         const uint64_t modifier = tiled ? I915_FORMAT_MOD_Y_TILED : DRM_FORMAT_MOD_LINEAR;
-        if (lease && dmaBufEnabled && slot.image->dmaBuf >= 0) {
-            if (!dmaBufBuilder) {
-                auto* display = gtk_widget_get_display(GTK_WIDGET(picture));
-                auto* formats = gdk_display_get_dmabuf_formats(display);
-                if (formats && gdk_dmabuf_formats_contains(formats, DRM_FORMAT_XRGB8888, modifier)) {
-                    dmaBufBuilder = gdk_dmabuf_texture_builder_new();
-                    gdk_dmabuf_texture_builder_set_display(dmaBufBuilder, display);
-                    gdk_dmabuf_texture_builder_set_width(dmaBufBuilder, width);
-                    gdk_dmabuf_texture_builder_set_height(dmaBufBuilder, height);
-                    gdk_dmabuf_texture_builder_set_fourcc(dmaBufBuilder, DRM_FORMAT_XRGB8888);
-                    gdk_dmabuf_texture_builder_set_modifier(dmaBufBuilder, modifier);
-                    gdk_dmabuf_texture_builder_set_n_planes(dmaBufBuilder, 1);
-                    gdk_dmabuf_texture_builder_set_stride(dmaBufBuilder, 0, pitch);
-                }
-            }
-            if (dmaBufBuilder) {
-                gdk_dmabuf_texture_builder_set_fd(dmaBufBuilder, 0, slot.image->dmaBuf);
-                auto* retained = new (std::nothrow) std::shared_ptr<FrameImage>(slot.image);
-                if (retained) {
-                    GError* error = nullptr;
-                    auto* texture = gdk_dmabuf_texture_builder_build(dmaBufBuilder, releaseImage, retained, &error);
-                    if (texture) {
-                        ++stats.dmabuf;
-                        stats.tiled += tiled;
-                        return texture;
-                    }
-                    delete retained;
-                    g_clear_error(&error);
-                }
-            }
-            dmaBufEnabled = false;
+        // Import using the modifier that describes the GPU's actual tile layout.
+        if (auto* texture = presenter.import(slot.image, picture, width, height, pitch,
+                                             modifier, lease, dmaBufEnabled)) {
+            ++stats.dmabuf;
+            stats.tiled += tiled;
+            return texture;
         }
-#endif
+
         GBytes* bytes;
         const size_t size = size_t(pitch) * height;
-        auto* retained = lease ? new (std::nothrow) std::shared_ptr<FrameImage>(slot.image) : nullptr;
+        // The mapped fallback needs linear scanlines.
         if (tiled) {
-            delete retained;
             auto* pixels = static_cast<unsigned char*>(g_malloc(size));
             // Intel Y tiles store 16-byte columns consecutively across 32 rows.
             for (unsigned y = 0; y < height; ++y) {
@@ -856,19 +806,13 @@ class IntelSwapchain {
             }
             bytes = g_bytes_new_take(pixels, size);
             ++stats.copied;
-        } else if (retained) {
-            bytes = g_bytes_new_with_free_func(slot.image->pixels, size, releaseImage, retained);
-            ++stats.mapped;
         } else {
-            bytes = g_bytes_new(slot.image->pixels, size);
-            ++stats.copied;
+            bool mapped = false;
+            bytes = d3d9_native::linearImageBytes(slot.image, size, lease, mapped);
+            stats.mapped += mapped;
+            stats.copied += !mapped;
         }
-#if GTK_CHECK_VERSION(4, 14, 0)
-        constexpr auto format = GDK_MEMORY_B8G8R8X8;
-#else
-        constexpr auto format = GDK_MEMORY_DEFAULT;
-#endif
-        auto* texture = gdk_memory_texture_new(width, height, format, bytes, pitch);
+        auto* texture = d3d9_native::memoryTexture(width, height, pitch, bytes);
         g_bytes_unref(bytes);
         return texture;
     }
@@ -877,9 +821,7 @@ class IntelSwapchain {
     private:const typename Transport::Adapter& adapter;
     private:FrameStats& stats;
     private:bool tiled;
-#if GTK_CHECK_VERSION(4, 14, 0)
-    private:GdkDmabufTextureBuilder* dmaBufBuilder = nullptr;
-#endif
+    private:d3d9_native::FramePresenter presenter;
     private:size_t imageSize = 0;
     private:size_t depthSize = 0;
     private:unsigned depthPitch = 0;

@@ -77,6 +77,18 @@ export HRESULT WINAPI IDirect3D9::CreateDevice(
         return create ? create(fd, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters,
                                ppReturnedDeviceInterface) : E_FAIL;
     }
+    // The new native backends use the same factory contract as Intel.
+    if (driver == "amdgpu") {
+        static const auto create = loadNativeFactory("libd3d9_amdgpu.so", "odx_create_amdgpu_device");
+        return create ? create(fd, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters,
+                               ppReturnedDeviceInterface) : D3DERR_NOTAVAILABLE;
+    }
+    // Nouveau and the proprietary driver have different DRM interfaces.
+    if (driver == "nouveau") {
+        static const auto create = loadNativeFactory("libd3d9_nouveau.so", "odx_create_nouveau_device");
+        return create ? create(fd, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters,
+                               ppReturnedDeviceInterface) : D3DERR_NOTAVAILABLE;
+    }
 
     if (hFocusWindow != nullptr) {
         m_hFocusWindow = hFocusWindow;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the Direct3D 9 cube on OpenDX Xe and Wine/DXVK and export Markdown."""
+"""Compare the Direct3D 9 cube on OpenDX and Wine/DXVK and export Markdown."""
 
 import argparse
 import csv
@@ -14,7 +14,6 @@ from urllib.parse import quote
 PROJECT = Path(__file__).resolve().parents[2]
 RUNNER = PROJECT / "tests/basic_window/benchmark_d3d9.py"
 RESOLUTIONS = ("640x480", "1280x720")
-RUNTIMES = {"baseline": "OpenDX (xe) baseline", "optimized": "OpenDX (xe)", "dxvk": "Wine/DXVK"}
 
 
 def read_command(*args):
@@ -37,7 +36,7 @@ def inspect_kernel(logs, started):
         return f"Kernel log unavailable ({error})", False
     messages = [
         line for line in result.stdout.splitlines()
-        if re.search(r"\b(?:xe|drm|GPU)\b", line, re.IGNORECASE)
+        if re.search(r"\b(?:xe|amdgpu|nouveau|drm|GPU)\b", line, re.IGNORECASE)
     ]
     (logs / "kernel-gpu.log").write_text("\n".join(messages) + ("\n" if messages else ""))
     failures = any(
@@ -101,8 +100,10 @@ def export_report(options, elapsed_from, failure, kernel_status):
         "| Resolution | Runtime | Median FPS | Median CPU |",
         "| --- | --- | ---: | ---: |",
     ]
+    runtimes = {"baseline": f"OpenDX ({options.driver}) baseline",
+                "optimized": f"OpenDX ({options.driver})", "dxvk": "Wine/DXVK"}
     for size in RESOLUTIONS:
-        for runtime, label in RUNTIMES.items():
+        for runtime, label in runtimes.items():
             if runtime == "baseline" and not options.baseline:
                 continue
             row = rows.get((size, runtime))
@@ -138,6 +139,7 @@ def main():
     parser.add_argument("--wine-cube", type=Path, required=True, help="MinGW d3d9cube.exe")
     parser.add_argument("--dxvk-dll", type=Path, required=True, help="DXVK x64/d3d9.dll")
     parser.add_argument("--dxvk-device", required=True, help="Vulkan device name or substring")
+    parser.add_argument("--driver", default="xe", choices=("xe", "amdgpu", "nouveau"))
     parser.add_argument("--render-node", type=Path, default=Path("/dev/dri/renderD128"))
     parser.add_argument("--logs", type=Path, required=True, help="new results directory")
     parser.add_argument("--output", type=Path, help="Markdown path, defaults to LOGS/BENCHMARK.md")
@@ -152,11 +154,11 @@ def main():
     failure = ""
     kernel_status = "GPU measurements did not start"
     if not options.render_node.is_char_device() or not os.access(options.render_node, os.R_OK | os.W_OK):
-        failure = f"The Xe render node {options.render_node} is unavailable."
+        failure = f"The {options.driver} render node {options.render_node} is unavailable."
     else:
         try:
             command = [
-                sys.executable, str(RUNNER), "--driver", "xe", "--render-node", str(options.render_node),
+                sys.executable, str(RUNNER), "--driver", options.driver, "--render-node", str(options.render_node),
                 "--optimized", str(options.opendx), "--wine", options.wine,
                 "--wine-prefix", str(options.wine_prefix), "--wine-sample", str(options.wine_cube),
                 "--dxvk-dll", str(options.dxvk_dll), "--dxvk-device", options.dxvk_device,

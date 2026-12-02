@@ -3,7 +3,8 @@
 The demo submits 12 textured triangles in object space. Direct3D 9 applies the
 world, view and projection transforms, and the GPU resolves occlusion in a
 discardable `D3DFMT_D24X8` depth buffer. The native target uses OpenDX on Intel
-`xe`. The Windows target uses the system Direct3D 9 interfaces and also runs
+`xe` and has [experimental AMD and NVIDIA backends](../../BENCHMARKING.md#test-the-experimental-amd-and-nvidia-backends).
+The Windows target uses the system Direct3D 9 interfaces and also runs
 under Wine with DXVK. Both targets compile the same rendering source.
 
 The build uses Python 3 to decode `img/logo.png` and embed its pixels. The app
@@ -26,7 +27,15 @@ OPENDX_DRM_DEVICE=/dev/dri/renderD128 d3d9cube
 Resize the window to check that the cube keeps its proportions and stays
 centered. Use `OPENDX_CUBE_POSE=forward` and `OPENDX_CUBE_POSE=reverse` to render
 the same fixed pose with opposite face submission orders. The visible faces
-should match. Use `OPENDX_DRM_NO_DMABUF=1` to check mapped-memory presentation.
+should match. On Intel, use `OPENDX_DRM_NO_DMABUF=1` to check mapped-memory presentation.
+
+The AMD and NVIDIA shaders are built from `libs/d3d9/native/shaders/raster.c`.
+To regenerate the checked-in binaries, run
+`python3 libs/d3d9/native/shaders/generate.py --clang clang-22 --ptxas /path/to/ptxas`.
+The tested assembler version is CUDA 12.8. The standard CMake build needs
+neither compiler. Run `cmake --build build --target d3d9cube-native-raster-test`
+and `build/tests/d3d9cube/d3d9cube-native-raster-test` for the host reference
+checks of the shader's clear order, texture colors and depth comparison.
 
 ## Benchmark OpenDX and Wine/DXVK
 
@@ -50,6 +59,9 @@ env -u DISPLAY WAYLAND_DISPLAY=wayland-opendx python3 tests/d3d9cube/benchmark.p
     --render-node /dev/dri/renderD128 --weston-log /tmp/opendx-weston.log \
     --logs build/cube-results
 ```
+
+For the experimental backends, set `--driver amdgpu` or `--driver nouveau`, and
+use the matching render node and DXVK device name.
 
 Benchmark mode measures the same 12-triangle textured cube as interactive mode.
 The runner writes `BENCHMARK.md`, `summary.csv`, and raw logs to the new results
