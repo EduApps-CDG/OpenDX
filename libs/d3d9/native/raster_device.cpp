@@ -241,7 +241,7 @@ class RasterDevice final : public D3D9DeviceBackend {
         auto* z = reinterpret_cast<RasterWord*>(frame->data + frame->depthOffset);
         // The draw pipeline depends on CPU/GPU coherency for these mapped results.
         if (*output != color || *z != (depth << 8)) {
-            g_warning("OpenDX %s: native shader self-check read color=%08x depth=%08x", driver, *output, *z);
+            g_warning("OpenDX %s: raster self-check read color=%08x depth=%08x", driver, *output, *z);
             return false;
         }
         *output = 0;
@@ -331,6 +331,12 @@ class RasterDevice final : public D3D9DeviceBackend {
                            pci.func, id.vendor_id, id.device_id);
             }
             drmFreeDevice(&adapter);
+        }
+        // The software path has no GPU fence and cannot qualify as a GPU benchmark.
+        if (!queue->gpuAccelerated()) {
+            g_printerr("OpenDX %s software rasterizer: completed=%" PRIu64 " published=%" PRIu64 "\n",
+                       driver, completed, published);
+            return;
         }
         g_printerr("OpenDX %s: submitted=%" PRIu64 " completed=%" PRIu64 " waits=%" PRIu64
                    " wait_ns=%" PRIu64 " published=%" PRIu64 " copied=%" PRIu64 "\n",

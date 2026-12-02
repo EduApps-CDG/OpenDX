@@ -93,6 +93,7 @@ struct FrameSlot {
     size_t depthSize = 0;
     unsigned char* texturePixels = nullptr;
     uint32_t textureHandle = 0;
+    uint64_t textureAddress = 0;
     uint64_t textureIdentity = 0;
     uint64_t textureRevision = 0;
     uint32_t sync = 0;

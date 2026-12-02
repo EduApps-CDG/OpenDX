@@ -51,7 +51,7 @@ All three columns use the Intel UHD Graphics 770 (`8086:a780`, Core i9-14900K). 
 
 The FPS values measure application throughput. During one 640 × 480 OpenDX run, `xe` completed 354,071 GPU frames and published 727 images to Weston, including warm-up. The Windows event query confirmed GPU completion. Publication and scanout were outside the Windows measurement.
 
-The `i915` backend targets PCI ID `8086:a780`. The experimental `amdgpu` (Navi 23) and `nouveau` (TU106) backends run the D3D9 sample pipeline through native DRM compute dispatches. These backends await physical validation. [Community test instructions](./BENCHMARKING.md#test-the-experimental-amd-and-nvidia-backends)
+The `i915` backend uses the Xe-LP encoder for Tiger Lake, Rocket Lake, Alder Lake and Raptor Lake when the DRM capabilities are available. Older generations such as Sandy Bridge use the software rasterizer and GTK presentation. The experimental `amdgpu` (Navi 23) and `nouveau` (TU106) backends run the D3D9 sample pipeline through native DRM compute dispatches. These backends await physical validation. [Community test instructions](./BENCHMARKING.md#test-the-experimental-amd-and-nvidia-backends)
 
 The [Direct3D 9 cube](./tests/d3d9cube/README.md) exercises fixed-function transforms and depth testing and exports its own OpenDX and Wine/DXVK benchmark.
 

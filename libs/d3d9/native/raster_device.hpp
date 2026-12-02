@@ -29,6 +29,9 @@ class RasterQueue {
     /** Drops the private DRM context and any objects allocated on the render node. */
     public:virtual ~RasterQueue() = default;
 
+    /** Reports whether submission counters describe GPU work. */
+    public:virtual bool gpuAccelerated() const { return true; }
+
     /** Initializes the submission context using the fresh render descriptor borrowed from the device. */
     public:virtual bool initialize(int fd) = 0;
 

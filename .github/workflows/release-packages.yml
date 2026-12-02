@@ -3,9 +3,12 @@ name: Release packages
 on:
   release:
     types: [published]
+  push:
+    tags: ['rev-*']
 
 jobs:
   windows-tests:
+    if: github.event_name != 'push' || !github.event.deleted
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -24,6 +27,7 @@ jobs:
           if-no-files-found: error
 
   linux-packages:
+    if: github.event_name != 'push' || !github.event.deleted
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -33,7 +37,7 @@ jobs:
           ref: ${{ github.sha }}
       - name: Build Linux
         run: sudo apt-get update && ./build.sh
-      - name: Pack Linux tar and DEB
+      - name: Pack Linux tar, DEB and RPM
         run: ./pack.sh --linux
       - uses: actions/upload-artifact@v4
         with:
@@ -41,6 +45,7 @@ jobs:
           path: |
             opendx.tar
             opendx.deb
+            opendx.rpm
           if-no-files-found: error
 
   attach:
@@ -58,11 +63,30 @@ jobs:
       - name: Attach the packages to the published release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          if [[ "$EVENT_NAME" == push ]]; then
+            # A tag can be created before its release exists. The published event handles the first upload.
+            if ! gh release view --repo "$GITHUB_REPOSITORY" -- "$RELEASE_TAG" >/dev/null; then
+              exit 0
+            fi
+            # Refuse to attach stale packages if the tag has moved again during the build.
+            tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq '.sha')
+            if [[ "$tag_sha" != "$GITHUB_SHA" ]]; then
+              exit 0
+            fi
+            # Re-publishing a revision replaces the assets with packages built from its new commit.
+            for package in opendx-tests-windows-x86_64.zip opendx.tar opendx.deb opendx.rpm; do
+              test -s "$package"
+            done
+            gh release upload --repo "$GITHUB_REPOSITORY" --clobber -- "$RELEASE_TAG" \
+              opendx-tests-windows-x86_64.zip opendx.tar opendx.deb opendx.rpm
+            exit 0
+          fi
           assets=$(gh release view --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' -- "$RELEASE_TAG")
-          for package in opendx-tests-windows-x86_64.zip opendx.tar opendx.deb; do
+          for package in opendx-tests-windows-x86_64.zip opendx.tar opendx.deb opendx.rpm; do
             test -s "$package"
             # Leave an uploaded asset in place when retrying a partial publication.
             if ! printf '%s\n' "$assets" | grep -Fxq "$package"; then

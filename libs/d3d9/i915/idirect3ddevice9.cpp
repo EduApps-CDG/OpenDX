@@ -1,4 +1,5 @@
 #include "../intel/device.hpp"
+#include "software.hpp"
 
 #if __has_include(<drm/i915_drm.h>)
 #include <drm/i915_drm.h>
@@ -8,7 +9,24 @@
 
 namespace {
 
-constexpr int raptorLakeUhd770 = 0xa780;
+/** Reports the integrated Gen12 Xe-LP PCI families supported by this packet encoder. */
+bool usesXeLpPackets(unsigned id) {
+    // Rocket Lake has a mixed family number, so use its six PCI IDs from the i915 table.
+    switch (id) {
+        case 0x4c80:
+        case 0x4c8a:
+        case 0x4c8b:
+        case 0x4c8c:
+        case 0x4c90:
+        case 0x4c9a:
+            return true;
+        default:
+            break;
+    }
+    // Tiger Lake, Alder Lake and Raptor Lake use the same Gen12 Xe-LP encoder.
+    const auto family = id >> 8;
+    return family == 0x9a || family == 0x46 || family == 0xa7;
+}
 constexpr unsigned systemPageSize = 4096;
 
 /** Runs an i915 ioctl and reports the failing operation. */
@@ -39,30 +57,29 @@ class I915Transport {
     public:static constexpr const char* statsVariable = "OPENDX_I915_STATS";
     public:static constexpr const char* noDmaBufVariable = "OPENDX_I915_NO_DMABUF";
     public:static constexpr bool supportsTiling = false;
-    public:static constexpr bool supportsDepth = false;
-    public:static constexpr bool supportsTextures = false;
+    public:static constexpr bool supportsDepth = true;
+    public:static constexpr bool supportsTextures = true;
     public:static constexpr unsigned endDwords = 6 + intel::endDwords;
 
     /** Borrows the private render file for one swap chain. */
     public:explicit I915Transport(int fd) : fd(fd) {
     }
 
-    /** Restricts the Xe-LP packets to the PCI ID and i915 features they require. */
+    /** Checks whether the hardware path can use the Xe-LP packets and fixed GEM addresses. */
     public:static HRESULT queryAdapter(int fd, Adapter&) {
         int device = 0;
+        // Other generations can use the separate CPU rasterizer.
+        if (!getParameter(fd, I915_PARAM_CHIPSET_ID, device) || !usesXeLpPackets(device)) {
+            return E_NOTIMPL;
+        }
         int softPin = 0;
         int syncFile = 0;
         int lastLevelCache = 0;
-        if (!getParameter(fd, I915_PARAM_CHIPSET_ID, device) ||
-            !getParameter(fd, I915_PARAM_HAS_EXEC_SOFTPIN, softPin) ||
+        // Select the fallback if this kernel lacks a feature the GPU encoder needs.
+        if (!getParameter(fd, I915_PARAM_HAS_EXEC_SOFTPIN, softPin) ||
             !getParameter(fd, I915_PARAM_HAS_EXEC_FENCE, syncFile) ||
-            !getParameter(fd, I915_PARAM_HAS_LLC, lastLevelCache)) {
-            return E_FAIL;
-        }
-
-        // Any Sandy Bridge (Gen 6) GPU should do it.
-        if (!softPin || !syncFile || !lastLevelCache) {
-            g_warning("OpenDX i915: unsupported device or missing GEM capabilities (PCI ID %04x)", device);
+            !getParameter(fd, I915_PARAM_HAS_LLC, lastLevelCache) ||
+            !softPin || !syncFile || !lastLevelCache) {
             return E_NOTIMPL;
         }
         return D3D_OK;
@@ -128,14 +145,39 @@ class I915Transport {
         return true;
     }
 
+    /** Records each texture's fixed address so execbuf can pin it with the current batch. */
+    public:bool bindTexture(const Adapter&, intel::FrameSlot& slot, uint32_t handle,
+                            uint64_t address, size_t) {
+        // Every frame may read the shared immutable texture revision.
+        if (address == intel::sharedTextureAddress) {
+            sharedTexture = handle;
+        } else {
+            slot.textureAddress = address;
+        }
+        return true;
+    }
+
     /** Submits on the render engine and takes ownership of the returned sync-file fence. */
     public:bool execute(intel::FrameSlot& slot, const intel::FrameSlot& shared, uint64_t address) const {
-        std::array<drm_i915_gem_exec_object2, 3> objects{};
+        std::array<drm_i915_gem_exec_object2, 6> objects{};
         unsigned count = 0;
         if (&slot != &shared) {
             setObject(objects[count++], shared.commandsHandle, shared.address, false);
         }
         setObject(objects[count++], slot.imageHandle, slot.address + intel::batchSize, true);
+        // The depth attachment belongs to the shared state slot for the entire swap chain.
+        if (shared.depthHandle) {
+            setObject(objects[count++], shared.depthHandle,
+                      shared.address + intel::batchSize + shared.image->size, true);
+        }
+        // Keep any texture revision referenced by the batch resident until the fence signals.
+        if (sharedTexture) {
+            setObject(objects[count++], sharedTexture, intel::sharedTextureAddress, false);
+        }
+        // Dynamic uploads are kept in the recording slot's own mapping.
+        if (slot.textureHandle && slot.textureAddress) {
+            setObject(objects[count++], slot.textureHandle, slot.textureAddress, false);
+        }
         setObject(objects[count++], slot.commandsHandle, slot.address, false);
 
         drm_i915_gem_execbuffer2 exec{};
@@ -164,6 +206,7 @@ class I915Transport {
 
     private:int fd;
     private:uint32_t contextId = 0;
+    private:uint32_t sharedTexture = 0;
 };
 
 } // namespace
@@ -172,5 +215,10 @@ class I915Transport {
 extern "C" HRESULT odx_create_i915_device(int adapterFd, D3DDEVTYPE type, HWND focusWindow, DWORD behavior,
                                          D3DPRESENT_PARAMETERS* parameters,
                                          IDirect3DDevice9** output) {
-    return intel::createDevice<I915Transport>(adapterFd, type, focusWindow, behavior, parameters, output);
+    const auto result = intel::createDevice<I915Transport>(adapterFd, type, focusWindow, behavior, parameters, output);
+    // Fall back only when the native encoder cannot initialize on the selected device.
+    if (result == E_NOTIMPL || result == E_FAIL) {
+        return createI915SoftwareDevice(adapterFd, type, focusWindow, behavior, parameters, output);
+    }
+    return result;
 }

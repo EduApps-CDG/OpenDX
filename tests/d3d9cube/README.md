@@ -1,9 +1,11 @@
 # Direct3D 9 cube
 
 The demo submits 12 textured triangles in object space. Direct3D 9 applies the
-world, view and projection transforms, and the GPU resolves occlusion in a
-discardable `D3DFMT_D24X8` depth buffer. The native target uses OpenDX on Intel
-`xe` and has [experimental AMD and NVIDIA backends](../../BENCHMARKING.md#test-the-experimental-amd-and-nvidia-backends).
+world, view and projection transforms and resolves occlusion in a discardable
+`D3DFMT_D24X8` depth buffer. The native target uses OpenDX on Intel `xe` and
+`i915` and has [experimental AMD and NVIDIA backends](../../BENCHMARKING.md#test-the-experimental-amd-and-nvidia-backends).
+On `i915`, Xe-LP adapters use DRM GPU submission. Older generations such as
+Sandy Bridge use the software rasterizer.
 The Windows target uses the system Direct3D 9 interfaces and also runs
 under Wine with DXVK. Both targets compile the same rendering source.
 

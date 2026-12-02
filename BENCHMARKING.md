@@ -29,7 +29,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
 ```
 
-The historical `xe` result uses Intel UHD Graphics 770. The initial `i915` backend targets the Raptor Lake-S UHD 770 with PCI ID `8086:a780`. The active kernel driver has to match the backend under test. The experimental AMD and NVIDIA backends below are ready for hardware validation.
+The historical `xe` result uses Intel UHD Graphics 770. The `i915` GPU backend supports the textured cube on Xe-LP adapters, including Rocket Lake. Older Intel generations, including Sandy Bridge, use the CPU rasterizer. Software runs report an explicit software counter and are ineligible for the GPU comparison. The active kernel driver has to match the backend under test. The experimental AMD and NVIDIA backends below are ready for hardware validation.
 
 Exercise the scenes on the desktop before measuring. In this example, set `node` to the actual render node from the inventory.
 
