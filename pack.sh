@@ -18,7 +18,9 @@ pack_linux() (
         tests/basic_window/benchmark_d3d9.py "$stage/opendx/benchmark/"
     printf '%s\n' "$revision" > "$stage/opendx/benchmark/COMMIT.txt"
     printf '%s\n' sample d3d9cube > "$stage/opendx/benchmark/programs.txt"
-    tar -cf "$root/opendx.tar" -C "$build_dir" opendx -C "$stage" opendx/benchmark
+    # Upgraded build directories can still contain the removed DRM probe.
+    tar --exclude=opendx/bin/d3d9-drm-probe -cf "$root/opendx.tar" \
+        -C "$build_dir" opendx -C "$stage" opendx/benchmark
     (
         cd "$build_dir"
         cpack

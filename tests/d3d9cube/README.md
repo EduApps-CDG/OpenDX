@@ -4,8 +4,8 @@ The demo submits 12 textured triangles in object space. Direct3D 9 applies the
 world, view and projection transforms and resolves occlusion in a discardable
 `D3DFMT_D24X8` depth buffer. The native target uses OpenDX on Intel `xe` and
 `i915` and has [experimental AMD and NVIDIA backends](../../BENCHMARKING.md#test-the-experimental-amd-and-nvidia-backends).
-On `i915`, Xe-LP adapters use DRM GPU submission. Older generations such as
-Sandy Bridge use the software rasterizer.
+On `i915`, both Xe-LP and Sandy Bridge have native GPU paths. The Gen6 path
+for Sandy Bridge still needs physical validation.
 The Windows target uses the system Direct3D 9 interfaces and also runs
 under Wine with DXVK. Both targets compile the same rendering source.
 
@@ -30,6 +30,18 @@ Resize the window to check that the cube keeps its proportions and stays
 centered. Use `OPENDX_CUBE_POSE=forward` and `OPENDX_CUBE_POSE=reverse` to render
 the same fixed pose with opposite face submission orders. The visible faces
 should match. On Intel, use `OPENDX_DRM_NO_DMABUF=1` to check mapped-memory presentation.
+
+### Validate Sandy Bridge hardware
+
+Select the Sandy Bridge render node with `OPENDX_DRM_DEVICE` as above. Set
+`OPENDX_DRM_STATS=1` and run `sample` with `OPENDX_SAMPLE_SCENE=triangle`,
+`order` and `damage`, then run `d3d9cube` in both fixed poses. Resize the
+rotating cube and verify that textures and occlusion survive the reset.
+When each app exits, check that the `OpenDX i915` GPU counters report
+`submitted=completed` with a nonzero `published` count. A line labeled
+`i915 software rasterizer` indicates a fallback. When reporting results,
+include the PCI ID, kernel version, screenshots of both poses and any GPU
+hang or reset messages from the kernel log.
 
 The AMD and NVIDIA shaders are built from `libs/d3d9/native/shaders/raster.c`.
 To regenerate the checked-in binaries, run

@@ -41,7 +41,6 @@ constexpr unsigned tileHeight = 32;
 constexpr size_t expandedQueueImageLimit = 16 * 1024 * 1024;
 constexpr uint64_t textureBaseAddress = 1ull << 34;
 constexpr size_t textureBytes = size_t(d3d9MaxTextureDimension) * d3d9MaxTextureDimension * sizeof(D3DCOLOR);
-constexpr uint64_t sharedTextureAddress = textureBaseAddress + intel::maxFrameSlots * textureBytes;
 
 struct BlitterFormat {
     uint32_t commandLength;
@@ -175,7 +174,31 @@ bool supportsTiledTarget(GtkWidget* window) {
 #endif
 }
 
-template<class Transport>
+/** Adapts the shared frame scheduler to the existing Gen12 command encoder. */
+struct Gen12Encoder {
+    public:static constexpr unsigned dimensionLimit = maxDimension;
+    public:static constexpr bool legacy = false;
+    public:static constexpr unsigned drawDwords = intel::drawDwords;
+    public:static constexpr unsigned rasterDwords = intel::rasterDwords;
+    public:static constexpr unsigned depthStateDwords = intel::depthStateDwords;
+    public:static constexpr unsigned textureStateDwords = intel::textureStateDwords;
+    public:static constexpr unsigned textureInvalidateDwords = intel::textureInvalidateDwords;
+    /** Builds the Gen12 pipeline, which does not require a post-sync scratch word. */
+    public:static void preparePipeline(unsigned char* mapping, uint64_t address, unsigned width,
+                                       unsigned height, uint64_t depthAddress, unsigned depthPitch,
+                                       unsigned depthRows, uint64_t) {
+        intel::preparePipeline(mapping, address, width, height, depthAddress, depthPitch, depthRows);
+    }
+    public:static constexpr auto prepareFrame = intel::prepareFrame;
+    public:static constexpr auto writeTextureSurface = intel::writeTextureSurface;
+    public:static constexpr auto emitTextureInvalidate = intel::emitTextureInvalidate;
+    public:static constexpr auto emitCull = intel::emitCull;
+    public:static constexpr auto emitDepthState = intel::emitDepthState;
+    public:static constexpr auto emitTexturePipeline = intel::emitTexturePipeline;
+    public:static constexpr auto emitDraw = intel::emitDraw;
+};
+
+template<class Transport, class Encoder = Gen12Encoder>
 class IntelSwapchain {
     /** Computes the pitches and non-overlapping VM ranges for the frame slots. */
     public:IntelSwapchain(int fd, const typename Transport::Adapter& adapter, unsigned width, unsigned height,
@@ -185,14 +208,21 @@ class IntelSwapchain {
         const auto rows = tiled ? (height + tileHeight - 1) / tileHeight * tileHeight : height;
         const size_t pixels = size_t(pitch) * rows;
         imageSize = (pixels + adapter.pageSize - 1) / adapter.pageSize * adapter.pageSize;
-        // Xe-LP depth surfaces use Y tiling regardless of the color target layout.
+        // Reserve a GGTT-visible page outside the Gen6 color surface for PIPE_CONTROL.
+        if constexpr (Encoder::legacy) {
+            imageSize += adapter.pageSize;
+        }
+        // Both Intel encoders use Y tiling for their depth surfaces.
         if (depth) {
             depthPitch = renderPitch(width, true);
             depthRows = (height + tileHeight - 1) / tileHeight * tileHeight;
             const size_t bytes = size_t(depthPitch) * depthRows;
             depthSize = (bytes + adapter.pageSize - 1) / adapter.pageSize * adapter.pageSize;
-            profileMode = std::getenv("OPENDX_XE_CLEAR_PROFILE");
-            profileFullClear = profileMode && std::strcmp(profileMode, "full") == 0;
+            // The existing timestamp probes use the Gen12 packet layout.
+            if constexpr (!Encoder::legacy) {
+                profileMode = std::getenv("OPENDX_XE_CLEAR_PROFILE");
+                profileFullClear = profileMode && std::strcmp(profileMode, "full") == 0;
+            }
         }
     }
 
@@ -261,13 +291,18 @@ class IntelSwapchain {
             }
             address += intel::batchSize + imageSize + slot.depthSize;
         }
+        // Gen6 uses 32-bit addresses and keeps textures next to the frame objects.
+        if constexpr (Encoder::legacy) {
+            textureAddressBase = address;
+        }
         if (adapter.renderTriangles) {
             auto& first = slots.front();
-            intel::preparePipeline(first.commands, first.address, width, height,
-                depthSize ? first.address + intel::batchSize + imageSize : 0, depthPitch, depthRows);
+            Encoder::preparePipeline(first.commands, first.address, width, height,
+                depthSize ? first.address + intel::batchSize + imageSize : 0, depthPitch, depthRows,
+                first.address + intel::batchSize + imageSize - adapter.pageSize);
             for (unsigned i = 0; i < slots.size(); ++i) {
                 auto& slot = slots[i];
-                slot.firstPacket = intel::prepareFrame(slot.commands, first.commands, i, slot.address,
+                slot.firstPacket = Encoder::prepareFrame(slot.commands, first.commands, i, slot.address,
                     slot.address + intel::batchSize, width, height, pitch, tiled);
             }
             if (!execute(first, first.address) || !wait(first, false)) {
@@ -299,7 +334,7 @@ class IntelSwapchain {
 
         const bool clearDepth = (flags & D3DCLEAR_ZBUFFER) != 0;
         const bool clearColor = (flags & D3DCLEAR_TARGET) != 0;
-        if (!reserve(6, intel::drawDwords + drawStateDwords(D3DCULL_CCW, false, 0))) {
+        if (!reserve(6, Encoder::drawDwords + drawStateDwords(D3DCULL_CCW, false, 0))) {
             return false;
         }
         color = 0xff000000u | (color & 0x00ffffffu);
@@ -364,7 +399,7 @@ class IntelSwapchain {
         while (count) {
             const unsigned state = drawStateDwords(cull, texture != nullptr, sampler);
             // Reserve room for a possible texture upload's cache invalidate.
-            if (!reserve(3, intel::drawDwords + state + (texture ? intel::textureInvalidateDwords : 0)) ||
+            if (!reserve(3, Encoder::drawDwords + state + (texture ? Encoder::textureInvalidateDwords : 0)) ||
                 (texture && !prepareTexture(*texture))) {
                 return D3DERR_DEVICELOST;
             }
@@ -377,13 +412,13 @@ class IntelSwapchain {
                 D3DCOLOR color;
                 std::memcpy(position, vertex, sizeof(position));
                 std::memcpy(&color, vertex + sizeof(position), sizeof(color));
-                // The VUE position is divided by W even with viewport scaling disabled.
-                // Undo that divide here and convert D3D9 integer pixel centers to half-pixels.
-                const float w = 1.0f / position[3];
+                // Gen6 accepts screen coordinates with reciprocal W. Gen12 divides by W.
+                const float scale = Encoder::legacy ? 1.0f : 1.0f / position[3];
+                const float w = Encoder::legacy ? position[3] : scale;
                 const float x = position[0] + 0.5f;
                 const float y = position[1] + 0.5f;
                 destination[i] = {
-                    x * w, y * w, position[2] * w, w,
+                    x * scale, y * scale, position[2] * scale, w,
                     float((color >> 16) & 0xff) / 255.0f,
                     float((color >> 8) & 0xff) / 255.0f,
                     float(color & 0xff) / 255.0f, 1.0f
@@ -397,7 +432,7 @@ class IntelSwapchain {
                 }
                 // Track only attachments whose clear value is available for reuse.
                 if (current->hasClearColor || (depth && hasClearDepth)) {
-                    accountForDraw(drawDamage, x, y, position[2], w);
+                    accountForDraw(drawDamage, x, y, position[2], Encoder::legacy ? 1.0f / w : w);
                 }
             }
             current->dirty.unite(drawDamage);
@@ -496,6 +531,12 @@ class IntelSwapchain {
                 return false;
             }
             munmap(depth, slot.depthSize);
+            // The kernel tracks the legacy Y layout and its bit-6 swizzle on Gen6.
+            if constexpr (Encoder::legacy) {
+                if (!transport.tileDepth(slot.depthHandle, depthPitch)) {
+                    return false;
+                }
+            }
         }
         slot.firstPacket = reinterpret_cast<uint32_t*>(slot.commands);
         return transport.bindSlot(adapter, slot) && wait(slot, false);
@@ -675,7 +716,8 @@ class IntelSwapchain {
                 (sharedTextureIdentity == texture.identity && sharedTextureRevision == texture.revision);
             auto& mapping = shared ? sharedTexturePixels : slot.texturePixels;
             auto& handle = shared ? sharedTextureHandle : slot.textureHandle;
-            const uint64_t address = shared ? sharedTextureAddress : textureBaseAddress + index * textureBytes;
+            const unsigned addressIndex = shared ? intel::maxFrameSlots : index;
+            const uint64_t address = textureAddressBase + addressIndex * textureBytes;
             const bool upload = !shared || !sharedTextureIdentity;
             // Defer allocating sampler storage until the first draw that requires it.
             if (!mapping) {
@@ -686,12 +728,11 @@ class IntelSwapchain {
                 }
             }
             const unsigned bytes = texture.width * sizeof(D3DCOLOR);
-            const unsigned texturePitch = renderPitch(texture.width, shared);
+            const bool tiledTexture = shared && !Encoder::legacy;
+            const unsigned texturePitch = renderPitch(texture.width, tiledTexture);
             // All slots sample the same BO once the shared revision has been copied.
-            if (shared && upload) {
+            if (tiledTexture && upload) {
                 uploadTiledTexture(mapping, texture, texturePitch);
-                sharedTextureIdentity = texture.identity;
-                sharedTextureRevision = texture.revision;
             } else if (upload) {
                 // Dynamic revisions stay linear for quick replacement on an idle slot.
                 for (unsigned row = 0; row < texture.height; ++row) {
@@ -699,11 +740,16 @@ class IntelSwapchain {
                                 texture.pixels.data() + size_t(row) * texture.width, bytes);
                 }
             }
-            intel::writeTextureSurface(slots.front().commands, index, address, texture.width,
-                                      texture.height, texturePitch, shared);
+            // A linear shared texture has the same immutable lifetime as a tiled one.
+            if (shared && upload) {
+                sharedTextureIdentity = texture.identity;
+                sharedTextureRevision = texture.revision;
+            }
+            Encoder::writeTextureSurface(slots.front().commands, index, address, texture.width,
+                                         texture.height, texturePitch, tiledTexture);
             slot.textureIdentity = texture.identity;
             slot.textureRevision = texture.revision;
-            intel::emitTextureInvalidate(next);
+            Encoder::emitTextureInvalidate(next);
             return true;
         }
     }
@@ -715,9 +761,9 @@ class IntelSwapchain {
 
     /** Counts raster, depth and sampler state required by the next draw. */
     private:unsigned drawStateDwords(D3DCULL cull, bool textured, unsigned sampler) const {
-        return (cull != queuedCull ? intel::rasterDwords : 0) +
-               (depthSize ? intel::depthStateDwords : 0) +
-               (textureStateChanges(textured, sampler) ? intel::textureStateDwords : 0);
+        return (cull != queuedCull ? Encoder::rasterDwords : 0) +
+               (depthSize ? Encoder::depthStateDwords : 0) +
+               (textureStateChanges(textured, sampler) ? Encoder::textureStateDwords : 0);
     }
 
     /** Records state in draw order, keeping color-only sample draws on their existing path. */
@@ -725,16 +771,16 @@ class IntelSwapchain {
                            bool textured, unsigned sampler) {
         // The render queue retains cull state between batches.
         if (cull != queuedCull) {
-            intel::emitCull(next, cull);
+            Encoder::emitCull(next, cull);
             queuedCull = cull;
         }
         // A depth swap chain may alternate between clears and depth-tested draws.
         if (depthSize) {
-            intel::emitDepthState(next, depth, clear, color);
+            Encoder::emitDepthState(next, depth, clear, color);
         }
         // State is ordered across slot submissions on the same render queue.
         if (textureStateChanges(textured, sampler)) {
-            intel::emitTexturePipeline(next, textured, sampler);
+            Encoder::emitTexturePipeline(next, textured, sampler);
             queuedTextured = textured;
             queuedSampler = sampler;
         }
@@ -742,7 +788,7 @@ class IntelSwapchain {
 
     /** Issues a draw referencing the newly staged triangle-list vertices. */
     private:void draw(unsigned count) {
-        intel::emitDraw(next, usedVertices, count);
+        Encoder::emitDraw(next, usedVertices, count);
         usedVertices += count;
     }
 
@@ -766,7 +812,12 @@ class IntelSwapchain {
             markTimestamp(slot);
         }
         if (adapter.renderTriangles) {
-            transport.endRenderBatch(next);
+            // Gen6 needs a post-sync write to a slot-local word before its cache flush.
+            if constexpr (Encoder::legacy) {
+                Encoder::endRenderBatch(next, slot.address + intel::batchSize + imageSize - adapter.pageSize);
+            } else {
+                transport.endRenderBatch(next);
+            }
         } else {
             *next++ = batchBufferEnd;
         }
@@ -825,6 +876,7 @@ class IntelSwapchain {
     private:d3d9_native::FramePresenter presenter;
     private:size_t imageSize = 0;
     private:size_t depthSize = 0;
+    private:uint64_t textureAddressBase = textureBaseAddress;
     private:unsigned depthPitch = 0;
     private:unsigned depthRows = 0;
     private:Damage depthDirty{};
@@ -870,7 +922,7 @@ HRESULT getBackbufferSize(HWND window, const D3DPRESENT_PARAMETERS& parameters,
         ? D3D_OK : D3DERR_INVALIDCALL;
 }
 
-template<class Transport>
+template<class Transport, class Encoder = Gen12Encoder>
 class IntelDevice final : public D3D9DeviceBackend {
     /** Opens a private Intel render file and attaches a presenter to the client. */
     public:HRESULT initialize(int adapterFd, HWND window, D3DPRESENT_PARAMETERS& parameters) {
@@ -950,14 +1002,18 @@ class IntelDevice final : public D3D9DeviceBackend {
             return result;
         }
         const bool depth = parameters.EnableAutoDepthStencil != FALSE;
-        // Only the native Xe render engine can bind the managed depth surface.
+        // An unencodable surface can use the software device at creation time.
+        if (width > Encoder::dimensionLimit || height > Encoder::dimensionLimit) {
+            return E_NOTIMPL;
+        }
+        // The native Intel pipeline currently exposes one depth format.
         if (depth && (!Transport::supportsDepth || !adapter.renderTriangles ||
                       parameters.AutoDepthStencilFormat != D3DFMT_D24X8 ||
                       !(parameters.Flags & D3DPRESENTFLAG_DISCARD_DEPTHSTENCIL))) {
             return D3DERR_INVALIDCALL;
         }
         try {
-            auto replacement = std::make_unique<IntelSwapchain<Transport>>(fd, adapter, width, height, stats,
+            auto replacement = std::make_unique<IntelSwapchain<Transport, Encoder>>(fd, adapter, width, height, stats,
                 Transport::supportsTiling && adapter.renderTriangles && dmaBufEnabled &&
                     supportsTiledTarget(GTK_WIDGET(window)), depth);
             if (!replacement->initialize()) {
@@ -1026,7 +1082,7 @@ class IntelDevice final : public D3D9DeviceBackend {
     private:int fd = -1;
     private:typename Transport::Adapter adapter{};
     private:FrameStats stats{};
-    private:std::unique_ptr<IntelSwapchain<Transport>> swapchain;
+    private:std::unique_ptr<IntelSwapchain<Transport, Encoder>> swapchain;
     private:HWND window = nullptr;
     private:GtkPicture* picture = nullptr;
     private:guint tick = 0;
@@ -1038,7 +1094,7 @@ class IntelDevice final : public D3D9DeviceBackend {
 } // namespace
 
 /** Creates a windowed Intel HAL device and transfers ownership to the caller on success. */
-template<class Transport>
+template<class Transport, class Encoder = Gen12Encoder>
 HRESULT createDevice(int adapterFd, D3DDEVTYPE type, HWND focusWindow, DWORD behavior,
                                    D3DPRESENT_PARAMETERS* parameters, IDirect3DDevice9** output) {
     HWND window = parameters->hDeviceWindow ? parameters->hDeviceWindow : focusWindow;
@@ -1047,7 +1103,7 @@ HRESULT createDevice(int adapterFd, D3DDEVTYPE type, HWND focusWindow, DWORD beh
     }
 
     std::unique_ptr<IDirect3DDevice9> device(new (std::nothrow) IDirect3DDevice9());
-    std::unique_ptr<IntelDevice<Transport>> backend(new (std::nothrow) IntelDevice<Transport>());
+    std::unique_ptr<IntelDevice<Transport, Encoder>> backend(new (std::nothrow) IntelDevice<Transport, Encoder>());
     if (!device || !backend) {
         return E_OUTOFMEMORY;
     }

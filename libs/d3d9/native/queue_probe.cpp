@@ -52,7 +52,6 @@ bool waitD3D9ProbeFence(int descriptor) {
     }
 }
 
-D3D9QueueProbeResult d3d9ProbeFailure(const char* driver, const char* operation, int error) {
+void d3d9ProbeFailure(const char* driver, const char* operation, int error) {
     std::fprintf(stderr, "%s: %s failed (%s)\n", driver, operation, std::strerror(error));
-    return D3D9QueueProbeResult::failed;
 }

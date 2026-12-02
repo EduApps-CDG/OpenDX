@@ -78,7 +78,8 @@ check_include_file_cxx(drm/i915_drm.h OPENDX_HAS_I915_DRM_HEADER)
 check_include_file_cxx(i915_drm.h OPENDX_HAS_LIBDRM_I915_HEADER)
 unset(CMAKE_REQUIRED_INCLUDES)
 if(OPENDX_HAS_I915_DRM_HEADER OR OPENDX_HAS_LIBDRM_I915_HEADER)
-    add_library(d3d9_i915 SHARED libs/d3d9/i915/idirect3ddevice9.cpp libs/d3d9/i915/software.cpp
+    add_library(d3d9_i915 SHARED libs/d3d9/i915/idirect3ddevice9.cpp
+        libs/d3d9/i915/gen6_render.cpp libs/d3d9/i915/software.cpp
         libs/d3d9/intel/render.cpp libs/d3d9/native/raster_device.cpp libs/d3d9/native/queue_probe.cpp)
     target_link_libraries(d3d9_i915 PRIVATE ${LIBDRM_LIBRARIES} ${GTK4_LIBRARIES} d3d9 opendx_sdk)
     install(TARGETS d3d9_i915 DESTINATION usr/lib)
@@ -132,17 +133,10 @@ function(opendx_add_raster_backend driver)
     install(TARGETS d3d9_${driver} DESTINATION usr/lib)
 endfunction()
 
-# Build an explicit graphics-queue diagnostic for the AMD and NVIDIA targets.
-add_executable(d3d9-drm-probe tools/d3d9-drm-probe.cpp libs/d3d9/native/queue_probe.cpp)
-target_link_libraries(d3d9-drm-probe PRIVATE ${LIBDRM_LIBRARIES})
-install(TARGETS d3d9-drm-probe DESTINATION usr/bin)
 pkg_check_modules(AMDGPU IMPORTED_TARGET libdrm_amdgpu)
 if(AMDGPU_FOUND)
     opendx_add_raster_backend(amdgpu)
     target_link_libraries(d3d9_amdgpu PRIVATE PkgConfig::AMDGPU)
-    target_sources(d3d9-drm-probe PRIVATE libs/d3d9/amdgpu/queue_probe.cpp)
-    target_link_libraries(d3d9-drm-probe PRIVATE PkgConfig::AMDGPU)
-    target_compile_definitions(d3d9-drm-probe PRIVATE OPENDX_HAS_AMDGPU_PROBE)
 endif()
 
 # Test the modern Nouveau UAPI rather than accepting the legacy libdrm header.
@@ -153,8 +147,6 @@ check_cxx_source_compiles(
     OPENDX_HAS_NOUVEAU_VM_BIND)
 if(OPENDX_HAS_NOUVEAU_VM_BIND)
     opendx_add_raster_backend(nouveau)
-    target_sources(d3d9-drm-probe PRIVATE libs/d3d9/nouveau/queue_probe.cpp)
-    target_compile_definitions(d3d9-drm-probe PRIVATE OPENDX_HAS_NOUVEAU_PROBE)
 endif()
 
 add_subdirectory(tests)

@@ -1,4 +1,5 @@
 #include "../intel/device.hpp"
+#include "gen6_render.hpp"
 #include "software.hpp"
 
 #if __has_include(<drm/i915_drm.h>)
@@ -27,6 +28,22 @@ bool usesXeLpPackets(unsigned id) {
     const auto family = id >> 8;
     return family == 0x9a || family == 0x46 || family == 0xa7;
 }
+/** Identifies the Gen6 packet format using the kernel's Sandy Bridge PCI IDs. */
+bool usesGen6Packets(unsigned id) {
+    switch (id) {
+        case 0x0102:
+        case 0x0106:
+        case 0x010a:
+        case 0x0112:
+        case 0x0116:
+        case 0x0122:
+        case 0x0126:
+            return true;
+        default:
+            return false;
+    }
+}
+
 constexpr unsigned systemPageSize = 4096;
 
 /** Runs an i915 ioctl and reports the failing operation. */
@@ -46,6 +63,7 @@ bool getParameter(int fd, int parameter, int& value) {
     return callI915(fd, DRM_IOCTL_I915_GETPARAM, &query, "GETPARAM");
 }
 
+template<bool Gen6 = false>
 class I915Transport {
     public:struct Adapter {
         unsigned pageSize = systemPageSize;
@@ -59,19 +77,15 @@ class I915Transport {
     public:static constexpr bool supportsTiling = false;
     public:static constexpr bool supportsDepth = true;
     public:static constexpr bool supportsTextures = true;
-    public:static constexpr unsigned endDwords = 6 + intel::endDwords;
+    public:static constexpr unsigned endDwords =
+        Gen6 ? intel::Gen6Encoder::endDwords : 6 + intel::endDwords;
 
     /** Borrows the private render file for one swap chain. */
     public:explicit I915Transport(int fd) : fd(fd) {
     }
 
-    /** Checks whether the hardware path can use the Xe-LP packets and fixed GEM addresses. */
+    /** Checks the DRM features required by the chosen hardware packet encoder. */
     public:static HRESULT queryAdapter(int fd, Adapter&) {
-        int device = 0;
-        // Other generations can use the separate CPU rasterizer.
-        if (!getParameter(fd, I915_PARAM_CHIPSET_ID, device) || !usesXeLpPackets(device)) {
-            return E_NOTIMPL;
-        }
         int softPin = 0;
         int syncFile = 0;
         int lastLevelCache = 0;
@@ -145,12 +159,23 @@ class I915Transport {
         return true;
     }
 
+    /** Keeps the GPU-only Gen6 Z-buffer in the kernel's legacy Y-tiled layout. */
+    public:bool tileDepth(uint32_t handle, unsigned pitch) const {
+        drm_i915_gem_set_tiling tiling{};
+        tiling.handle = handle;
+        tiling.tiling_mode = I915_TILING_Y;
+        tiling.stride = pitch;
+        return callI915(fd, DRM_IOCTL_I915_GEM_SET_TILING, &tiling, "GEM_SET_TILING") &&
+               tiling.tiling_mode == I915_TILING_Y;
+    }
+
     /** Records each texture's fixed address so execbuf can pin it with the current batch. */
     public:bool bindTexture(const Adapter&, intel::FrameSlot& slot, uint32_t handle,
                             uint64_t address, size_t) {
         // Every frame may read the shared immutable texture revision.
-        if (address == intel::sharedTextureAddress) {
+        if (handle != slot.textureHandle) {
             sharedTexture = handle;
+            sharedTextureAddress = address;
         } else {
             slot.textureAddress = address;
         }
@@ -164,7 +189,12 @@ class I915Transport {
         if (&slot != &shared) {
             setObject(objects[count++], shared.commandsHandle, shared.address, false);
         }
-        setObject(objects[count++], slot.imageHandle, slot.address + intel::batchSize, true);
+        auto& image = objects[count++];
+        setObject(image, slot.imageHandle, slot.address + intel::batchSize, true);
+        // The Gen6 post-sync scratch word at the end of the image uses a GGTT address.
+        if constexpr (Gen6) {
+            image.flags |= EXEC_OBJECT_NEEDS_GTT;
+        }
         // The depth attachment belongs to the shared state slot for the entire swap chain.
         if (shared.depthHandle) {
             setObject(objects[count++], shared.depthHandle,
@@ -172,7 +202,7 @@ class I915Transport {
         }
         // Keep any texture revision referenced by the batch resident until the fence signals.
         if (sharedTexture) {
-            setObject(objects[count++], sharedTexture, intel::sharedTextureAddress, false);
+            setObject(objects[count++], sharedTexture, sharedTextureAddress, false);
         }
         // Dynamic uploads are kept in the recording slot's own mapping.
         if (slot.textureHandle && slot.textureAddress) {
@@ -198,7 +228,12 @@ class I915Transport {
                                   uint64_t address, bool writable) {
         object.handle = handle;
         object.offset = address;
-        object.flags = EXEC_OBJECT_PINNED | EXEC_OBJECT_SUPPORTS_48B_ADDRESS;
+        object.flags = EXEC_OBJECT_PINNED;
+        // Gen6 addresses and packets use only the low 32 bits.
+        if constexpr (!Gen6) {
+            object.flags |= EXEC_OBJECT_SUPPORTS_48B_ADDRESS;
+        }
+        // Mark the render and depth targets as GPU-written for implicit sync.
         if (writable) {
             object.flags |= EXEC_OBJECT_WRITE;
         }
@@ -207,6 +242,7 @@ class I915Transport {
     private:int fd;
     private:uint32_t contextId = 0;
     private:uint32_t sharedTexture = 0;
+    private:uint64_t sharedTextureAddress = 0;
 };
 
 } // namespace
@@ -215,8 +251,20 @@ class I915Transport {
 extern "C" HRESULT odx_create_i915_device(int adapterFd, D3DDEVTYPE type, HWND focusWindow, DWORD behavior,
                                          D3DPRESENT_PARAMETERS* parameters,
                                          IDirect3DDevice9** output) {
-    const auto result = intel::createDevice<I915Transport>(adapterFd, type, focusWindow, behavior, parameters, output);
-    // Fall back only when the native encoder cannot initialize on the selected device.
+    int device = 0;
+    HRESULT result = E_NOTIMPL;
+    // Match the packet format of this GPU. All other IDs still get a D3D9 device.
+    if (getParameter(adapterFd, I915_PARAM_CHIPSET_ID, device)) {
+        // Sandy Bridge uses 32-bit GEM addresses and Gen6 3D commands.
+        if (usesGen6Packets(device)) {
+            result = intel::createDevice<I915Transport<true>, intel::Gen6Encoder>(
+                adapterFd, type, focusWindow, behavior, parameters, output);
+        } else if (usesXeLpPackets(device)) {
+            result = intel::createDevice<I915Transport<>>(
+                adapterFd, type, focusWindow, behavior, parameters, output);
+        }
+    }
+    // A missing or unavailable native path keeps the software rasterizer available.
     if (result == E_NOTIMPL || result == E_FAIL) {
         return createI915SoftwareDevice(adapterFd, type, focusWindow, behavior, parameters, output);
     }

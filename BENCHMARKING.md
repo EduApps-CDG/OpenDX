@@ -29,7 +29,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
 ```
 
-The historical `xe` result uses Intel UHD Graphics 770. The `i915` GPU backend supports the textured cube on Xe-LP adapters, including Rocket Lake. Older Intel generations, including Sandy Bridge, use the CPU rasterizer. Software runs report an explicit software counter and are ineligible for the GPU comparison. The active kernel driver has to match the backend under test. The experimental AMD and NVIDIA backends below are ready for hardware validation.
+The historical `xe` result uses Intel UHD Graphics 770. The `i915` GPU backend supports the textured cube on Xe-LP adapters, including Rocket Lake. Sandy Bridge has an experimental Gen6 DRM path for the same tests. It still needs validation on physical hardware. Software runs report an explicit software counter and are ineligible for the GPU comparison. The active kernel driver has to match the backend under test. The experimental AMD and NVIDIA backends below are ready for hardware validation.
 
 Exercise the scenes on the desktop before measuring. In this example, set `node` to the actual render node from the inventory.
 
@@ -47,20 +47,18 @@ Run again with `OPENDX_SAMPLE_SCENE=order` and `damage`. Look for one triangle i
 This path targets the RX 6600 (Navi 23, `1002:73ff`, `amdgpu`) and RTX 2060 (TU106, chipset `0x166`, `nouveau`). Building requires libdrm's AMD development package for `amdgpu` or Linux UAPI headers with Nouveau `VM_BIND` and `EXEC` for `nouveau`. The machine code is included in the build. Select the matching render node from the inventory above.
 
 ```sh
-cmake --build build --target d3d9-drm-probe d3d9cube
+cmake --build build --target d3d9cube
 node=/dev/dri/renderD128
 start=$(date --iso-8601=seconds)
-build/opendx/bin/d3d9-drm-probe "$node" > d3d9-drm-probe.log 2>&1
-printf 'Probe exit status %s\n' "$?"
 source ./setpath.sh
 export OPENDX_DRM_DEVICE="$node" OPENDX_DRM_STATS=1 GDK_BACKEND=wayland
 d3d9cube > d3d9cube.log 2>&1
 journalctl -k --since "$start" > d3d9cube-kernel.log
 ```
 
-The probe can run without a desktop session. Exit status `0` means its no-op completed with a successful GPU fence. Status `1` means an operation failed, and `2` means the probe build or the adapter is unsupported. Run the cube in a graphical session on the target GPU. The native device first verifies that its shader can write both color and depth and that the host can read both results after the fence.
+Run the cube in a graphical session on the target GPU. The native device first verifies that its shader can write both color and depth and that the host can read both results after the fence.
 
-Check the six textured faces during rotation, resizing, and restoration. Compare screenshots from `OPENDX_CUBE_POSE=forward` and `OPENDX_CUBE_POSE=reverse`; the visible surfaces should match. Include the probe status, cube and kernel logs, screenshots, and `uname -r`. The backends use compute shaders for rasterization, bilinear sampling and D24X8 depth and wait for a DRM fence before copying a frame to GTK. Physical acceptance and performance measurements are pending.
+Check the six textured faces during rotation, resizing, and restoration. Compare screenshots from `OPENDX_CUBE_POSE=forward` and `OPENDX_CUBE_POSE=reverse`; the visible surfaces should match. Include the cube and kernel logs, screenshots, and `uname -r`. The backends use compute shaders for rasterization, bilinear sampling and D24X8 depth and wait for a DRM fence before copying a frame to GTK. Physical acceptance and performance measurements are pending.
 
 ## Measure OpenDX and Wine (DXVK)
 
