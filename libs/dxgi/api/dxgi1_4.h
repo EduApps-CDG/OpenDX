@@ -18,6 +18,8 @@ struct DXGI_SAMPLE_DESC { UINT Count, Quality; };
 using DXGI_USAGE = unsigned;
 inline constexpr DXGI_USAGE DXGI_USAGE_RENDER_TARGET_OUTPUT = 0x20;
 inline constexpr unsigned DXGI_MWA_NO_ALT_ENTER = 2;
+inline constexpr UINT DXGI_PRESENT_ALLOW_TEARING = 0x200;
+inline constexpr UINT DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING = 0x800;
 
 enum DXGI_SCALING { DXGI_SCALING_STRETCH = 0 };
 enum DXGI_SWAP_EFFECT { DXGI_SWAP_EFFECT_FLIP_DISCARD = 4 };

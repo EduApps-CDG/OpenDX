@@ -1,8 +1,18 @@
-# Benchmarking Direct3D 9
+# Benchmarking
+
+## Direct3D 12 cube
+
+Build the Linux and Windows versions from the same source. Use both `OPENDX_SAMPLE_SIZE=640x480` and `OPENDX_SAMPLE_SIZE=1280x720` with `OPENDX_SAMPLE_BENCHMARK=1`. Use a windowed desktop with room for the full client area and decorations. On Linux, run OpenDX and Wine separately in the same Weston session and alternate their order between rounds. Enable `OPENDX_DRM_STATS=1` for OpenDX. For Wine, set `VKD3D_SWAPCHAIN_PRESENT_MODE=IMMEDIATE` and verify the selected GPU and present mode in its logs. [Cube build instructions](./tests/d3d12cube/README.md)
+
+On Windows, run the same executable on the Windows desktop and capture stdout with PowerShell `Start-Process -RedirectStandardOutput`. Verify the Intel adapter and system DLLs. For every runtime, check the tearing status line, ten numbered intervals per run and a final `completed` value equal to `fence`. On OpenDX, also check `renderer=gpu`, equal DRM submission and completion counts and a nonzero DMA-BUF publication count.
+
+## Direct3D 9
+
+### Protocol
 
 The benchmark runs the same colored-square sample on OpenDX, Wine with DXVK, and Windows DirectX. FPS counts successful `Present` calls. Each result is the median of 30 one-second readings at one resolution, collected over three separate runs with two warm-up intervals per run. Use 640 × 480 and 1280 × 720 with immediate presentation.
 
-## Run the packaged benchmarks
+### Run the packaged benchmarks
 
 - **Linux**. Extract `opendx.tar` and run `./opendx/benchmark/benchmark.sh` from a graphical session with access to the GPU. The launcher uses the OpenDX binaries and libraries from the archive and requires Python 3.10 or later.
 - **Windows**. Extract `opendx-tests-windows-x86_64.zip` and run `benchmark.bat` from the extracted directory. The samples use the installed Direct3D 9 runtime.
@@ -12,7 +22,7 @@ Use a desktop large enough for a 1280 × 720 client area and its decorations. Ea
 
 `./pack.sh --windows-tests` builds the ZIP with MinGW x86-64 and `./pack.sh --linux` builds the native packages. Published GitHub releases and pre-releases receive the Windows test ZIP, the Linux tar and the DEB.
 
-## Identify the GPU and build the sample
+### Identify the GPU and build the sample
 
 On Linux, run from the repository root in a graphical Wayland session. Check which kernel driver owns each render node and make sure your user can open the selected node.
 
@@ -29,7 +39,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
 ```
 
-The historical `xe` result uses Intel UHD Graphics 770. The `i915` GPU backend supports the textured cube on Xe-LP adapters, including Rocket Lake. Sandy Bridge has an experimental Gen6 DRM path for the same tests. It still needs validation on physical hardware. Software runs report an explicit software counter and are ineligible for the GPU comparison. The active kernel driver has to match the backend under test. The experimental AMD and NVIDIA backends below are ready for hardware validation.
+The `i915` GPU backend supports the textured cube on Xe-LP adapters, including Rocket Lake. Sandy Bridge has an experimental Gen6 DRM path for the same tests. It still needs validation on physical hardware. Software runs report an explicit software counter and are ineligible for the GPU comparison. The active kernel driver has to match the backend under test. The experimental AMD and NVIDIA backends below are ready for hardware validation.
 
 Exercise the scenes on the desktop before measuring. In this example, set `node` to the actual render node from the inventory.
 
@@ -42,7 +52,7 @@ env -u DISPLAY GDK_BACKEND=wayland OPENDX_DRM_DEVICE="$node" \
 
 Run again with `OPENDX_SAMPLE_SCENE=order` and `damage`. Look for one triangle in the first scene, only the second triangle over the new clear color in `order`, and a moving square with no stale pixels in `damage`. Resize the window and repeat with `OPENDX_DRM_NO_DMABUF=1` to exercise mapped-memory presentation. Save a screenshot and note any rendering errors. A passing benchmark also needs clean GPU completion and no new GPU resets in the host kernel log.
 
-### Test the experimental AMD and NVIDIA backends
+#### Test the experimental AMD and NVIDIA backends
 
 This path targets the RX 6600 (Navi 23, `1002:73ff`, `amdgpu`) and RTX 2060 (TU106, chipset `0x166`, `nouveau`). Building requires libdrm's AMD development package for `amdgpu` or Linux UAPI headers with Nouveau `VM_BIND` and `EXEC` for `nouveau`. The machine code is included in the build. Select the matching render node from the inventory above.
 
@@ -60,7 +70,7 @@ Run the cube in a graphical session on the target GPU. The native device first v
 
 Check the six textured faces during rotation, resizing, and restoration. Compare screenshots from `OPENDX_CUBE_POSE=forward` and `OPENDX_CUBE_POSE=reverse`; the visible surfaces should match. Include the cube and kernel logs, screenshots, and `uname -r`. The backends use compute shaders for rasterization, bilinear sampling and D24X8 depth and wait for a DRM fence before copying a frame to GTK. Physical acceptance and performance measurements are pending.
 
-## Measure OpenDX and Wine (DXVK)
+### Measure OpenDX and Wine (DXVK)
 
 Start Weston in a separate terminal. For a multi-GPU host, set `DRI_PRIME` to the target GPU's PCI address as shown below. Confirm that the Weston log names the target GL renderer. [Mesa GPU selection](https://docs.mesa3d.org/envvars.html#envvar-DRI_PRIME)
 
@@ -93,13 +103,13 @@ journalctl -k --since "@$started" --no-pager > /path/to/new-results/kernel.log
 
 Omit the four Wine and DXVK options to measure OpenDX alone. The runner stages the DXVK DLL beside a copy of the executable, rotates the runtime order between runs and saves the raw logs and `summary.csv`. Use `--trace` to collect separate DRM traces after the timed runs. OpenDX logs its selected render node, submitted and completed frames, publication count, and presentation paths. DXVK logs its selected adapter and present mode and uses a D3D event at the end to verify GPU completion.
 
-For a separate side-by-side preview on a Wayland desktop with Sway, run `DXVK_DLL=/path/to/dxvk/x64/d3d9.dll ./compare.sh`. Use the isolated runs for the README numbers.
+For a separate side-by-side preview on a Wayland desktop with Sway, run `DXVK_DLL=/path/to/dxvk/x64/d3d9.dll ./compare.sh`. Use the isolated runs for published measurements.
 
-## Measure Windows DirectX
+### Measure Windows DirectX
 
 For a comparison on the same physical GPU, use Windows on bare metal or assign the GPU to a KVM guest with VFIO. Record which configuration was used, the Windows build and the graphics driver version. Confirm that the physical GPU is the default Direct3D 9 adapter and that the sample loads both the Microsoft system `d3d9.dll` and the hardware vendor's Direct3D 9 driver. On the UHD 770, the expected PCI ID is `8086:a780` and the 64-bit Intel driver module is `igdumdim64.dll`.
 
-The historical VirtualBox results used VBoxSVGA and its host DXVK backend. Record that graphics path alongside the VirtualBox and Windows versions when reporting those measurements.
+For VirtualBox runs, record the virtual GPU, its host rendering backend and the VirtualBox and Windows versions.
 
 Copy `sample.exe` to a directory with its MinGW runtime DLLs if required. Run it on an interactive Windows desktop with an output large enough for a 1280 × 720 client window and its decorations. Use the Windows system Direct3D DLL. This PowerShell example runs all six samples and saves their logs. Change the output directory for each attempt.
 
@@ -153,6 +163,6 @@ $summary | Export-Csv directx-results/summary.csv -NoTypeInformation
 $summary | Format-Table
 ```
 
-## Submit the report
+### Submit the report
 
-Include the OpenDX commit, GPU model and PCI ID, kernel and driver, GTK and Weston versions, and the Wine, DXVK and Windows versions used. Attach the Linux `summary.csv`, per-run logs and Weston log. For DirectX, attach the per-run logs, medians and the details of the Windows graphics stack. Include the scene check and relevant kernel log entries. Link the artifacts from the benchmark section of the README. Mark any missing runtime as **Pending measurement**.
+Include the OpenDX commit, GPU model and PCI ID, kernel and driver, GTK and Weston versions, and the Wine, DXVK and Windows versions used. Attach the Linux `summary.csv`, per-run logs and Weston log. For DirectX, attach the per-run logs, medians and the details of the Windows graphics stack. Include the scene check and relevant kernel log entries. Link the artifacts from the results section for the sample you tested. Mark any missing runtime as **Pending measurement**.

@@ -1,6 +1,6 @@
 #include <d3d12.h>
 #include <d3dcompiler.h>
-#include <dxgi.h>
+#include <dxgi1_5.h>
 #include <opendx.h>
 
 #include "cube_shader_source.hpp"
@@ -106,10 +106,25 @@ bool testFactory() {
     return current && SUCCEEDED(description) && SUCCEEDED(parentResult) && desc.VendorId && desc.DeviceId;
 }
 
+/** Verifies the windowed tearing capability and rejection of an invalid data size. */
+bool testTearingSupport() {
+    void* object = nullptr;
+    // DXGI 1.5 is needed to negotiate the shared cube's presentation flags.
+    if (FAILED(CreateDXGIFactory1(&IDXGIFactory5::interfaceId, &object))) return false;
+    auto* factory = static_cast<IDXGIFactory5*>(object);
+    BOOL supported = FALSE;
+    const auto result = factory->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING,
+                                                    &supported, sizeof(supported));
+    const auto invalid = factory->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING,
+                                                     &supported, 0);
+    factory->Release();
+    return SUCCEEDED(result) && supported == TRUE && invalid == E_INVALIDARG;
+}
+
 } // namespace
 
 /** Exercises the native entry points implemented independently of graphics or presentation. */
 int main(int argc, char** argv) {
     OpenDX runtime(argc, argv);
-    return testCompiler() && testSignature() && testFactory() ? 0 : 1;
+    return testCompiler() && testSignature() && testFactory() && testTearingSupport() ? 0 : 1;
 }

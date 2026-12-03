@@ -1,7 +1,7 @@
 #include "platform.hpp"
 #include <d3d12.h>
 #include <d3dcompiler.h>
-#include <dxgi1_4.h>
+#include <dxgi1_5.h>
 
 #include "../cube_scene.hpp"
 #include "../frame_benchmark.hpp"
@@ -223,7 +223,7 @@ class Cube {
             // The depth buffer has the same dimensions as the color attachments.
             for (auto& color : backBuffers) color.reset();
             depth.reset();
-            result = swapchain->ResizeBuffers(frameCount, newWidth, newHeight, colorFormat, 0);
+            result = swapchain->ResizeBuffers(frameCount, newWidth, newHeight, colorFormat, DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING);
             // A failed resize cannot produce compatible views.
             if (FAILED(result)) return checked("ResizeBuffers", result);
         }
@@ -289,7 +289,7 @@ class Cube {
         result = execute();
         // Present(0) requests immediate presentation through DXGI.
         if (FAILED(result)) return result;
-        const HRESULT presented = swapchain->Present(0, 0);
+        const HRESULT presented = swapchain->Present(0, DXGI_PRESENT_ALLOW_TEARING);
         result = signal(frame.completion);
         // Advance only after tracking the submitted allocator with a real queue fence.
         if (SUCCEEDED(result)) nextAllocator = (nextAllocator + 1) % allocatorCount;
@@ -483,6 +483,19 @@ class Cube {
 
     /** Creates the flip-model swap chain owned by DXGI and the framebuffer descriptor heaps. */
     private:HRESULT makeSwapchain(HWND window, UINT initialWidth, UINT initialHeight) {
+        // Verify that DXGI can present without synchronizing windowed flips to refresh.
+        Com<IDXGIFactory5> tearingFactory;
+        HRESULT support = factory->QueryInterface(IID_PPV_ARGS(tearingFactory.put()));
+        // DXGI 1.5 exposes the feature probe used by this benchmark.
+        if (FAILED(support)) return checked("DXGI 1.5", support);
+        BOOL tearing = FALSE;
+        support = tearingFactory->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &tearing, sizeof(tearing));
+        // A capped fallback would invalidate this benchmark.
+        if (FAILED(support) || !tearing) {
+            std::fprintf(stderr, "DXGI windowed tearing unavailable (0x%08lx)\n", static_cast<unsigned long>(support));
+            return FAILED(support) ? support : E_FAIL;
+        }
+        std::puts("d3d12cube: sync_interval=0 allow_tearing=1");
         DXGI_SWAP_CHAIN_DESC1 desc{};
         desc.Width = initialWidth;
         desc.Height = initialHeight;
@@ -491,6 +504,7 @@ class Cube {
         desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
         desc.BufferCount = frameCount;
         desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+        desc.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
         Com<IDXGISwapChain1> base;
         HRESULT result = factory->CreateSwapChainForHwnd(queue.get(), window, &desc, nullptr, nullptr, base.put());
         // DXGI uses the direct command queue to associate the buffers with the device.

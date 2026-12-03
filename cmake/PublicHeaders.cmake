@@ -15,6 +15,7 @@ set(OPENDX_SDK_SOURCES
     libs/dsetup/api/dsetup.h
     libs/dxgi/api/dxgi.h
     libs/dxgi/api/dxgi1_4.h
+    libs/dxgi/api/dxgi1_5.h
     libs/opendx/api/opendx.h
     libs/opendx/api/winbase.h
     libs/opendx/api/winuser.h

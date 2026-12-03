@@ -12,7 +12,7 @@ using odx::gpu::SwapQueue;
 
 class FlipChain final : public IDXGISwapChain3 {
     /** Adopts the reference returned by the queue's private interface query. */
-    public:explicit FlipChain(SwapQueue* queue) : queue(queue) {}
+    public:FlipChain(SwapQueue* queue, UINT flags) : queue(queue), creationFlags(flags) {}
 
     /** Releases backbuffers and the queue that created them. */
     public:~FlipChain() {
@@ -62,8 +62,11 @@ class FlipChain final : public IDXGISwapChain3 {
 
     /** Makes the submitted GPU image eligible for publication and flips the logical buffer. */
     public:HRESULT WINAPI Present(UINT interval, UINT flags) override {
-        // The initial path implements immediate windowed flip presentation.
-        if (interval || flags) return DXGI_ERROR_INVALID_CALL;
+        // Immediate windowed flips accept tearing only when the chain opted in.
+        if (interval || (flags & ~DXGI_PRESENT_ALLOW_TEARING) ||
+            ((flags & DXGI_PRESENT_ALLOW_TEARING) && !(creationFlags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING))) {
+            return DXGI_ERROR_INVALID_CALL;
+        }
         const auto result = surface->present();
         // An unsuccessful present leaves the index unchanged.
         if (FAILED(result)) return DXGI_ERROR_DEVICE_REMOVED;
@@ -84,7 +87,7 @@ class FlipChain final : public IDXGISwapChain3 {
     /** Replaces all attachments atomically after checking outstanding external references. */
     public:HRESULT WINAPI ResizeBuffers(UINT count, UINT width, UINT height, DXGI_FORMAT format, UINT flags) override {
         // Keep the initial flip configuration and its BGRA8 color format.
-        if ((count && count != buffers.size()) || !width || !height || flags ||
+        if ((count && count != buffers.size()) || !width || !height || flags != creationFlags ||
             (format != DXGI_FORMAT_UNKNOWN && format != DXGI_FORMAT_B8G8R8A8_UNORM)) {
             return DXGI_ERROR_INVALID_CALL;
         }
@@ -134,6 +137,7 @@ class FlipChain final : public IDXGISwapChain3 {
     }
 
     private:SwapQueue* queue;
+    private:const UINT creationFlags;
     private:std::shared_ptr<Surface> surface;
     private:Buffers buffers{};
     private:std::shared_ptr<odx::gpu::FlipSelection> selection;
@@ -152,13 +156,13 @@ HRESULT openFlipChain(OpenDXUnknown* queue, HWND window, const DXGI_SWAP_CHAIN_D
     if (!queue || !window || !desc || desc->BufferCount != 2 || desc->Format != DXGI_FORMAT_B8G8R8A8_UNORM ||
         !desc->Width || !desc->Height || desc->Stereo || desc->SampleDesc.Count != 1 || desc->SampleDesc.Quality ||
         desc->SwapEffect != DXGI_SWAP_EFFECT_FLIP_DISCARD || desc->BufferUsage != DXGI_USAGE_RENDER_TARGET_OUTPUT ||
-        desc->Flags) return DXGI_ERROR_INVALID_CALL;
+        (desc->Flags & ~DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING)) return DXGI_ERROR_INVALID_CALL;
     void* internal = nullptr;
     const auto queried = queue->QueryInterface(&odx::gpu::swapQueueId, &internal);
     // A non-direct queue cannot be attached to this window.
     if (FAILED(queried)) return queried;
     auto* native = static_cast<SwapQueue*>(internal);
-    auto* chain = new (std::nothrow) FlipChain(native);
+    auto* chain = new (std::nothrow) FlipChain(native, desc->Flags);
     // Release the private queue reference on allocation failure.
     if (!chain) {
         native->Release();

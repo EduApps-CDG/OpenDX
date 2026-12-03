@@ -1,4 +1,5 @@
 #include "swapchain.hpp"
+#include <dxgi1_5.h>
 #include <opendx.h>
 
 #include <algorithm>
@@ -121,7 +122,7 @@ class Adapter final : public IDXGIAdapter1 {
     private:std::atomic<ULONG> references{1};
 };
 
-class Factory final : public IDXGIFactory4 {
+class Factory final : public IDXGIFactory5 {
     /** Captures the current adapter ordering independently of enumerated COM objects. */
     public:Factory() : adapters(discover()) {}
 
@@ -133,8 +134,9 @@ class Factory final : public IDXGIFactory4 {
         // Advertise the base enumeration and windowed factory interfaces.
         if (!sameIid(iid, unknown) && !sameIid(iid, IID_IDXGIObject) &&
             !sameIid(iid, IID_IDXGIFactory) && !sameIid(iid, IID_IDXGIFactory1) &&
-            !sameIid(iid, IDXGIFactory4::interfaceId)) return E_NOINTERFACE;
-        *output = static_cast<IDXGIFactory4*>(this);
+            !sameIid(iid, IDXGIFactory4::interfaceId) &&
+            !sameIid(iid, IDXGIFactory5::interfaceId)) return E_NOINTERFACE;
+        *output = static_cast<IDXGIFactory5*>(this);
         AddRef();
         return S_OK;
     }
@@ -221,6 +223,16 @@ class Factory final : public IDXGIFactory4 {
             return DXGI_ERROR_INVALID_CALL;
         }
         return openFlipChain(queue, window, desc, output);
+    }
+
+    /** Reports support for windowed immediate presentation through the tearing API. */
+    public:HRESULT WINAPI CheckFeatureSupport(DXGI_FEATURE feature, void* data, UINT size) override {
+        // DXGI specifies a BOOL for this capability.
+        if (feature != DXGI_FEATURE_PRESENT_ALLOW_TEARING || !data || size != sizeof(BOOL)) {
+            return E_INVALIDARG;
+        }
+        *static_cast<BOOL*>(data) = TRUE;
+        return S_OK;
     }
 
     private:HWND associated = nullptr;

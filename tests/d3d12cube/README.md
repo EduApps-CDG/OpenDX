@@ -3,7 +3,10 @@
 The demo draws the same 12 triangles and six PNG atlas faces as the D3D9 cube.
 It compiles its HLSL vertex and pixel shaders with D3DCompiler, uses a bilinear
 static sampler, and draws with a D24 depth buffer and disabled culling. DXGI
-owns the two-buffer flip swap chain and presents with sync interval zero.
+owns the two-buffer flip swap chain. The cube checks
+`DXGI_FEATURE_PRESENT_ALLOW_TEARING` and uses sync interval zero with
+`DXGI_PRESENT_ALLOW_TEARING` on both Linux and Windows. OpenDX accepts these
+flags through its immediate windowed flip path.
 A ring of eight command allocators is independent of the two DXGI backbuffers.
 A D3D12 fence protects each allocator before reuse and verifies that the last
 submission completed.
@@ -75,3 +78,18 @@ For community validation on `i915`, test both resolutions, rotating and fixed
 poses, resize and restore. Include `uname -r`, the PCI ID, the selected renderer
 and screenshots of both fixed poses. Capture kernel log entries about GPU
 hangs and resets during the run.
+
+## Benchmark results
+
+| Resolution | OpenDX `xe` | Wine + VKD3D-Proton + DXVK | Windows D3D12 (KVM/VFIO) | OpenDX / Wine | OpenDX / Windows |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 640 × 480 | **16,560.18 FPS** | 7,271.75 FPS | 809.90 FPS | **2.28×** | **20.45×** |
+| 1280 × 720 | **8,120.96 FPS** | 4,008.02 FPS | 753.99 FPS | **2.03×** | **10.77×** |
+
+The benchmark measures successful calls to `Present` with a completed D3D12 fence at the end of each run. Each number is the median of 30 one-second readings from three runs, each with two warm-up intervals. The sample uses 12 textured triangles, bilinear sampling, D24 depth, two swap-chain buffers and eight command allocators. All three runtimes use `Present(0, DXGI_PRESENT_ALLOW_TEARING)` with the swap chain created for tearing. Display refresh and scanout are outside this measurement.
+
+The tests used the same physical Intel UHD Graphics 770 (`8086:a780`). OpenDX and Wine alternated in one GL-backed Weston 16.0.0 headless session on Linux `7.3.6-x64v3-xanmod1` with Mesa 26.2.4. OpenDX used native `xe` DRM with tiled DMA-BUF presentation. Wine 11.0 used VKD3D-Proton 3.1 for D3D12 and DXVK 3.2 for DXGI. VKD3D-Proton reported `IMMEDIATE`.
+
+Windows used Windows 10 Pro build 19042.1706 with four vCPUs and 8 GiB RAM in QEMU 11.0.3, KVM and VFIO. The guest accessed the physical UHD 770 and loaded the Microsoft system D3D12 and DXGI DLLs and Intel `igd12umd64.dll` 32.0.101.7092. Wine and Windows used the same `d3d12cube.exe`. The Linux build used the same cube source and presentation flags. The Windows battery was run separately with DWM and an Intel-driven desktop output. With the original `Present(0, 0)`, that Windows configuration stayed at 60 FPS at both resolutions.
+
+[Benchmark procedure](../../BENCHMARKING.md#direct3d-12-cube)
