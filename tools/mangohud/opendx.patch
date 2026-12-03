@@ -1,0 +1,158 @@
+--- a/src/overlay.cpp
++++ b/src/overlay.cpp
+@@ -344,9 +344,17 @@
+    }
+ }
+
++#ifdef OPENDX_MANGOHUD_BRIDGE
++void opendx_mangohud_finish_frame();
++void opendx_mangohud_setup_columns(const swapchain_stats&, const overlay_params&);
++#endif
++
+ void overlay_end_frame()
+ {
+    ImGui::PopStyleVar(5);
++#ifdef OPENDX_MANGOHUD_BRIDGE
++   opendx_mangohud_finish_frame();
++#endif
+ }
+
+ void position_layer(struct swapchain_stats& data, const struct overlay_params& params, const ImVec2& window_size)
+@@ -697,6 +705,9 @@
+    if (!real_params->no_display && !steam_focused && get_params()->table_columns){
+       ImGui::Begin("Main", &gui_open, ImGuiWindowFlags_NoDecoration);
+       if (ImGui::BeginTable("hud", real_params->table_columns, table_flags )) {
++#ifdef OPENDX_MANGOHUD_BRIDGE
++         opendx_mangohud_setup_columns(data, *real_params);
++#endif
+          HUDElements.place = 0;
+          for (auto& func : HUDElements.ordered_functions){
+             if(!real_params->enabled[OVERLAY_PARAM_ENABLED_horizontal] && func.name != "exec")
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -345,3 +345,7 @@
+   install_dir : get_option('bindir'),
+   install_tag : 'scripts',
+ )
++
++if host_machine.system() == 'linux'
++  subdir('opendx')
++endif
+--- a/src/overlay.h
++++ b/src/overlay.h
+@@ -132,6 +132,11 @@
+       }
+    }
+
++#ifdef OPENDX_MANGOHUD_BRIDGE
++   if (engine == EngineTypes::UNKNOWN && !sw_stats.engineName.empty())
++      return sw_stats.engineName.c_str();
++#endif
++
+    return en[OVERLAY_PARAM_ENABLED_engine_short_names] ? engines_short[engine] : engines[engine];
+ }
+
+--- a/bin/mangohud.in
++++ b/bin/mangohud.in
+@@ -15,7 +15,10 @@
+ RiseOfTheTombRaider.sh
+ "
+
+-MANGOHUD_LIB_NAME="@ld_libdir_mangohud@libMangoHud_shim.so"
++# Keep the runtime relocatable for development installs and release packages.
++mangohud_prefix=$(dirname -- "$(dirname -- "$(realpath -- "$0")")")
++MANGOHUD_LIB_NAME="$mangohud_prefix/lib/mangohud/libMangoHud_shim.so"
++OPENDX_PROVIDER="$mangohud_prefix/lib/mangohud/libMangoHud_opendx.so"
+
+ if [ "$1" = "--version" ]; then
+     echo @version@
+@@ -40,6 +43,11 @@
+     fi
+ done
+
++# Let the Vulkan loader find the layer in an unpacked OpenDX build.
++if [ "$mangohud_prefix" != "/usr" ]; then
++    export VK_ADD_IMPLICIT_LAYER_PATH="$mangohud_prefix/share/vulkan/implicit_layer.d${VK_ADD_IMPLICIT_LAYER_PATH:+:$VK_ADD_IMPLICIT_LAYER_PATH}"
++fi
++
+ if [ "$disable_preload" = true ]; then
+     exec env MANGOHUD=1 "$@"
+ else
+@@ -49,9 +57,14 @@
+         (*:$MANGOHUD_LIB_NAME:*)
+             ;;
+         (*)
+-            # Preload using the plain filenames of the libs, the dynamic linker will
+-            # figure out whether the 32 or 64 bit version should be used
++            # Load the upstream OpenGL shim before starting the application.
+             LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}${MANGOHUD_LIB_NAME}"
++    esac
++
++    # Add the OpenDX provider once, preserving the upstream shim and other libraries.
++    case ":${LD_PRELOAD-}:" in
++        (*:$OPENDX_PROVIDER:*) ;;
++        (*) LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}$OPENDX_PROVIDER" ;;
+     esac
+
+     exec env MANGOHUD=1 LD_PRELOAD="${LD_PRELOAD}" "$@"
+--- a/src/blacklist.cpp
++++ b/src/blacklist.cpp
+@@ -1,3 +1,4 @@
++#include <dlfcn.h>
+ #include <vector>
+ #include <string>
+ #include <algorithm>
+@@ -77,7 +78,15 @@
+     std::string proc_name = get_proc_name();
+     std::string engine_name = global_engine_name;
+     global_proc_name = proc_name;
+-    bool blacklisted = std::find(blacklist.begin(), blacklist.end(), proc_name) != blacklist.end();
++    // OpenDX supplies its own overlay, including when GTK presents via EGL or Vulkan.
++    bool blacklisted = false;
++#ifndef OPENDX_MANGOHUD_BRIDGE
++    if (void* opendx = dlopen("libopendx.so", RTLD_LAZY | RTLD_NOLOAD)) {
++        dlclose(opendx);
++        blacklisted = true;
++    }
++#endif
++    blacklisted |= std::find(blacklist.begin(), blacklist.end(), proc_name) != blacklist.end();
+     blacklisted |= std::find(blacklist_engine.begin(), blacklist_engine.end(), engine_name) != blacklist_engine.end();
+
+     static bool printed = false;
+--- a/src/wayland_keybinds.cpp
++++ b/src/wayland_keybinds.cpp
+@@ -9,6 +9,7 @@
+ #include <dlfcn.h>
+
+ #include "wayland_hook.h"
++#include "blacklist.h"
+ #include "real_dlsym.h"
+ #include "keybinds.h"
+
+@@ -40,9 +41,13 @@
+     {
+         wl_pressed_keys.clear();
+         vk_surfaces.clear();
+-        wl_seat_destroy(this->seat);
+-        wl_keyboard_destroy(this->keyboard);
+-        wl_event_queue_destroy(this->queue);
++        // A headless compositor may provide neither a seat nor a keyboard.
++        if (this->seat)
++            wl_seat_destroy(this->seat);
++        if (this->keyboard)
++            wl_keyboard_destroy(this->keyboard);
++        if (this->queue)
++            wl_event_queue_destroy(this->queue);
+         if (this->keymap_xkb)
+             xkb_keymap_unref(this->keymap_xkb);
+         if (this->state_xkb)
+@@ -199,7 +204,8 @@
+ // Track vk_surface for reference counting
+ void init_wayland_data(struct wl_display *display, void *vk_surface)
+ {
+-    if (!display)
++    // Skip keybind setup for displays whose overlay is disabled.
++    if (!display || is_blacklisted())
+         return;
+
+     if (!wl_handle)

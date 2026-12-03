@@ -1,0 +1,4 @@
+{
+    global: opendx_mangohud;
+    local: *;
+};

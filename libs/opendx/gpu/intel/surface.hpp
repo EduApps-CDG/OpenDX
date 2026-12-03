@@ -42,6 +42,8 @@ class IntelSurface final : public Surface {
         // GPU allocations are released only after their jobs have completed.
         if (chain && healthy) drain();
         chain.reset();
+        intel::printHudStats(stats);
+        intel::printClearProfile(stats, Transport::name);
         // Benchmark counters represent real batch fences and GTK publications.
         if (fd >= 0 && (std::getenv("OPENDX_DRM_STATS") || std::getenv(Transport::statsVariable))) {
             intel::printAdapter(fd, Transport::name);
@@ -85,6 +87,7 @@ class IntelSurface final : public Surface {
         // Present is valid only once for each new submission.
         if (!healthy || stats.submitted <= presented || !gtk_widget_get_parent(GTK_WIDGET(picture))) return E_FAIL;
         presented = stats.submitted;
+        chain->hudPresented();
         return S_OK;
     }
 
@@ -119,6 +122,7 @@ class IntelSurface final : public Surface {
             fd, adapter, width, height, stats, Transport::supportsTiling && dmabuf && intel::supportsTiledTarget(window), true);
         // The replacement is committed only after every attachment is allocated.
         if (!replacement->initialize()) return E_FAIL;
+        replacement->enableHud(12, chain.get());
         chain = std::move(replacement);
         presented = stats.submitted;
         // The old frame may be retained by GTK until the replacement is shown.

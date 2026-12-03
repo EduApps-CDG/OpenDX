@@ -48,6 +48,44 @@ jobs:
             opendx.rpm
           if-no-files-found: error
 
+  mangohud-packages:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install MangoHud build and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake dpkg-dev g++ glslang-tools libdbus-1-dev libgl-dev \
+            libwayland-dev libx11-dev libxkbcommon-dev libxnvctrl-dev meson ninja-build pkg-config python3-mako rpm
+      - name: Build the standalone MangoHud DEB and RPM
+        run: ./tools/mangohud/build.sh --package
+      - name: Attach the MangoHud packages to the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          version=$(./tools/mangohud/build.sh --version)
+          cd build/mangohud/packages
+          packages=("mangohud-odx-$version.deb" "mangohud-odx-$version.rpm")
+          for package in "${packages[@]}"; do
+            # Verify both packages before uploading either of them.
+            test -s "$package"
+          done
+          assets=$(gh release view --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' -- "$RELEASE_TAG")
+          for package in "${packages[@]}"; do
+            # Preserve packages attached by a previous attempt.
+            if ! grep -Fxq "$package" <<< "$assets"; then
+              gh release upload --repo "$GITHUB_REPOSITORY" -- "$RELEASE_TAG" "$package"
+            fi
+          done
+
   attach:
     needs: [windows-tests, linux-packages]
     runs-on: ubuntu-latest
