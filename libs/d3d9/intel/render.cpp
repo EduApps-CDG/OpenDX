@@ -16,19 +16,17 @@ constexpr unsigned frameStateSize = 320;
 constexpr unsigned bindingTableOffset = 128;
 constexpr unsigned hudSurfaceOffset = 192;
 constexpr unsigned hudBindingOffset = 256;
-constexpr unsigned compositionStateSize = 128;
-constexpr unsigned copyBindingOffset = 64;
-constexpr unsigned compositionBindingOffset = 96;
-constexpr unsigned copyVertexOffset = frameBatchOffset - 512;
-constexpr unsigned cacheVertexOffset = copyVertexOffset - 12 * sizeof(RenderVertex);
-constexpr unsigned cacheStateOffset = compositionStateSize * maxFrameSlots;
+// Keep the cache descriptors and scratch vertices at their existing aligned offsets.
+constexpr unsigned cacheStateOffset = 768;
 constexpr unsigned cacheStateSize = 128;
+constexpr unsigned cacheRasterBindingOffset = 64;
+constexpr unsigned cacheComposeBindingOffset = 96;
+constexpr unsigned cacheVertexOffset = frameBatchOffset - 512 - 12 * sizeof(RenderVertex);
 constexpr unsigned transparentShaderOffset = 2048;
 constexpr unsigned premultipliedBlendOffset = transparentShaderOffset + 256;
-static_assert(compositionStateSize * maxFrameSlots <= frameStateOffset);
 static_assert(cacheStateOffset + cacheStateSize * maxFrameSlots <= transparentShaderOffset);
 static_assert(premultipliedBlendOffset + 64 <= frameStateOffset);
-static_assert(copyVertexOffset + 6 * sizeof(RenderVertex) <= timestampOffset);
+static_assert(cacheVertexOffset + 12 * sizeof(RenderVertex) <= frameBatchOffset);
 constexpr unsigned blendOffset = frameStateOffset + frameStateSize * maxFrameSlots;
 constexpr unsigned depthOnlyBlendOffset = blendOffset + 64;
 constexpr unsigned hudBlendOffset = depthOnlyBlendOffset + 64;
@@ -55,7 +53,6 @@ constexpr uint32_t triangleList = 4;
 constexpr uint32_t commandStreamerStall = 1u << 20;
 constexpr uint32_t renderTargetFlush = 1u << 12;
 constexpr uint32_t dataCacheFlush = 1u << 5;
-constexpr uint32_t depthCacheFlush = 1u << 0;
 constexpr uint32_t textureAndStateInvalidate = (1u << 10) | (1u << 2);
 constexpr uint32_t stateAndVertexInvalidate = (1u << 11) | (1u << 4) | (1u << 3) | (1u << 2);
 
@@ -358,61 +355,6 @@ void writeHudSurface(unsigned char* shared, unsigned slot, uint64_t address,
     auto* bindings = reinterpret_cast<uint32_t*>(shared + stateOffset + offset + hudBindingOffset);
     bindings[0] = offset;
     bindings[1] = offset + hudSurfaceOffset;
-    // The separate final pass uses the same coverage atlas and its own color attachment.
-    auto* composition = reinterpret_cast<uint32_t*>(shared + stateOffset + slot * compositionStateSize +
-                                                     compositionBindingOffset);
-    composition[1] = bindings[1];
-}
-
-/** Assigns the scanout image as a separate target for the copy and HUD draws. */
-void prepareHudComposition(unsigned char* mapping, unsigned char* shared, unsigned slot,
-                           uint64_t presentAddress, unsigned width, unsigned height, unsigned pitch, bool tiled) {
-    const unsigned target = slot * compositionStateSize;
-    const unsigned scene = frameStateOffset + slot * frameStateSize;
-    const auto heap = shared + stateOffset;
-    writeSurface(heap, target, presentAddress, width, height, pitch, tiled);
-    auto* copyBindings = reinterpret_cast<uint32_t*>(heap + target + copyBindingOffset);
-    copyBindings[0] = target;
-    copyBindings[1] = scene;
-    auto* hudBindings = reinterpret_cast<uint32_t*>(heap + target + compositionBindingOffset);
-    hudBindings[0] = target;
-
-    // Nearest sampling at pixel centers preserves the scene's color when the sizes match.
-    const RenderVertex tl{0, 0, 0, 1, 0, 0, 0, 0};
-    const RenderVertex tr{float(width), 0, 0, 1, 1, 0, 0, 0};
-    const RenderVertex bl{0, float(height), 0, 1, 0, 1, 0, 0};
-    const RenderVertex br{float(width), float(height), 0, 1, 1, 1, 0, 0};
-    const RenderVertex rectangle[]{tl, tr, bl, tr, br, bl};
-    std::memcpy(mapping + copyVertexOffset, rectangle, sizeof(rectangle));
-}
-
-/** Resolves scene color to the presentation attachment on the native render queue. */
-void copyHudComposition(uint32_t*& next, unsigned slot, uint64_t address,
-                        D3DCULL cull, bool textured, unsigned sampler) {
-    Batch batch(reinterpret_cast<unsigned char*>(next));
-    // Spill render writes before the sampler accesses the application's color image.
-    batch.emit(0x7a000004, 6, {commandStreamerStall | renderTargetFlush});
-    next = batch.cursor();
-    emitTextureInvalidate(next);
-
-    Batch copy(reinterpret_cast<unsigned char*>(next));
-    copy.emit(0x782a0000, 2, {slot * compositionStateSize + copyBindingOffset});
-    emitVertexBuffer(copy, address + copyVertexOffset, 6 * sizeof(RenderVertex));
-    next = copy.cursor();
-    // Both fullscreen triangles must be drawn with the application's depth attachment disabled.
-    if (cull != D3DCULL_NONE) emitCull(next, D3DCULL_NONE);
-    emitDepthState(next, false, false, true);
-    constexpr unsigned copySampler = d3d9ClampU | d3d9ClampV;
-    // Keep the currently queued shader when it already matches the copy.
-    if (!textured || sampler != copySampler) emitTexturePipeline(next, true, copySampler);
-    emitDraw(next, 0, 6);
-    // Restore the cull, shader and vertex state expected by subsequent application batches.
-    if (cull != D3DCULL_NONE) emitCull(next, cull);
-    if (!textured || sampler != copySampler) emitTexturePipeline(next, textured, sampler);
-    Batch restore(reinterpret_cast<unsigned char*>(next));
-    restore.emit(0x782a0000, 2, {frameStateOffset + slot * frameStateSize + bindingTableOffset});
-    emitVertexBuffer(restore, address + vertexOffset);
-    next = restore.cursor();
 }
 
 /** Programs the vertex layout and varying setup for stock ImGui vertices. */
@@ -454,10 +396,10 @@ void bindHudCacheSurface(unsigned char* shared, unsigned slot, uint64_t address,
     auto* heap = shared + stateOffset;
     writeSurface(heap, cache, address, width, height, pitch, false, rgba16Float);
     // The cache is written with the coverage atlas and sampled onto the application target.
-    auto* raster = reinterpret_cast<uint32_t*>(heap + cache + copyBindingOffset);
+    auto* raster = reinterpret_cast<uint32_t*>(heap + cache + cacheRasterBindingOffset);
     raster[0] = cache;
     raster[1] = application + hudSurfaceOffset;
-    auto* compose = reinterpret_cast<uint32_t*>(heap + cache + compositionBindingOffset);
+    auto* compose = reinterpret_cast<uint32_t*>(heap + cache + cacheComposeBindingOffset);
     compose[0] = application;
     compose[1] = cache;
 }
@@ -482,7 +424,7 @@ void clearHudCache(uint32_t*& next, unsigned slot, uint64_t address,
     // The cache surface uses local pixel coordinates and contains no application depth.
     clipHud(next, 0, 0, width, height);
     Batch batch(reinterpret_cast<unsigned char*>(next));
-    batch.emit(0x782a0000, 2, {cacheStateOffset + slot * cacheStateSize + copyBindingOffset});
+    batch.emit(0x782a0000, 2, {cacheStateOffset + slot * cacheStateSize + cacheRasterBindingOffset});
     emitVertexBuffer(batch, address + cacheVertexOffset, 6 * sizeof(RenderVertex));
     emitPixelShader(batch, false, transparentShaderOffset);
     // Disable the application's PS blend enable independently of its blend table.
@@ -507,7 +449,7 @@ void composeHudCache(uint32_t*& next, unsigned slot, uint64_t address,
     // The cached draw uses the application's vertex layout and has no depth access.
     if (activeCull != D3DCULL_NONE) emitCull(next, D3DCULL_NONE);
     Batch batch(reinterpret_cast<unsigned char*>(next));
-    batch.emit(0x782a0000, 2, {cacheStateOffset + slot * cacheStateSize + compositionBindingOffset});
+    batch.emit(0x782a0000, 2, {cacheStateOffset + slot * cacheStateSize + cacheComposeBindingOffset});
     emitVertexBuffer(batch, address + cacheVertexOffset + 6 * sizeof(RenderVertex), 6 * sizeof(RenderVertex));
     // A just-built crop left the HUD's two-varying vertex state on the queue.
     if (refreshed) hudVertexState(batch, false);
@@ -525,10 +467,8 @@ void beginHud(uint32_t*& next, unsigned slot, uint64_t address, unsigned vertexB
               uint64_t indexAddress, unsigned indexBytes, D3DCULL appCull, HudTarget target) {
     Batch batch(reinterpret_cast<unsigned char*>(next));
     auto bindings = frameStateOffset + slot * frameStateSize + hudBindingOffset;
-    // The same geometry shader can target either attachment or a transparent crop.
-    if (target == HudTarget::presentation) bindings = slot * compositionStateSize + compositionBindingOffset;
     // The cache uses R8 coverage while building its premultiplied color image.
-    if (target == HudTarget::cache) bindings = cacheStateOffset + slot * cacheStateSize + copyBindingOffset;
+    if (target == HudTarget::cache) bindings = cacheStateOffset + slot * cacheStateSize + cacheRasterBindingOffset;
     batch.emit(0x782a0000, 2, {bindings});
     auto* vb = batch.emit(0x78080003, 5);
     vb[1] = sizeof(HudRenderVertex) | (1u << 14) | (writeBackMocs << 16);
@@ -590,15 +530,6 @@ void endHud(uint32_t*& next, unsigned slot, uint64_t address, D3DCULL cull, bool
 void emitTextureInvalidate(uint32_t*& next) {
     Batch batch(reinterpret_cast<unsigned char*>(next));
     batch.emit(0x7a000004, 6, {commandStreamerStall | textureAndStateInvalidate});
-    next = batch.cursor();
-}
-
-/** Writes a post-sync GPU timestamp for an opt-in profiling boundary. */
-void emitTimestamp(uint32_t*& next, uint64_t address) {
-    Batch batch(reinterpret_cast<unsigned char*>(next));
-    auto* packet = batch.emit(0x7a000004, timestampDwords,
-        {commandStreamerStall | renderTargetFlush | depthCacheFlush | (3u << 14)});
-    packAddress(packet + 2, address);
     next = batch.cursor();
 }
 

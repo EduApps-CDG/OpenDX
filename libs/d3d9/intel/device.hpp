@@ -105,7 +105,6 @@ struct FrameSlot {
     uint64_t address = 0;
     uint32_t commandsHandle = 0;
     uint32_t imageHandle = 0;
-    uint32_t sceneHandle = 0;
     uint32_t depthHandle = 0;
     size_t depthSize = 0;
     unsigned char* texturePixels = nullptr;
@@ -122,9 +121,6 @@ struct FrameSlot {
     bool cacheReady = false;
     uint64_t cacheRevision = 0;
     uint64_t hudRevision = 0;
-    bool hudTimestamp = false;
-    bool compositionTimestamp = false;
-    bool sceneTimestamp = false;
     uint32_t sync = 0;
     int fence = -1;
     unsigned char* commands = nullptr;
@@ -136,21 +132,6 @@ struct FrameSlot {
     Damage hudDirty{};
     D3DCOLOR clearColor = 0;
     bool hasClearColor = false;
-    unsigned profileMarkers = 0;
-};
-
-struct HudStats {
-    uint64_t updates = 0, preparations = 0;
-    uint64_t triangles = 0, providerDraws = 0, draws = 0, clips = 0;
-    uint64_t vertexCopies = 0, vertexBytes = 0, indexBytes = 0, atlasBytes = 0, commandBytes = 0;
-    uint64_t renderNs = 0, prepareNs = 0, presentNs = 0, bindWaitNs = 0;
-    uint64_t gpuSamples = 0, gpuTicks = 0;
-    uint64_t compositionSamples = 0, compositionTicks = 0;
-    uint64_t colorClearPixels = 0, splitClears = 0;
-    uint64_t clearNs = 0, emitNs = 0, submitNs = 0, execNs = 0, exportNs = 0, collectNs = 0;
-    uint64_t blockedWaits = 0, sceneSamples = 0, sceneTicks = 0;
-    uint64_t cacheBuilds = 0, cacheHits = 0;
-    uint32_t gpuHz = 0;
 };
 
 struct FrameStats {
@@ -164,65 +145,13 @@ struct FrameStats {
     uint64_t copied = 0;
     uint64_t tiled = 0;
     uint64_t hudFrames = 0;
-    HudStats hud;
-    uint64_t profileFrames = 0;
-    uint64_t profileClear = 0;
-    uint64_t profileSecondClear = 0;
-    uint64_t profileDraw = 0;
 };
 
-/** Times CPU stages only during the opt-in diagnostic run. */
-class HudTimer {
-    public:explicit HudTimer(uint64_t* total)
-        : total(total), start(total ? Clock::now() : Clock::time_point{}) {}
-
-    /** Adds the elapsed time to the active diagnostic counter. */
-    public:~HudTimer() {
-        // Benchmark runs skip clock reads for both ends of this interval.
-        if (total) *total += std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
-    }
-
-    private:using Clock = std::chrono::steady_clock;
-    private:uint64_t* total;
-    private:Clock::time_point start;
-};
-
-/** Reports the same HUD diagnostics for D3D9 and D3D12 after retiring GPU fences. */
+/** Prints the number of frames with a native overlay when DRM statistics are requested. */
 void printHudStats(const FrameStats& stats) {
-    // Preserve the original frame counter for DRM diagnostics.
+    // A run without overlay draws has no overlay statistics.
     if (stats.hudFrames && std::getenv("OPENDX_DRM_STATS")) {
         g_printerr("OpenDX MangoHud: gpu_frames=%" PRIu64 "\n", stats.hudFrames);
-    }
-    // Profiling adds periodic timestamp packets, so it is separate from FPS measurements.
-    if (!std::getenv("OPENDX_XE_HUD_PROFILE")) return;
-    const auto& hud = stats.hud;
-    g_printerr("OpenDX MangoHud profile: frames=%" PRIu64 " updates=%" PRIu64 " preparations=%" PRIu64
-               " triangles=%" PRIu64 " provider_draws=%" PRIu64 " draws=%" PRIu64 " clips=%" PRIu64
-               " vertex_copies=%" PRIu64 " vertex_bytes=%" PRIu64 " index_bytes=%" PRIu64 " atlas_bytes=%" PRIu64
-               " command_bytes=%" PRIu64 " render_ns=%" PRIu64 " prepare_ns=%" PRIu64
-               " present_ns=%" PRIu64 " bind_wait_ns=%" PRIu64 " gpu_samples=%" PRIu64
-               " gpu_ticks=%" PRIu64 " gpu_hz=%u compose_samples=%" PRIu64 " compose_ticks=%" PRIu64
-               " color_clear_pixels=%" PRIu64 " fence_waits=%" PRIu64 " fence_wait_ns=%" PRIu64 "\n",
-               stats.hudFrames, hud.updates, hud.preparations, hud.triangles, hud.providerDraws,
-               hud.draws, hud.clips, hud.vertexCopies, hud.vertexBytes, hud.indexBytes, hud.atlasBytes, hud.commandBytes,
-               hud.renderNs, hud.prepareNs, hud.presentNs, hud.bindWaitNs, hud.gpuSamples, hud.gpuTicks,
-               hud.gpuHz, hud.compositionSamples, hud.compositionTicks, hud.colorClearPixels,
-               stats.waits, stats.waitNanoseconds);
-    g_printerr("OpenDX Xe stages: clear_ns=%" PRIu64 " hud_emit_ns=%" PRIu64 " submit_ns=%" PRIu64
-               " exec_ns=%" PRIu64 " export_ns=%" PRIu64 " collect_ns=%" PRIu64
-               " blocking_waits=%" PRIu64 " split_clears=%" PRIu64 " scene_samples=%" PRIu64
-               " scene_ticks=%" PRIu64 " cache_builds=%" PRIu64 " cache_hits=%" PRIu64 "\n",
-               hud.clearNs, hud.emitNs, hud.submitNs, hud.execNs, hud.exportNs, hud.collectNs,
-               hud.blockedWaits, hud.splitClears, hud.sceneSamples, hud.sceneTicks, hud.cacheBuilds, hud.cacheHits);
-}
-
-/** Reports sampled clear stages only after the corresponding Xe fences have completed. */
-void printClearProfile(const FrameStats& stats, const char* driver) {
-    // The first and second markers correspond to separate color and depth clears when present.
-    if (stats.profileFrames) {
-        g_printerr("OpenDX %s profile: frames=%" PRIu64 " clear_ticks=%" PRIu64
-                   " second_clear_ticks=%" PRIu64 " draw_ticks=%" PRIu64 "\n",
-                   driver, stats.profileFrames, stats.profileClear, stats.profileSecondClear, stats.profileDraw);
     }
 }
 
@@ -330,21 +259,11 @@ class IntelSwapchain {
         const auto rows = tiled ? (height + tileHeight - 1) / tileHeight * tileHeight : height;
         const size_t pixels = size_t(pitch) * rows;
         imageSize = (pixels + adapter.pageSize - 1) / adapter.pageSize * adapter.pageSize;
-        // The optional Xe experiment renders the scene and presentation into separate images.
-        if constexpr (requires { adapter.timestampFrequency; }) {
-            const auto* clearMode = std::getenv("OPENDX_XE_HUD_CLEAR");
-            splitHudClear = !clearMode || std::strcmp(clearMode, "union") != 0;
-            const auto* mode = std::getenv("OPENDX_XE_HUD_COMPOSITION");
-            separateComposition = adapter.pciId == 0xa780 && adapter.renderTriangles &&
-                                  mode && std::strcmp(mode, "present") == 0 && odx::gpu::MangoHud::available();
-            const auto* cache = std::getenv("OPENDX_XE_HUD_CACHE");
-            cacheHud = !separateComposition && (!cache || std::strcmp(cache, "0") != 0);
-            // A fixed per-slot image keeps the render and sampler pitches identical across revisions.
-            if (cacheHud) {
-                cacheSurfaceWidth = std::min(width, 1024u);
-                cacheSurfacePitch = (cacheSurfaceWidth * 8 + 63u) & ~63u;
-                cacheSurfaceHeight = std::min(height, unsigned(hudCacheBytes / cacheSurfacePitch));
-            }
+        // A fixed per-slot image keeps the render and sampler pitches identical across revisions.
+        if constexpr (requires { adapter.pciId; }) {
+            cacheSurfaceWidth = std::min(width, 1024u);
+            cacheSurfacePitch = (cacheSurfaceWidth * 8 + 63u) & ~63u;
+            cacheSurfaceHeight = std::min(height, unsigned(hudCacheBytes / cacheSurfacePitch));
         }
         // Reserve a GGTT-visible page outside the Gen6 color surface for PIPE_CONTROL.
         if constexpr (Encoder::legacy) {
@@ -356,11 +275,6 @@ class IntelSwapchain {
             depthRows = (height + tileHeight - 1) / tileHeight * tileHeight;
             const size_t bytes = size_t(depthPitch) * depthRows;
             depthSize = (bytes + adapter.pageSize - 1) / adapter.pageSize * adapter.pageSize;
-            // The existing timestamp probes use the Gen12 packet layout.
-            if constexpr (!Encoder::legacy) {
-                profileMode = std::getenv("OPENDX_XE_CLEAR_PROFILE");
-                profileFullClear = profileMode && std::strcmp(profileMode, "full") == 0;
-            }
         }
     }
 
@@ -369,14 +283,10 @@ class IntelSwapchain {
         // Keep the upstream context and FPS history when Reset replaces the native buffers.
         if (previous && previous->hud) {
             hud = std::move(previous->hud);
-            hudProfile = previous->hudProfile;
             return;
         }
         // The dedicated render packets are validated for Xe on the UHD 770.
         if constexpr (requires { adapter.pciId; }) {
-            hudProfile = std::getenv("OPENDX_XE_HUD_PROFILE");
-            // Xe reports the frequency for the same GT used by the render queue.
-            if (hudProfile) stats.hud.gpuHz = adapter.timestampFrequency;
             // Only allocate a session for a supported adapter with a preloaded provider.
             if (adapter.pciId == 0xa780 && adapter.renderTriangles && odx::gpu::MangoHud::available()) {
                 try {
@@ -390,9 +300,8 @@ class IntelSwapchain {
 
     /** Updates FPS only after the Direct3D presentation succeeds. */
     public:void hudPresented() const {
-        // Fast disabled path for all normal benchmark and rendering runs.
+        // A device without an overlay session has no provider to update.
         if (hud) {
-            HudTimer timer(hudProfile ? &stats.hud.presentNs : nullptr);
             hud->presented();
         }
     }
@@ -417,10 +326,6 @@ class IntelSwapchain {
             }
             if (slot.imageHandle) {
                 drmCloseBufferHandle(fd, slot.imageHandle);
-            }
-            // The application target is private to the separate presentation experiment.
-            if (slot.sceneHandle) {
-                drmCloseBufferHandle(fd, slot.sceneHandle);
             }
             // The queue can no longer access this slot's private depth storage.
             if (slot.depthHandle) {
@@ -486,15 +391,8 @@ class IntelSwapchain {
                 first.address + intel::batchSize + imageSize - adapter.pageSize);
             for (unsigned i = 0; i < slots.size(); ++i) {
                 auto& slot = slots[i];
-                const auto presentAddress = slot.address + intel::batchSize;
-                const auto target = separateComposition ? sceneAddress(i) : presentAddress;
                 slot.firstPacket = Encoder::prepareFrame(slot.commands, first.commands, i, slot.address,
-                    target, width, height, pitch, tiled);
-                // The scene stays private while GTK imports only the finished presentation image.
-                if (separateComposition) {
-                    intel::prepareHudComposition(slot.commands, first.commands, i, presentAddress,
-                                                 width, height, pitch, tiled);
-                }
+                    slot.address + intel::batchSize, width, height, pitch, tiled);
             }
             if (!execute(first, first.address) || !wait(first, false)) {
                 return false;
@@ -529,13 +427,11 @@ class IntelSwapchain {
         // Acquire the slot and guarantee space for the original single-rectangle clear.
         if (!reserve(6, Encoder::drawDwords + stateDwords)) return false;
 
-        HudTimer timer(hudProfile ? &stats.hud.clearNs : nullptr);
         color = 0xff000000u | (color & 0x00ffffffu);
         Damage area{0, 0, width, height};
         Damage second{};
         // The unmodified parts of both attachments still contain their previous clear values.
-        if (!profileFullClear &&
-            (!clearColor || (current->hasClearColor && current->clearColor == color)) &&
+        if ((!clearColor || (current->hasClearColor && current->clearColor == color)) &&
             (!clearDepth || (hasClearDepth && clearDepthValue == z))) {
             Damage scene = clearColor ? current->dirty : Damage{};
             // The shared depth attachment tracks its own writes across color slots.
@@ -546,7 +442,7 @@ class IntelSwapchain {
             const auto split = scene.pixels() + hudArea.pixels();
             const auto merged = area.pixels();
             // Emit two rectangles only when the saved pixels justify another draw without spilling.
-            if (splitHudClear && scene.right && hudArea.right && merged > split &&
+            if (scene.right && hudArea.right && merged > split &&
                 merged - split >= std::max<uint64_t>(4096, (merged + 7) / 8) &&
                 hasBatchSpace(12, 2 * Encoder::drawDwords + stateDwords)) {
                 area = scene;
@@ -555,20 +451,11 @@ class IntelSwapchain {
             // Keep one pixel so even an empty clear records a GPU operation.
             if (!area.right) area = {0, 0, 1, 1};
         }
-        // Track the rectangles actually written by this clear.
-        if (hudProfile && clearColor) {
-            stats.hud.colorClearPixels += area.pixels() + second.pixels();
-            stats.hud.splitClears += second.right != 0;
-        }
         drawState(D3DCULL_CCW, clearDepth, true, clearColor, false, 0);
         const float depth = clearDepth ? z : 0.0f;
         drawClearRectangle(area, color, depth);
         // Both rectangles share the same clear value, including where they intersect.
         if (second.right) drawClearRectangle(second, color, depth);
-        // A sampled frame records at most two clear stages before its final timestamp.
-        if (current->profileMarkers && current->profileMarkers < 3) {
-            markTimestamp(*current);
-        }
         // A depth-only clear keeps the existing color and its damage bounds.
         if (clearColor) {
             current->clearColor = color;
@@ -652,13 +539,6 @@ class IntelSwapchain {
         if (!current) {
             return S_FALSE;
         }
-        // Close the application draw interval before recording any display work.
-        if (current->profileMarkers >= 2 && hudProfile && hasBatchSpace(0, 2 * intel::timestampDwords)) {
-            intel::emitTimestamp(next, current->address + intel::hudSceneTimestampOffset);
-            current->sceneTimestamp = true;
-        }
-        // Match the Vulkan layer's final-target composition using only native Xe render commands.
-        if (separateComposition && !composePresentation()) return D3DERR_DEVICELOST;
         // Each application Present still has one final GPU submission and completion fence.
         if (hud) drawHud();
         // A failed atlas-bind wait must not replace a fence the slot still owns.
@@ -756,21 +636,12 @@ class IntelSwapchain {
             }
         }
         slot.firstPacket = reinterpret_cast<uint32_t*>(slot.commands);
-        // Bind the ordinary present image before adding the optional private scene.
-        if (!transport.bindSlot(adapter, slot) || !wait(slot, false)) return false;
-        // Only the experimental final pass needs another color GEM object.
-        if (!separateComposition) return true;
-        auto* scene = transport.allocate(adapter, slot.sceneHandle, imageSize, false);
-        // Allocation can fail with the handle still owned by the swapchain.
-        if (!scene) return false;
-        munmap(scene, imageSize);
-        const auto i = static_cast<unsigned>(&slot - slots.data());
-        return transport.bindTexture(adapter, slot, slot.sceneHandle, sceneAddress(i), imageSize) && wait(slot, false);
+        // Wait for the slot's frame storage to become visible to the render queue.
+        return transport.bindSlot(adapter, slot) && wait(slot, false);
     }
 
     /** Retires a signalled fence, with negative fence status treated as device loss. */
     private:bool collect(FrameSlot& slot) {
-        HudTimer timer(hudProfile ? &stats.hud.collectNs : nullptr);
         sync_file_info info{};
         if (ioctl(slot.fence, SYNC_IOC_FILE_INFO, &info) < 0 || info.status < 0) {
             if constexpr (rendererDiagnostics) g_warning("OpenDX %s: GPU fence failed (status %d)", Transport::name, info.status);
@@ -780,33 +651,6 @@ class IntelSwapchain {
             close(slot.fence);
             slot.fence = -1;
             stats.completed += slot.frame != 0;
-            // Timestamp writes are visible through the mapped BO after a successful fence.
-            if (slot.frame && slot.profileMarkers >= 3) {
-                const auto* ticks = reinterpret_cast<const uint64_t*>(slot.commands + intel::timestampOffset);
-                const unsigned last = slot.profileMarkers - 1;
-                stats.profileClear += uint32_t(ticks[1] - ticks[0]);
-                stats.profileSecondClear += last == 3 ? uint32_t(ticks[2] - ticks[1]) : 0;
-                stats.profileDraw += uint32_t(ticks[last] - ticks[last - 1]);
-                ++stats.profileFrames;
-                // The same clear marker precedes the application draws and the HUD.
-                if (slot.sceneTimestamp) {
-                    const auto* scene = reinterpret_cast<const uint64_t*>(slot.commands + intel::hudSceneTimestampOffset);
-                    stats.hud.sceneTicks += uint32_t(*scene - ticks[last - 1]);
-                    ++stats.hud.sceneSamples;
-                }
-            }
-            // HUD markers occupy separate words from the application clear profile.
-            if (slot.frame && slot.hudTimestamp) {
-                const auto* ticks = reinterpret_cast<const uint64_t*>(slot.commands + intel::hudTimestampOffset);
-                stats.hud.gpuTicks += uint32_t(ticks[1] - ticks[0]);
-                ++stats.hud.gpuSamples;
-            }
-            // Account only for final-target copies covered by a completed fence.
-            if (slot.frame && slot.compositionTimestamp) {
-                const auto* ticks = reinterpret_cast<const uint64_t*>(slot.commands + intel::hudCompositionTimestampOffset);
-                stats.hud.compositionTicks += uint32_t(ticks[1] - ticks[0]);
-                ++stats.hud.compositionSamples;
-            }
         }
         return true;
     }
@@ -818,16 +662,12 @@ class IntelSwapchain {
         }
         const auto started = std::chrono::steady_clock::now();
         pollfd event{slot.fence, POLLIN, 0};
-        // Probe readiness only in diagnosis runs so production keeps a single poll.
-        int result = hudProfile && backpressure ? poll(&event, 1, 0) : 0;
-        if (hudProfile && backpressure && result == 0) ++stats.hud.blockedWaits;
-        // A signaled fence can proceed directly to status collection.
-        if (result <= 0) {
-            do {
-                result = poll(&event, 1, 5000);
-            } while (result < 0 && errno == EINTR &&
-                     std::chrono::steady_clock::now() - started < std::chrono::seconds(5));
-        }
+        int result;
+        // Restart an interrupted poll within the existing fence wait deadline.
+        do {
+            result = poll(&event, 1, 5000);
+        } while (result < 0 && errno == EINTR &&
+                 std::chrono::steady_clock::now() - started < std::chrono::seconds(5));
         if (backpressure) {
             ++stats.waits;
             stats.waitNanoseconds += std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -896,14 +736,6 @@ class IntelSwapchain {
                 current->frame = 0;
                 next = current->firstPacket;
                 usedVertices = 0;
-                current->profileMarkers = 0;
-                current->hudTimestamp = false;
-                current->sceneTimestamp = false;
-                current->compositionTimestamp = false;
-                // Only sample every 128th frame to limit perturbation of the queue.
-                if (profileMode && (stats.submitted & 127) == 127) {
-                    markTimestamp(*current);
-                }
                 return true;
             }
         }
@@ -927,9 +759,8 @@ class IntelSwapchain {
     /** Checks space without submitting a new GPU batch. */
     private:bool hasBatchSpace(unsigned vertices, unsigned dwords) const {
         const auto* limit = reinterpret_cast<const uint32_t*>(current->commands + intel::stateOffset);
-        const unsigned profiling = current->profileMarkers ? 2 * intel::timestampDwords : 0;
         return vertices <= intel::vertexCapacity - usedVertices &&
-               limit - next >= dwords + Transport::endDwords + profiling;
+               limit - next >= dwords + Transport::endDwords;
     }
 
     /** Writes one flat clear rectangle using the already active color/depth state. */
@@ -1032,29 +863,6 @@ class IntelSwapchain {
         return textureAddressBase + (intel::maxFrameSlots + 1u) * textureBytes + slot * hudStorageBytes;
     }
 
-    /** Returns the page-aligned GPU address for an optional private scene image. */
-    private:uint64_t sceneAddress(unsigned slot) const {
-        return hudAddress(intel::maxFrameSlots) + slot * imageSize;
-    }
-
-    /** Resolves app color onto its separate presentation image using the ordered Xe batch. */
-    private:bool composePresentation() {
-        const bool sample = hudProfile && (stats.submitted & 127) == 127;
-        // Leave space for the copy and retire an earlier application chunk if necessary.
-        if (!reserve(0, intel::hudCompositionDwords + (sample ? 2 * intel::timestampDwords : 0))) return false;
-        auto& slot = *current;
-        const auto index = static_cast<unsigned>(&slot - slots.data());
-        // Include the attachment transition and full-frame copy in the diagnostic interval.
-        if (sample) intel::emitTimestamp(next, slot.address + intel::hudCompositionTimestampOffset);
-        intel::copyHudComposition(next, index, slot.address, queuedCull, queuedTextured, queuedSampler);
-        // Complete the sample before the overlay writes to the same presentation attachment.
-        if (sample) {
-            intel::emitTimestamp(next, slot.address + intel::hudCompositionTimestampOffset + sizeof(uint64_t));
-            slot.compositionTimestamp = true;
-        }
-        return true;
-    }
-
     /** Uploads the immutable font atlas to an idle, private HUD allocation for this slot. */
     private:bool prepareHudAtlas(const OpenDxHudFrame& frame, unsigned index) {
         auto& slot = *current;
@@ -1068,19 +876,14 @@ class IntelSwapchain {
         if (!slot.hudPixels || !transport.bindTexture(adapter, slot, slot.hudHandle, address, hudStorageBytes)) {
             return false;
         }
-        {
-            HudTimer timer(hudProfile ? &stats.hud.bindWaitNs : nullptr);
-            // The atlas and vertex tail share a single VM binding.
-            if (!wait(slot, false)) return false;
-        }
+        // The atlas and vertex tail share a single VM binding.
+        if (!wait(slot, false)) return false;
         const unsigned atlasPitch = (frame.atlas_width + 63u) & ~63u;
         // Copy the coverage rows into the aligned R8 surface.
         for (unsigned row = 0; row < frame.atlas_height; ++row) {
             std::memcpy(slot.hudPixels + size_t(row) * atlasPitch,
                         frame.atlas + size_t(row) * frame.atlas_width, frame.atlas_width);
         }
-        // Count the actual payload, excluding pitch padding.
-        if (hudProfile) stats.hud.atlasBytes += size_t(frame.atlas_width) * frame.atlas_height;
         intel::writeHudSurface(slots.front().commands, index, address, frame.atlas_width, frame.atlas_height, atlasPitch);
         intel::emitTextureInvalidate(next);
         slot.hudReady = true;
@@ -1214,16 +1017,10 @@ class IntelSwapchain {
         std::memcpy(storage + indexOffset, geometry.indices.data(), indexBytes);
         slot.hudRevision = revision;
         slot.hudLocalCoordinates = local;
-        // Report host writes to mapped GPU storage, including an upload for each refreshed slot.
-        if (hudProfile) {
-            ++stats.hud.vertexCopies;
-            stats.hud.vertexBytes += vertexBytes;
-            stats.hud.indexBytes += indexBytes;
-        }
     }
 
     /** Emits source triangles in provider order with either application or cropped clipping. */
-    private:void emitHudGeometry(FrameSlot& slot, bool sample, bool local) {
+    private:void emitHudGeometry(bool local) {
         const auto& geometry = hudGeometry;
         const auto& crop = geometry.damage;
         // Respect each original scissor even when the draw is translated into a smaller image.
@@ -1244,17 +1041,7 @@ class IntelSwapchain {
             }
             // Unchanged rectangles remain valid across adjacent provider ranges.
             if (draw.changeClip || local) intel::clipHud(next, batch.left, batch.top, batch.right, batch.bottom);
-            // The direct-path interval starts after its first clip has been programmed.
-            if (sample && &draw == &geometry.draws.front()) {
-                intel::emitTimestamp(next, slot.address + intel::hudTimestampOffset);
-            }
             intel::drawHudTriangles(next, batch.first, batch.count);
-            // Record only the native draws and triangles actually emitted.
-            if (hudProfile) {
-                ++stats.hud.draws;
-                stats.hud.triangles += batch.count / 3;
-                stats.hud.clips += draw.changeClip || local;
-            }
         }
     }
 
@@ -1264,12 +1051,9 @@ class IntelSwapchain {
         if constexpr (requires { adapter.pciId; }) {
             OpenDxHudFrame frame{};
             uint64_t revision = 0;
-            {
-                HudTimer timer(hudProfile ? &stats.hud.renderNs : nullptr);
-                // The provider returns borrowed memory while the revision cache owns the converted data.
-                if (!hud->frame(width, height, frame, revision) || !revision) return;
-            }
-            HudTimer timer(hudProfile ? &stats.hud.prepareNs : nullptr);
+            // The provider returns borrowed memory while the revision cache owns the converted data.
+            if (!hud->frame(width, height, frame, revision) || !revision) return;
+
             auto& geometry = hudGeometry;
             // Convert a new revision before the next slot needs to upload it.
             if (revision != geometry.revision) {
@@ -1280,29 +1064,22 @@ class IntelSwapchain {
                     return;
                 }
                 geometry.revision = revision;
-                // Count source updates and native preparation in diagnostic runs.
-                if (hudProfile) {
-                    ++stats.hud.updates;
-                    ++stats.hud.preparations;
-                }
             }
             // Empty and invalid revisions have no drawable native ranges.
             if (geometry.draws.empty()) return;
 
             auto& slot = *current;
             const auto* limit = reinterpret_cast<const uint32_t*>(slot.commands + intel::stateOffset);
-            const bool sample = hudProfile && (stats.submitted & 127) == 127;
             const auto clips = geometry.clipChanges + geometry.restoreClip;
             const auto fixed = intel::hudBeginDwords + intel::hudEndDwords +
-                (slot.hudReady ? 0 : intel::textureInvalidateDwords) + Transport::endDwords +
-                (slot.profileMarkers >= 2 ? intel::timestampDwords : 0) + (sample ? 2 * intel::timestampDwords : 0);
+                (slot.hudReady ? 0 : intel::textureInvalidateDwords) + Transport::endDwords;
             const auto directSpace = fixed + clips * intel::hudClipDwords + geometry.draws.size() * intel::drawDwords;
             const auto index = static_cast<unsigned>(&slot - slots.data());
             const auto& crop = geometry.damage;
             const auto cacheWidth = crop.right - crop.left;
             const auto cacheHeight = crop.bottom - crop.top;
             // A single source draw can preserve direct blending without adding a composition pass.
-            bool cached = cacheHud && geometry.draws.size() > 1 && cacheWidth && cacheHeight &&
+            bool cached = geometry.draws.size() > 1 && cacheWidth && cacheHeight &&
                 cacheWidth <= cacheSurfaceWidth && cacheHeight <= cacheSurfaceHeight;
             const bool refresh = slot.cacheRevision != revision;
             const auto available = limit - next;
@@ -1317,7 +1094,6 @@ class IntelSwapchain {
             if (slot.fence >= 0) return;
             // Do not spill application commands to stage an optional overlay.
             if (!cached && available < static_cast<std::ptrdiff_t>(directSpace)) return;
-            const auto* firstCommand = next;
             // The shader always samples an immutable coverage atlas when rasterizing geometry.
             if ((!cached || refresh) && !prepareHudAtlas(frame, index)) return;
             const auto vertexBytes = geometry.vertices.size() * sizeof(intel::HudRenderVertex);
@@ -1327,14 +1103,11 @@ class IntelSwapchain {
             // Cache hits bypass all vertex and index uploads.
             if (!cached || refresh) uploadHudGeometry(slot, revision, vertexBytes, indexBytes, indexOffset, cached);
 
-            HudTimer emitTimer(hudProfile ? &stats.hud.emitNs : nullptr);
-            // Include transparent clear and composition in the cache-mode GPU samples.
-            if (cached && sample) intel::emitTimestamp(next, slot.address + intel::hudTimestampOffset);
+            // Draw directly when an eligible cache image is unavailable.
             if (!cached) {
-                const auto target = separateComposition ? intel::HudTarget::presentation : intel::HudTarget::application;
                 intel::beginHud(next, index, geometryAddress, vertexBytes,
-                                geometryAddress + indexOffset, indexBytes, queuedCull, target);
-                emitHudGeometry(slot, sample, false);
+                                geometryAddress + indexOffset, indexBytes, queuedCull, intel::HudTarget::application);
+                emitHudGeometry(false);
                 // Restore the application's clip only if the direct overlay changed it.
                 if (geometry.restoreClip) intel::clipHud(next, 0, 0, width, height);
             } else {
@@ -1345,34 +1118,15 @@ class IntelSwapchain {
                     intel::clearHudCache(next, index, slot.address, cacheWidth, cacheHeight, queuedCull);
                     intel::beginHud(next, index, geometryAddress, vertexBytes,
                                     geometryAddress + indexOffset, indexBytes, D3DCULL_NONE, intel::HudTarget::cache);
-                    emitHudGeometry(slot, false, true);
+                    emitHudGeometry(true);
                     slot.cacheRevision = revision;
                 }
                 intel::composeHudCache(next, index, slot.address, width, height,
                                        refresh ? D3DCULL_NONE : queuedCull, refresh);
-                // The compositor always adds one two-triangle rectangle.
-                if (hudProfile) {
-                    ++stats.hud.draws;
-                    stats.hud.triangles += 2;
-                    stats.hud.cacheBuilds += refresh;
-                    stats.hud.cacheHits += !refresh;
-                }
-            }
-            // Mark only final batches whose timestamp pair was emitted.
-            if (sample) {
-                intel::emitTimestamp(next, slot.address + intel::hudTimestampOffset + sizeof(uint64_t));
-                slot.hudTimestamp = true;
             }
             intel::endHud(next, index, slot.address + intel::vertexOffset, queuedCull, queuedTextured, queuedSampler);
-            // Composition into the presentation image never dirties the application attachment.
-            if (!separateComposition) slot.hudDirty.unite(geometry.damage);
+            slot.hudDirty.unite(geometry.damage);
             ++stats.hudFrames;
-            // Exclude timestamp packets from the production HUD's command byte count.
-            if (hudProfile) {
-                stats.hud.providerDraws += frame.batch_count;
-                stats.hud.clips += cached ? 1 + refresh : geometry.restoreClip;
-                stats.hud.commandBytes += (next - firstCommand - (sample ? 2 * intel::timestampDwords : 0)) * sizeof(uint32_t);
-            }
         }
     }
 
@@ -1416,28 +1170,11 @@ class IntelSwapchain {
 
     /** Submits a batch with the objects referenced by its GPU addresses. */
     private:bool execute(FrameSlot& slot, uint64_t address) {
-        // Xe reports the kernel submission and sync-file export as distinct CPU stages.
-        if constexpr (requires { transport.execute(slot, slots.front(), address, &stats.hud); }) {
-            return transport.execute(slot, slots.front(), address, hudProfile ? &stats.hud : nullptr);
-        }
         return transport.execute(slot, slots.front(), address);
-    }
-
-    /** Appends a profiling marker and selects a distinct output word for the next one. */
-    private:void markTimestamp(FrameSlot& slot) {
-        intel::emitTimestamp(next, slot.address + intel::timestampOffset +
-                                  slot.profileMarkers++ * sizeof(uint64_t));
     }
 
     /** Queues the recorded commands and counts a successfully submitted final chunk. */
     private:bool submit(FrameSlot& slot, bool final) {
-        HudTimer timer(hudProfile ? &stats.hud.submitNs : nullptr);
-        // Only uninterrupted samples can attribute all stages to this batch.
-        if (!final) {
-            slot.profileMarkers = 0;
-        } else if (slot.profileMarkers >= 2) {
-            markTimestamp(slot);
-        }
         if (adapter.renderTriangles) {
             // Gen6 needs a post-sync write to a slot-local word before its cache flush.
             if constexpr (Encoder::legacy) {
@@ -1516,18 +1253,12 @@ class IntelSwapchain {
     private:D3DCULL queuedCull = D3DCULL_CCW;
     private:bool queuedTextured = false;
     private:unsigned queuedSampler = 0;
-    private:const char* profileMode = nullptr;
-    private:bool profileFullClear = false;
     private:Transport transport;
     private:std::vector<FrameSlot> slots;
     private:FrameSlot* current = nullptr;
     private:uint32_t* next = nullptr;
     private:std::unique_ptr<odx::gpu::MangoHud> hud;
     private:HudGeometry hudGeometry;
-    private:bool hudProfile = false;
-    private:bool separateComposition = false;
-    private:bool splitHudClear = false;
-    private:bool cacheHud = false;
     private:unsigned cacheSurfaceWidth = 0;
     private:unsigned cacheSurfacePitch = 0;
     private:unsigned cacheSurfaceHeight = 0;
@@ -1606,10 +1337,9 @@ class IntelDevice final : public D3D9DeviceBackend {
             swapchain->drain();
         }
         swapchain.reset();
-        // These counters include only fence-verified GPU timestamp samples.
+        // Report completed GPU work and window publications from the regular renderer.
         printHudStats(stats);
-        printClearProfile(stats, Transport::name);
-        if (fd >= 0 && (std::getenv(Transport::statsVariable) || std::getenv("OPENDX_DRM_STATS"))) {
+        if (fd >= 0 && std::getenv("OPENDX_DRM_STATS")) {
             printAdapter(fd, Transport::name);
             g_printerr("OpenDX %s: submitted=%" PRIu64 " completed=%" PRIu64
                        " waits=%" PRIu64 " wait_ns=%" PRIu64 " published=%" PRIu64
@@ -1722,8 +1452,7 @@ class IntelDevice final : public D3D9DeviceBackend {
     private:GtkPicture* picture = nullptr;
     private:guint tick = 0;
     private:mutable bool healthy = false;
-    private:bool dmaBufEnabled = std::getenv(Transport::noDmaBufVariable) == nullptr &&
-                                  std::getenv("OPENDX_DRM_NO_DMABUF") == nullptr;
+    private:bool dmaBufEnabled = true;
 };
 
 } // namespace

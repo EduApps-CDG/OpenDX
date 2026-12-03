@@ -232,9 +232,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int showCommand) {
 #endif
                     if (frameRate.record(window, width, height)) {
 #ifdef _WIN32
-                        if (std::getenv("OPENDX_SAMPLE_GPU_DRAIN")) {
-                            result = verifyGpuCompletion(*device, totalFrames);
-                        }
+                        // Verify the measured frames after the final timing interval.
+                        result = verifyGpuCompletion(*device, totalFrames);
 #endif
                         exitCode = FAILED(result) ? 1 : 0;
                         break;

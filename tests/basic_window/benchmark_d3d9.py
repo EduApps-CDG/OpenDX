@@ -57,24 +57,19 @@ def measure(options, variant, size, label, trace=False):
         OPENDX_SAMPLE_BENCHMARK="1",
         OPENDX_SAMPLE_SIZE=size,
         OPENDX_DRM_STATS="1",
-        OPENDX_XE_STATS="1",
         WINEDEBUG="-all",
         vblank_mode="0",
     )
     environment.pop("DISPLAY", None)
-    for flag in ("OPENDX_DRM_NO_DMABUF", "OPENDX_XE_NO_DMABUF", "OPENDX_I915_NO_DMABUF"):
-        environment.pop(flag, None)
     if options.device:
         node, pci, _ = options.device
         environment["OPENDX_DRM_DEVICE"] = str(node)
         environment["DRI_PRIME"] = "pci-" + pci.replace(":", "_").replace(".", "_")
     environment.pop("OPENDX_SAMPLE_SCENE", None)
-    environment.pop("OPENDX_SAMPLE_GPU_DRAIN", None)
     if variant == "dxvk":
         environment.pop("LD_LIBRARY_PATH", None)
         environment["WINEPREFIX"] = str(options.wine_prefix)
         command = [options.wine, str(options.wine_sample)]
-        environment["OPENDX_SAMPLE_GPU_DRAIN"] = "1"
         dxvk_log_dir = options.logs / label
         dxvk_log_dir.mkdir()
         environment.pop("DXVK_CONFIG", None)

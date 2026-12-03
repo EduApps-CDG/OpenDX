@@ -29,7 +29,7 @@ OPENDX_DRM_DEVICE=/dev/dri/renderD128 d3d9cube
 Resize the window to check that the cube keeps its proportions and stays
 centered. Use `OPENDX_CUBE_POSE=forward` and `OPENDX_CUBE_POSE=reverse` to render
 the same fixed pose with opposite face submission orders. The visible faces
-should match. On Intel, use `OPENDX_DRM_NO_DMABUF=1` to check mapped-memory presentation.
+should match.
 
 ### Validate Sandy Bridge hardware
 
@@ -85,11 +85,6 @@ build with its matching libraries in the same alternating runs.
 It verifies GPU completion on both runtimes and checks that DXVK uses the
 requested hardware and immediate presentation. A failed comparison exits
 nonzero and marks measurements pending in the report.
-
-For a separate Xe diagnostic run, set `OPENDX_XE_CLEAR_PROFILE=region` on the
-native executable to sample GPU timestamps for the clear and draw stages.
-Use `full` to force a full-surface clear for comparison. The runner disables
-these settings during the measured runs.
 
 ## Colored-square sample results
 

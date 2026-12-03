@@ -114,7 +114,7 @@ if [[ ! -f "$preview/session" ]]; then
 fi
 mapfile -t session < "$preview/session"
 export WAYLAND_DISPLAY="${session[0]}" SWAYSOCK="${session[1]}"
-unset DISPLAY OPENDX_SAMPLE_SCENE OPENDX_SAMPLE_BENCHMARK OPENDX_SAMPLE_GPU_DRAIN
+unset DISPLAY OPENDX_SAMPLE_SCENE OPENDX_SAMPLE_BENCHMARK
 export OPENDX_SAMPLE_SIZE="$size" vblank_mode=0
 
 GDK_BACKEND=wayland GDK_SCALE=1 OPENDX_SAMPLE_LABEL=OpenDX \

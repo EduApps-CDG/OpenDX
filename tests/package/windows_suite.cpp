@@ -180,7 +180,6 @@ int writeReport(const fs::path& directory, const fs::path& output) {
     const bool wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
     std::string environment = wine ? "" : windowsVersion();
     setVariable(L"OPENDX_SAMPLE_BENCHMARK", L"1");
-    setVariable(L"OPENDX_SAMPLE_GPU_DRAIN", L"1");
     setVariable(L"OPENDX_SAMPLE_SCENE", nullptr);
     setVariable(L"OPENDX_CUBE_POSE", nullptr);
     setVariable(L"DXVK_LOG_LEVEL", L"info");

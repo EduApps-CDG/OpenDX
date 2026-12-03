@@ -63,31 +63,8 @@ writes separately and can clear two smaller rectangles instead of their union.
 
 The native path caches a multi-draw HUD as a premultiplied FP16 crop per frame
 slot and reuses it until the geometry revision changes. Single draws and crops
-outside the cache extent use the indexed path directly. Set
-`OPENDX_XE_HUD_CACHE=0` to compare against direct rasterization or
-`OPENDX_XE_HUD_CLEAR=union` to compare against a single clear rectangle.
-
-Set `OPENDX_XE_HUD_COMPOSITION=present` to test a separate presentation image on
-Xe. OpenDX draws the application into a private color image, copies it with
-the native render queue and blends the HUD onto the image exported to GTK.
-The default draws the HUD over the application color attachment in the same
-batch. Both paths use Xe DRM and count the final submission once per Present.
-
-Set `OPENDX_XE_HUD_PROFILE=1` for diagnostics. The final report counts draw-list
-updates, native preparations, triangles, draws, clip commands and bytes written
-to the GPU's vertex, index, atlas and command storage. `render_ns` covers the provider's
-draw-list lookup and refresh, `prepare_ns` covers native validation, staging and
-emission, and `present_ns` covers the provider's successful-Present callback.
-`bind_wait_ns` is included in preparation time. `fence_wait_ns` measures
-backpressure on the whole frame. Every 128th frame places Xe timestamps
-around the HUD draws and contributes to `gpu_ticks` only after fence completion.
-Divide the ticks by `gpu_hz` and `gpu_samples` for the mean GPU draw time in
-seconds per sampled frame. Leave this profiling option unset for FPS comparisons.
-The report also counts application color clear pixels and samples the GPU
-copy separately when using the presentation image. The Xe stage line reports
-CPU time spent clearing, emitting the HUD, submitting, exporting and collecting
-fences. Its GPU scene sample ends before any HUD work. It also counts split
-clears, cache builds, cache hits and waits that found a pending fence.
+outside the cache extent use the indexed path directly. OpenDX blends the HUD
+over the application color attachment in the same native Xe render batch.
 
 The first implementation targets windowed D3D9 and D3D12 on the physical
 UHD 770 (`8086:a780`) using `xe`. The overlay is opt-in. An unavailable

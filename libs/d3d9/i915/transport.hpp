@@ -40,8 +40,6 @@ class I915Transport {
     };
 
     public:static constexpr const char* name = "i915";
-    public:static constexpr const char* statsVariable = "OPENDX_I915_STATS";
-    public:static constexpr const char* noDmaBufVariable = "OPENDX_I915_NO_DMABUF";
     public:static constexpr bool supportsTiling = false;
     public:static constexpr bool supportsDepth = true;
     public:static constexpr bool supportsTextures = true;

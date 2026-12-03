@@ -58,7 +58,7 @@ def main():
                        GDK_SCALE="1", vblank_mode="0")
     library_dir = str(package.parent / "lib")
     environment["LD_LIBRARY_PATH"] = library_dir
-    for flag in ("OPENDX_SAMPLE_SCENE", "OPENDX_CUBE_POSE", "OPENDX_XE_CLEAR_PROFILE"):
+    for flag in ("OPENDX_SAMPLE_SCENE", "OPENDX_CUBE_POSE"):
         environment.pop(flag, None)
     drivers = set()
     sections = []

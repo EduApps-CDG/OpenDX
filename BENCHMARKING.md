@@ -1,5 +1,9 @@
 # Benchmarking
 
+Measure each build through its normal rendering and presentation paths. Match
+the workload, adapter, compositor and presentation settings across runs, and
+use DRM counters to verify the path selected by OpenDX.
+
 ## Direct3D 12 cube
 
 Build the Linux and Windows versions from the same source. Use both `OPENDX_SAMPLE_SIZE=640x480` and `OPENDX_SAMPLE_SIZE=1280x720` with `OPENDX_SAMPLE_BENCHMARK=1`. Use a windowed desktop with room for the full client area and decorations. On Linux, run OpenDX and Wine separately in the same Weston session and alternate their order between rounds. Enable `OPENDX_DRM_STATS=1` for OpenDX. For Wine, set `VKD3D_SWAPCHAIN_PRESENT_MODE=IMMEDIATE` and verify the selected GPU and present mode in its logs. [Cube build instructions](./tests/d3d12cube/README.md)
@@ -50,7 +54,7 @@ env -u DISPLAY GDK_BACKEND=wayland OPENDX_DRM_DEVICE="$node" \
     OPENDX_DRM_STATS=1 OPENDX_SAMPLE_SCENE=triangle sample
 ```
 
-Run again with `OPENDX_SAMPLE_SCENE=order` and `damage`. Look for one triangle in the first scene, only the second triangle over the new clear color in `order`, and a moving square with no stale pixels in `damage`. Resize the window and repeat with `OPENDX_DRM_NO_DMABUF=1` to exercise mapped-memory presentation. Save a screenshot and note any rendering errors. A passing benchmark also needs clean GPU completion and no new GPU resets in the host kernel log.
+Run again with `OPENDX_SAMPLE_SCENE=order` and `damage`. Look for one triangle in the first scene, only the second triangle over the new clear color in `order`, and a moving square with no stale pixels in `damage`. Resize the window and verify that presentation continues. OpenDX uses DMA-BUF when it can import the frame and falls back to mapped memory when needed. Save a screenshot and note any rendering errors. A passing benchmark also needs clean GPU completion and no new GPU resets in the host kernel log.
 
 #### Test the experimental AMD and NVIDIA backends
 
@@ -115,7 +119,6 @@ Copy `sample.exe` to a directory with its MinGW runtime DLLs if required. Run it
 
 ```powershell
 $env:OPENDX_SAMPLE_BENCHMARK = '1'
-$env:OPENDX_SAMPLE_GPU_DRAIN = '1'
 $systemD3D = Join-Path $env:WINDIR 'System32\d3d9.dll'
 $vendorModule = 'igdumdim64.dll' # UHD 770 with the Intel Windows driver
 Remove-Item Env:OPENDX_SAMPLE_SCENE -ErrorAction SilentlyContinue

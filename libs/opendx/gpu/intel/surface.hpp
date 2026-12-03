@@ -43,9 +43,8 @@ class IntelSurface final : public Surface {
         if (chain && healthy) drain();
         chain.reset();
         intel::printHudStats(stats);
-        intel::printClearProfile(stats, Transport::name);
         // Benchmark counters represent real batch fences and GTK publications.
-        if (fd >= 0 && (std::getenv("OPENDX_DRM_STATS") || std::getenv(Transport::statsVariable))) {
+        if (fd >= 0 && std::getenv("OPENDX_DRM_STATS")) {
             intel::printAdapter(fd, Transport::name);
             g_printerr("OpenDX %s: submitted=%" PRIu64 " completed=%" PRIu64
                        " waits=%" PRIu64 " wait_ns=%" PRIu64 " published=%" PRIu64
@@ -150,7 +149,7 @@ class IntelSurface final : public Surface {
     private:D3D9TextureData image{};
     private:uint64_t presented = 0;
     private:bool healthy = true;
-    private:bool dmabuf = !std::getenv("OPENDX_DRM_NO_DMABUF") && !std::getenv(Transport::noDmaBufVariable);
+    private:bool dmabuf = true;
 };
 
 /** Allocates an Intel surface and transfers ownership after setup succeeds. */

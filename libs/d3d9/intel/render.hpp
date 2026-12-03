@@ -15,20 +15,14 @@ constexpr unsigned rasterDwords = 5;
 constexpr unsigned depthStateDwords = 6;
 constexpr unsigned textureStateDwords = 14;
 constexpr unsigned textureInvalidateDwords = 6;
-constexpr unsigned timestampDwords = 6;
-constexpr unsigned hudSceneTimestampOffset = frameBatchOffset - 80;
 constexpr unsigned hudCacheClearDwords = 56;
 constexpr unsigned hudCacheComposeDwords = 88;
 
-enum class HudTarget { application, presentation, cache };
-constexpr unsigned timestampOffset = frameBatchOffset - 64;
-constexpr unsigned hudTimestampOffset = timestampOffset + 4 * sizeof(uint64_t);
+enum class HudTarget { application, cache };
 constexpr unsigned endDwords = 1;
 constexpr unsigned hudBeginDwords = 57;
 constexpr unsigned hudEndDwords = 43;
 constexpr unsigned hudClipDwords = 4;
-constexpr unsigned hudCompositionDwords = 80;
-constexpr unsigned hudCompositionTimestampOffset = hudTimestampOffset + 2 * sizeof(uint64_t);
 
 struct HudRenderVertex {
     float x, y, u, v;
@@ -57,14 +51,6 @@ void writeTextureSurface(unsigned char* shared, unsigned slot, uint64_t address,
 /** Adds a separate font atlas to the specified frame slot's binding table. */
 void writeHudSurface(unsigned char* shared, unsigned slot, uint64_t address,
                      unsigned width, unsigned height, unsigned pitch);
-
-/** Prepares a final image and a pixel-aligned GPU copy from the application's color image. */
-void prepareHudComposition(unsigned char* mapping, unsigned char* shared, unsigned slot,
-                           uint64_t presentAddress, unsigned width, unsigned height, unsigned pitch, bool tiled);
-
-/** Copies the scene to the presentation image and restores the application's pipeline bindings. */
-void copyHudComposition(uint32_t*& next, unsigned slot, uint64_t address,
-                        D3DCULL cull, bool textured, unsigned sampler);
 
 /** Binds the slot's immutable floating-point cache surface for drawing and sampling. */
 void bindHudCacheSurface(unsigned char* shared, unsigned slot, uint64_t address,
@@ -97,9 +83,6 @@ void endHud(uint32_t*& next, unsigned slot, uint64_t address, D3DCULL cull, bool
 
 /** Invalidates native texture and descriptor caches after CPU writes. */
 void emitTextureInvalidate(uint32_t*& next);
-
-/** Captures the GPU clock after queued color and depth writes have finished. */
-void emitTimestamp(uint32_t*& next, uint64_t address);
 
 /** Programs diffuse or textured shader state for the next draw. */
 void emitTexturePipeline(uint32_t*& next, bool textured, unsigned sampler);

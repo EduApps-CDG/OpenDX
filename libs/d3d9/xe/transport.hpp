@@ -72,7 +72,6 @@ struct XeAdapter {
     uint32_t pageSize = 0;
     unsigned graphicsIp = 0;
     uint16_t pciId = 0;
-    uint32_t timestampFrequency = 0;
     bool renderTriangles = false;
 };
 
@@ -111,7 +110,6 @@ HRESULT queryXeAdapter(int fd, XeAdapter& adapter) {
                 adapter.renderEngine = engine;
                 adapter.graphicsIp = ip;
                 adapter.blitter = blitter;
-                adapter.timestampFrequency = gt.reference_clock;
                 adapter.renderTriangles = true;
                 break;
             }
@@ -157,8 +155,6 @@ bool callXe(int fd, unsigned long request, void* argument, const char* operation
 class XeTransport {
     public:using Adapter = XeAdapter;
     public:static constexpr const char* name = "xe";
-    public:static constexpr const char* statsVariable = "OPENDX_XE_STATS";
-    public:static constexpr const char* noDmaBufVariable = "OPENDX_XE_NO_DMABUF";
     public:static constexpr bool supportsTiling = true;
     public:static constexpr bool supportsDepth = true;
     public:static constexpr bool supportsTextures = true;
@@ -297,7 +293,7 @@ class XeTransport {
     }
 
     /** Submits one batch to this queue and retains its completion fence. */
-    public:bool execute(FrameSlot& slot, const FrameSlot&, uint64_t address, intel::HudStats* profile = nullptr) {
+    public:bool execute(FrameSlot& slot, const FrameSlot&, uint64_t address) {
         auto signal = completionSignal(slot);
         drm_xe_exec exec{};
         exec.exec_queue_id = queueId;
@@ -305,13 +301,8 @@ class XeTransport {
         exec.syncs = reinterpret_cast<uintptr_t>(&signal);
         exec.address = address;
         exec.num_batch_buffer = 1;
-        {
-            intel::HudTimer timer(profile ? &profile->execNs : nullptr);
-            // Export the sync file only after the kernel has accepted the job.
-            if (!callXe(fd, DRM_IOCTL_XE_EXEC, &exec, "EXEC")) return false;
-        }
-        intel::HudTimer timer(profile ? &profile->exportNs : nullptr);
-        return exportFence(slot);
+        // Export the sync file only after the kernel has accepted the job.
+        return callXe(fd, DRM_IOCTL_XE_EXEC, &exec, "EXEC") && exportFence(slot);
     }
 
     /** Returns the binary syncobj signal attached to this slot's next request. */

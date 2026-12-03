@@ -167,7 +167,6 @@ def main():
             if options.baseline:
                 command.extend(("--baseline", str(options.baseline)))
             environment = os.environ.copy()
-            environment.pop("OPENDX_XE_CLEAR_PROFILE", None)
             subprocess.run(command, check=True, env=environment)
         except (OSError, subprocess.SubprocessError) as error:
             failure = f"The comparison did not complete ({error}). See the run logs and terminal output."
