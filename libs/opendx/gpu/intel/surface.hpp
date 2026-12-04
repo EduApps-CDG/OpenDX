@@ -133,12 +133,13 @@ class IntelSurface final : public Surface {
         // Drain before replacing buffers or restoring the presentation dimensions.
         if (chain && FAILED(drain())) return E_FAIL;
 #ifdef OPENDX_WINE
-        auto replacement = intel::makeWineSwapchain<Transport, Encoder>(fd, adapter, width, height, stats, true,
-            *reinterpret_cast<odx::wine::Frame*>(window));
+        auto replacement = intel::makeWineSwapchain<Transport, Encoder>(fd, adapter, width, height, stats,
+            false, D3DFMT_D24X8, *reinterpret_cast<odx::wine::Frame*>(window));
         if (!replacement) return E_FAIL;
 #else
+        const bool tiled = Transport::supportsTiling && dmabuf && intel::supportsTiledTarget(window);
         auto replacement = std::make_unique<intel::IntelSwapchain<Transport, Encoder>>(
-            fd, adapter, width, height, stats, Transport::supportsTiling && dmabuf && intel::supportsTiledTarget(window), true);
+            fd, adapter, width, height, stats, tiled, false, D3DFMT_D24X8);
         // The replacement is committed only after every attachment is allocated.
         if (!replacement->initialize()) return E_FAIL;
 #endif

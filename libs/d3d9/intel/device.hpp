@@ -244,8 +244,9 @@ struct Gen12Encoder {
     /** Builds the Gen12 pipeline, which does not require a post-sync scratch word. */
     public:static void preparePipeline(unsigned char* mapping, uint64_t address, unsigned width,
                                        unsigned height, uint64_t depthAddress, unsigned depthPitch,
-                                       unsigned depthRows, uint64_t) {
-        intel::preparePipeline(mapping, address, width, height, depthAddress, depthPitch, depthRows);
+                                       unsigned depthRows, D3DFORMAT depthFormat, uint64_t) {
+        intel::preparePipeline(mapping, address, width, height, depthAddress, depthPitch, depthRows,
+                               depthFormat);
     }
     public:static constexpr auto prepareFrame = intel::prepareFrame;
     public:static constexpr auto writeTextureSurface = intel::writeTextureSurface;
@@ -260,9 +261,10 @@ template<class Transport, class Encoder = Gen12Encoder>
 class IntelSwapchain {
     /** Computes the pitches and non-overlapping VM ranges for the frame slots. */
     public:IntelSwapchain(int fd, const typename Transport::Adapter& adapter, unsigned width, unsigned height,
-                       FrameStats& stats, bool tiled, bool depth)
+                       FrameStats& stats, bool tiled, bool copyBackbuffer, D3DFORMAT depthFormat)
         : width(width), height(height), pitch(renderPitch(width, tiled)),
-          fd(fd), adapter(adapter), stats(stats), tiled(tiled), transport(fd) {
+          copyBackbuffer(copyBackbuffer), fd(fd), adapter(adapter), stats(stats), tiled(tiled),
+          depthFormat(depthFormat), transport(fd) {
         const auto rows = tiled ? (height + tileHeight - 1) / tileHeight * tileHeight : height;
         const size_t pixels = size_t(pitch) * rows;
         imageSize = (pixels + adapter.pageSize - 1) / adapter.pageSize * adapter.pageSize;
@@ -277,8 +279,9 @@ class IntelSwapchain {
             imageSize += adapter.pageSize;
         }
         // Both Intel encoders use Y tiling for their depth surfaces.
-        if (depth) {
-            depthPitch = renderPitch(width, true);
+        if (depthFormat != D3DFMT_UNKNOWN) {
+            const unsigned depthBytes = depthFormat == D3DFMT_D16 ? sizeof(uint16_t) : sizeof(uint32_t);
+            depthPitch = (width * depthBytes + tileWidth - 1) & ~(tileWidth - 1);
             depthRows = (height + tileHeight - 1) / tileHeight * tileHeight;
             const size_t bytes = size_t(depthPitch) * depthRows;
             depthSize = (bytes + adapter.pageSize - 1) / adapter.pageSize * adapter.pageSize;
@@ -380,6 +383,8 @@ class IntelSwapchain {
         if (adapter.renderTriangles && imageSize + depthSize <= expandedQueueImageLimit) {
             count = tiled ? intel::maxFrameSlots : 4;
         }
+        // COPY keeps one persistent color target. Present publishes a copy of it.
+        if (copyBackbuffer) count = 1;
         slots.resize(count);
         if (!transport.initialize(adapter)) {
             return false;
@@ -403,7 +408,7 @@ class IntelSwapchain {
             auto& first = slots.front();
             Encoder::preparePipeline(first.commands, first.address, width, height,
                 depthSize ? first.address + intel::batchSize + imageSize : 0, depthPitch, depthRows,
-                first.address + intel::batchSize + imageSize - adapter.pageSize);
+                depthFormat, first.address + intel::batchSize + imageSize - adapter.pageSize);
             for (unsigned i = 0; i < slots.size(); ++i) {
                 auto& slot = slots[i];
                 slot.firstPacket = Encoder::prepareFrame(slot.commands, first.commands, i, slot.address,
@@ -552,10 +557,13 @@ class IntelSwapchain {
     /** Submits the recorded frame, leaving GPU completion and GTK publication asynchronous. */
     public:HRESULT present() {
         if (!current) {
-            return S_FALSE;
+            // COPY may present the same backbuffer again without any new drawing.
+            if (!copyBackbuffer) return S_FALSE;
+            // Start an empty batch so the presenter receives a newly ordered frame.
+            if (!acquire()) return D3DERR_DEVICELOST;
         }
         // Each application Present still has one final GPU submission and completion fence.
-        if (hud) drawHud();
+        if (hud && !copyBackbuffer) drawHud();
         // A failed atlas-bind wait must not replace a fence the slot still owns.
         if (current->fence >= 0 || !submit(*current, true)) {
             return D3DERR_DEVICELOST;
@@ -575,7 +583,8 @@ class IntelSwapchain {
         for (auto& slot : slots) {
             if (!presenter->import(slot.image->dmaBuf, pitch, modifier)) return false;
         }
-        if (!presenter->start()) return false;
+        // COPY completes publication before the application can write this target again.
+        if (!copyBackbuffer && !presenter->start()) return false;
         x11 = std::move(presenter);
         return true;
     }
@@ -588,6 +597,11 @@ class IntelSwapchain {
         // X Present can retain the GPU image for the compositor without copying scanlines.
         if (x11) {
             if (!x11->healthy() || !lastSubmission) return D3DERR_DEVICELOST;
+            // A copy has to release the single backbuffer before the next render call.
+            if (copyBackbuffer) {
+                return wait(*lastSubmission, false) && x11->copyAndWait(lastSubmission->image)
+                    ? D3D_OK : D3DERR_DEVICELOST;
+            }
             x11->offer(lastSubmission->frame, lastSubmission - slots.data(), lastSubmission->image, lastSubmission->fence);
             return D3D_OK;
         }
@@ -688,6 +702,7 @@ class IntelSwapchain {
     public:const unsigned width;
     public:const unsigned height;
     public:const unsigned pitch;
+    public:const bool copyBackbuffer;
 
     /** Allocates slot storage and exposes the image to the GTK presenter. */
     private:bool initializeSlot(FrameSlot& slot) {
@@ -731,7 +746,8 @@ class IntelSwapchain {
         if (info.status > 0) {
 #ifdef OPENDX_WINE_X11
             // Clear the mailbox's borrowed fd before a new DRM sync file can reuse it.
-            if (x11 && slot.frame) x11->completed(slot.frame, &slot - slots.data(), slot.image, slot.fence);
+            if (x11 && !copyBackbuffer && slot.frame)
+                x11->completed(slot.frame, &slot - slots.data(), slot.image, slot.fence);
 #endif
             close(slot.fence);
             slot.fence = -1;
@@ -1331,6 +1347,7 @@ class IntelSwapchain {
     private:const typename Transport::Adapter& adapter;
     private:FrameStats& stats;
     private:bool tiled;
+    private:D3DFORMAT depthFormat;
     private:d3d9_native::FramePresenter presenter;
     private:size_t imageSize = 0;
     private:size_t depthSize = 0;
@@ -1371,8 +1388,8 @@ class IntelSwapchain {
 /** Chooses a zero-copy X11 swap chain when Wine exposes a usable native window. */
 template<class Transport, class Encoder>
 std::unique_ptr<IntelSwapchain<Transport, Encoder>> makeWineSwapchain(int fd,
-    const typename Transport::Adapter& adapter, unsigned width, unsigned height, FrameStats& stats, bool depth,
-    odx::wine::Frame& window) {
+    const typename Transport::Adapter& adapter, unsigned width, unsigned height, FrameStats& stats,
+    bool copyBackbuffer, D3DFORMAT depthFormat, odx::wine::Frame& window) {
     using Chain = IntelSwapchain<Transport, Encoder>;
 #ifdef OPENDX_WINE_X11
     if (window.x11.xid) {
@@ -1381,7 +1398,8 @@ std::unique_ptr<IntelSwapchain<Transport, Encoder>> makeWineSwapchain(int fd,
         if (presenter) {
             const bool tiled = Transport::supportsTiling && adapter.renderTriangles &&
                 presenter->supports(I915_FORMAT_MOD_Y_TILED);
-            auto chain = std::make_unique<Chain>(fd, adapter, width, height, stats, tiled, depth);
+            auto chain = std::make_unique<Chain>(fd, adapter, width, height, stats, tiled,
+                                                 copyBackbuffer, depthFormat);
             // An incompatible server or import leaves the fallback available.
             if (chain->initialize() && chain->attachX11(std::move(presenter))) {
                 window.direct = true;
@@ -1390,7 +1408,8 @@ std::unique_ptr<IntelSwapchain<Transport, Encoder>> makeWineSwapchain(int fd,
         }
     }
 #endif
-    auto chain = std::make_unique<Chain>(fd, adapter, width, height, stats, false, depth);
+    auto chain = std::make_unique<Chain>(fd, adapter, width, height, stats, false,
+                                         copyBackbuffer, depthFormat);
     if (!chain->initialize()) return {};
     window.direct = false;
     return chain;
@@ -1407,7 +1426,8 @@ HRESULT getBackbufferSize(HWND window, const D3DPRESENT_PARAMETERS& parameters,
     if (!GetClientRect(window, &client) || !parameters.Windowed ||
 #endif
         (parameters.hDeviceWindow && parameters.hDeviceWindow != window) ||
-        parameters.SwapEffect != D3DSWAPEFFECT_DISCARD ||
+        (parameters.SwapEffect != D3DSWAPEFFECT_DISCARD &&
+         parameters.SwapEffect != D3DSWAPEFFECT_COPY) ||
         parameters.BackBufferCount > 1 ||
         parameters.MultiSampleType != D3DMULTISAMPLE_NONE ||
         (parameters.BackBufferFormat != D3DFMT_UNKNOWN &&
@@ -1509,26 +1529,27 @@ class IntelDevice final : public D3D9DeviceBackend {
         if (FAILED(result)) {
             return result;
         }
+        const bool copyBackbuffer = parameters.SwapEffect == D3DSWAPEFFECT_COPY;
         const bool depth = parameters.EnableAutoDepthStencil != FALSE;
+        const auto depthFormat = depth ? parameters.AutoDepthStencilFormat : D3DFMT_UNKNOWN;
         // An unencodable surface can use the software device at creation time.
         if (width > Encoder::dimensionLimit || height > Encoder::dimensionLimit) {
             return E_NOTIMPL;
         }
-        // The native Intel pipeline currently exposes one depth format.
+        // The ordered Intel queue already retains its shared depth attachment across Present.
         if (depth && (!Transport::supportsDepth || !adapter.renderTriangles ||
-                      parameters.AutoDepthStencilFormat != D3DFMT_D24X8 ||
-                      !(parameters.Flags & D3DPRESENTFLAG_DISCARD_DEPTHSTENCIL))) {
+                      (depthFormat != D3DFMT_D24X8 && depthFormat != D3DFMT_D16))) {
             return D3DERR_INVALIDCALL;
         }
         try {
 #ifdef OPENDX_WINE
-            auto replacement = makeWineSwapchain<Transport, Encoder>(fd, adapter, width, height, stats, depth,
-                *reinterpret_cast<odx::wine::Frame*>(window));
+            auto replacement = makeWineSwapchain<Transport, Encoder>(fd, adapter, width, height, stats,
+                copyBackbuffer, depthFormat, *reinterpret_cast<odx::wine::Frame*>(window));
             if (!replacement) {
 #else
             auto replacement = std::make_unique<IntelSwapchain<Transport, Encoder>>(fd, adapter, width, height, stats,
-                Transport::supportsTiling && adapter.renderTriangles && dmaBufEnabled &&
-                    supportsTiledTarget(GTK_WIDGET(window)), depth);
+                !copyBackbuffer && Transport::supportsTiling && adapter.renderTriangles && dmaBufEnabled &&
+                    supportsTiledTarget(GTK_WIDGET(window)), copyBackbuffer, depthFormat);
             if (!replacement->initialize()) {
 #endif
                 healthy = false;
@@ -1590,7 +1611,12 @@ class IntelDevice final : public D3D9DeviceBackend {
         // Only a submitted frame has a completed pixel image to hand back to PE.
         if (result == D3D_OK) result = swapchain->presentToWine(*reinterpret_cast<const odx::wine::Frame*>(window));
 #else
-        const HRESULT result = swapchain->present();
+        HRESULT result = swapchain->present();
+        // GTK retains a snapshot while COPY keeps the single target writable.
+        if (result == D3D_OK && swapchain->copyBackbuffer &&
+            (!swapchain->drain() || !swapchain->requestPublish(picture, dmaBufEnabled))) {
+            result = D3DERR_DEVICELOST;
+        }
 #endif
         healthy = SUCCEEDED(result);
         // Only a real frame contributes to the HUD frame timing.

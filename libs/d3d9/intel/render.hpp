@@ -37,7 +37,7 @@ constexpr unsigned vertexCapacity = (batchSize - vertexOffset) / (3 * sizeof(Ren
 
 /** Records the immutable swapchain pipeline and writes its shared state heap. */
 void preparePipeline(unsigned char* mapping, uint64_t address, unsigned width, unsigned height,
-                     uint64_t depthAddress, unsigned depthPitch, unsigned depthRows);
+                     uint64_t depthAddress, unsigned depthPitch, unsigned depthRows, D3DFORMAT depthFormat);
 
 /** Writes the slot's render target into the shared heap and records its dynamic state. */
 uint32_t* prepareFrame(unsigned char* mapping, unsigned char* shared, unsigned slot,

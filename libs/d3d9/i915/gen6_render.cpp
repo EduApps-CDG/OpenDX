@@ -148,7 +148,7 @@ void emitVertexState(uint32_t*& next) {
 /** Initializes Gen6 state once for the ordered render queue. */
 void Gen6Encoder::preparePipeline(unsigned char* mapping, uint64_t address, unsigned width,
                                   unsigned height, uint64_t depthAddress, unsigned depthPitch,
-                                  unsigned, uint64_t scratchAddress) {
+                                  unsigned, D3DFORMAT depthFormat, uint64_t scratchAddress) {
     writePipelineState(mapping);
     auto* next = reinterpret_cast<uint32_t*>(mapping);
     const auto scratch = static_cast<uint32_t>(scratchAddress);
@@ -175,7 +175,8 @@ void Gen6Encoder::preparePipeline(unsigned char* mapping, uint64_t address, unsi
     emit(next, 0x7a000003, 5, {depthStall});
     // Program a null depth surface for draws that never use a Z-buffer.
     if (depthAddress) {
-        const uint32_t depth2D = (1u << 29) | (3u << 18) | (3u << 26);
+        const uint32_t format = depthFormat == D3DFMT_D16 ? 5u : 3u;
+        const uint32_t depth2D = (1u << 29) | (format << 18) | (3u << 26);
         emit(next, 0x79050005, 7, {depth2D | (depthPitch - 1),
                                   static_cast<uint32_t>(depthAddress),
                                   ((height - 1) << 19) | ((width - 1) << 6)});

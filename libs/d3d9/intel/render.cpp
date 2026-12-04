@@ -305,17 +305,18 @@ void emitShaderStages(Batch& batch) {
 
 /** Records the fixed pipeline once for the lifetime of the Xe render queue. */
 void preparePipeline(unsigned char* mapping, uint64_t address, unsigned width, unsigned height,
-                     uint64_t depthAddress, unsigned depthPitch, unsigned depthRows) {
+                     uint64_t depthAddress, unsigned depthPitch, unsigned depthRows, D3DFORMAT depthFormat) {
     writePipelineState(mapping + stateOffset);
     Batch batch(mapping);
     emitStateBases(batch, address + stateOffset);
     emitShaderStages(batch);
     emitRasterState(batch, width, height);
     emitVertexState(batch);
-    // The swap chain retains one discardable depth attachment on this ordered queue.
+    // The ordered queue shares one Y-tiled depth attachment across all color targets.
     if (depthAddress) {
         auto* depth = batch.emit(0x78050006, 8); // 3DSTATE_DEPTH_BUFFER.
-        depth[1] = (1u << 29) | (1u << 28) | (3u << 24) | (depthPitch - 1); // 2D D24X8.
+        const uint32_t format = depthFormat == D3DFMT_D16 ? 5u : 3u;
+        depth[1] = (1u << 29) | (1u << 28) | (format << 24) | (depthPitch - 1);
         packAddress(depth + 2, depthAddress);
         depth[4] = ((height - 1) << 17) | ((width - 1) << 1);
         depth[5] = writeBackMocs;

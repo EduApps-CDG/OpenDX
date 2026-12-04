@@ -20,6 +20,8 @@ class X11Present {
     public:bool supports(uint64_t modifier) const;
     public:bool import(int fd, unsigned pitch, uint64_t modifier);
     public:bool start();
+    /** Copies the single imported pixmap and waits until the server releases it. */
+    public:bool copyAndWait(const std::shared_ptr<void>& image);
     public:void offer(uint64_t sequence, unsigned slot, const std::shared_ptr<void>& image, int fence);
     public:void completed(uint64_t sequence, unsigned slot, const std::shared_ptr<void>& image, int fence);
     public:void discardWaitingImage();
@@ -42,7 +44,7 @@ class X11Present {
     private:explicit X11Present(xcb_connection_t* connection) : connection(connection) {}
     private:void processEvents();
     private:void run();
-    private:bool present(PendingFrame);
+    private:bool present(PendingFrame, uint32_t options);
     private:bool ready(const PendingFrame&);
 
     private:xcb_connection_t* connection;

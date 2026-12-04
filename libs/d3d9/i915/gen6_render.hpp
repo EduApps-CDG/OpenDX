@@ -18,7 +18,7 @@ struct Gen6Encoder {
     /** Initializes the context and its immutable state in the first slot. */
     public:static void preparePipeline(unsigned char* mapping, uint64_t address, unsigned width,
                                        unsigned height, uint64_t depthAddress, unsigned depthPitch,
-                                       unsigned depthRows, uint64_t scratchAddress);
+                                       unsigned depthRows, D3DFORMAT depthFormat, uint64_t scratchAddress);
 
     /** Writes the slot's color attachment and emits its vertex and binding-table pointers. */
     public:static uint32_t* prepareFrame(unsigned char* mapping, unsigned char* shared, unsigned slot,

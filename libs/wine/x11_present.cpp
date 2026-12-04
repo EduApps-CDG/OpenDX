@@ -170,6 +170,26 @@ void X11Present::offer(uint64_t sequence, unsigned slot, const std::shared_ptr<v
     if (idle) wake.notify_one();
 }
 
+/** Copies the backbuffer without flipping it into the server's front buffer. */
+bool X11Present::copyAndWait(const std::shared_ptr<void>& image) {
+    const uint32_t options = XCB_PRESENT_OPTION_COPY | XCB_PRESENT_OPTION_ASYNC;
+    // A synchronous COPY presenter owns one import and has no worker thread.
+    if (worker.joinable() || pixmaps.size() != 1 || !present({0, 0, -1, image}, options)) return false;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    // IdleNotify proves the server has finished reading the backbuffer.
+    for (;;) {
+        processEvents();
+        if (!healthy()) return false;
+        if (!pixmaps.front().busy) return true;
+        const auto remaining = deadline - std::chrono::steady_clock::now();
+        if (remaining <= std::chrono::steady_clock::duration::zero()) return false;
+        pollfd descriptor{xcb_get_file_descriptor(connection), POLLIN, 0};
+        const int result = poll(&descriptor, 1, std::chrono::ceil<std::chrono::milliseconds>(remaining).count());
+        // An interrupted poll keeps the same deadline.
+        if (result <= 0 && (result == 0 || errno != EINTR)) return false;
+    }
+}
+
 /** Preserves the newest completed frame without retaining every queued render slot. */
 void X11Present::completed(uint64_t sequence, unsigned slot, const std::shared_ptr<void>& image, int fence) {
     std::lock_guard lock(mutex);
@@ -243,7 +263,8 @@ void X11Present::run() {
             if (frame.image) {
                 selected = frame.sequence;
                 lock.unlock();
-                if (!present(std::move(frame))) valid = false;
+                const uint32_t options = XCB_PRESENT_OPTION_ASYNC | XCB_PRESENT_OPTION_ASYNC_MAY_TEAR;
+                if (!present(std::move(frame), options)) valid = false;
                 lock.lock();
             }
         }
@@ -254,7 +275,7 @@ void X11Present::run() {
 }
 
 /** Publishes only completed GPU work and holds the allocation until X is done. */
-bool X11Present::present(PendingFrame frame) {
+bool X11Present::present(PendingFrame frame, uint32_t options) {
     auto& entry = pixmaps[frame.slot];
     // The first frame maps the child without exposing a blank placeholder.
     if (!queued) xcb_map_window(connection, window);
@@ -264,7 +285,7 @@ bool X11Present::present(PendingFrame frame) {
     ++queued;
     entry.busy = std::move(frame.image);
     xcb_present_pixmap(connection, window, entry.id, ++serial, XCB_NONE, XCB_NONE, 0, 0, XCB_NONE,
-        XCB_NONE, XCB_NONE, XCB_PRESENT_OPTION_ASYNC | XCB_PRESENT_OPTION_ASYNC_MAY_TEAR, 0, 0, 0, 0, nullptr);
+        XCB_NONE, XCB_NONE, options, 0, 0, 0, 0, nullptr);
     return xcb_flush(connection) > 0;
 }
 
