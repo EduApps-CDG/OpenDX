@@ -21,7 +21,7 @@ elseif(VKD3D_SHADER_FOUND)
 endif()
 
 if(TARGET OpenDX::CpuShader)
-    add_library(d3dcompiler SHARED d3dcompiler.cpp generic/program.cpp generic/select.cpp)
+    add_library(d3dcompiler SHARED generic/program.cpp generic/select.cpp)
     target_link_libraries(d3dcompiler PRIVATE opendx_sdk OpenDX::CpuShader)
     target_compile_definitions(d3dcompiler PRIVATE $<$<CONFIG:Debug>:DEBUG>)
     opendx_add_dri(d3dcompiler "${CMAKE_CURRENT_SOURCE_DIR}")

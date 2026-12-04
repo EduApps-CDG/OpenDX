@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 8b11ad2d4c3fb2cff3d23123d592e4be99bfd52ecaa1d7e3db4dbe7c36bb19c5
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::i915::SandyBridge {
 
-/** Implements IDXGISwapChain3::Present through the shared native operation. */
-HRESULT WINAPI IDXGISwapChain3Stub::Present(::odx::dri::NativeCall<HRESULT> native, unsigned int syncInterval, unsigned int flags) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGISwapChain3::Present not implemented\n", stderr);
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDXGISwapChain3::Present. */
+HRESULT WINAPI IDXGISwapChain3Stub::Present(::IDXGISwapChain3& receiver, unsigned int syncInterval, unsigned int flags) {
+    return ::odx::dri::dxgi::native::Access::IDXGISwapChain3_Present(receiver, syncInterval, flags);
 }
 
 } // namespace odx::dri::dxgi::i915::SandyBridge

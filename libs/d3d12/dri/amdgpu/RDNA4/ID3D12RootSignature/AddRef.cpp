@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 4d2f9d2d5225250c332232134a721c2abf486aa29609685fb6b6f18fce45a06e
+// OpenDX DRI stub generator SHA-256: 6ac800af0d12faf3d9e47b51b81b4c5f6fada2145d213653a513d40ce2e75eab
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d12::amdgpu::RDNA4 {
 
 /** Delegates ID3D12RootSignature::AddRef to the previous GPU generation. */
-unsigned long WINAPI ID3D12RootSignatureStub::AddRef(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::d3d12::amdgpu::RDNA3::ID3D12RootSignatureStub::AddRef(native);
+unsigned long WINAPI ID3D12RootSignatureStub::AddRef(::ID3D12RootSignature& receiver) { //@stub
+    return ::odx::dri::d3d12::amdgpu::RDNA3::ID3D12RootSignatureStub::AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d12::amdgpu::RDNA4

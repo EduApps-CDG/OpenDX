@@ -5,6 +5,7 @@ import {
 import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import readExports from "./pe.ts";
+import nativeBindings from "./native-bindings.ts";
 import readSdk, { headersIn, sdkArguments, signatureKey } from "./sdk.ts";
 import type { Signature } from "./sdk.ts";
 
@@ -89,12 +90,30 @@ function exportName(name: string | undefined): string {
     return name?.replace(/^_?([A-Za-z][A-Za-z0-9_]*)@\d+$/, "$1") ?? "";
 }
 
-/** Prints a declaration or definition using the native SDK's parameter and result types. */
-function declaration(signature: Signature, name = signature.name): string {
+/** Returns the extra internal arguments of an interface method. */
+function receiverParameters(lib: string, signature: Signature, owner?: string): string[] {
+    // DLL exports have no receiver.
+    if (!owner) return [];
+    const parameters = [`::${owner}& receiver`];
+    // D3D9 resolves its factory's adapter before entering the generation table.
+    if (lib === "d3d9" && owner === "IDirect3D9" && signature.name === "CreateDevice") {
+        parameters.push("const ::odx::dri::d3d9::native::AdapterSelection& selection");
+    }
+    return parameters;
+}
+
+/** Prints a declaration or definition with the SDK types and any internal receiver. */
+function declaration(lib: string, signature: Signature, name = signature.name, owner?: string): string {
     const convention = signature.convention ? `${signature.convention} ` : "";
-    const args = [`::odx::dri::NativeCall<${signature.result}> native`,
+    const args = [...receiverParameters(lib, signature, owner),
         ...signature.params.map(param => `${param.type} ${param.name}`)].join(", ");
     return `${signature.result} ${convention}${name}(${args})${signature.qualifiers}`;
+}
+
+/** Forwards the borrowed receiver and original arguments unchanged to a parent generation. */
+function argumentNames(lib: string, signature: Signature, owner?: string): string[] {
+    return [...receiverParameters(lib, signature, owner).map(arg => arg.split(" ").at(-1)!),
+        ...signature.params.map(({ type, name }) => /&&$/.test(type) ? `static_cast<${type}>(${name})` : name)];
 }
 
 /** Emits conservative values without claiming that a resource was created. */
@@ -124,9 +143,8 @@ function terminalBody(signature: Signature, label: string): string[] {
 }
 
 /** Calls the prior generation directly, so virtual dispatch cannot reenter this stub. */
-function delegationBody(signature: Signature, namespace: string, owner?: string): string[] {
-    const args = ["native", ...signature.params.map(({ type, name }) =>
-        /&&$/.test(type) ? `static_cast<${type}>(${name})` : name)].join(", ");
+function delegationBody(lib: string, signature: Signature, namespace: string, owner?: string): string[] {
+    const args = argumentNames(lib, signature, owner).join(", ");
     const parent = `::${namespace}`;
     const prefix = signature.result === "void" ? "" : "return ";
 
@@ -142,24 +160,29 @@ function delegationBody(signature: Signature, namespace: string, owner?: string)
     return [`    ${prefix}${scope}::${signature.name}(${args});`];
 }
 
-/** Emits one translation unit for the exact member or free function. */
+/** Emits one translation unit for a shared binding, delegation or terminal stub. */
 function implementation(
-    signature: Signature, namespace: string, previous?: string, owner?: string,
-    header = "../declarations.hpp",
+    lib: string, signature: Signature, namespace: string, previous?: string, owner?: string,
+    header = "../declarations.hpp", bindingHeader?: string,
 ): string {
     const label = owner ? `${owner}::${signature.name}` : signature.name;
     const method = owner ? `${owner}Stub::${signature.name}` : signature.name;
-    // Only a terminal fallback logs. A delegating generation reuses the prior behavior.
-    const body = previous ? delegationBody(signature, previous, owner) : terminalBody(signature, label);
-    const description = previous ? `Delegates ${label} to the previous GPU generation.` :
+    const sharedName = owner ? `Access::${owner}_${signature.name}` : `native${signature.name}`;
+    const shared = bindingHeader && !previous;
+    // Root bindings call native implementations directly. Only a terminal fallback logs.
+    const body = previous ? delegationBody(lib, signature, previous, owner) : shared ?
+        [`    return ::odx::dri::${lib}::native::${sharedName}(${argumentNames(lib, signature, owner).join(", ")});`] :
+        terminalBody(signature, label);
+    const description = previous ? `Delegates ${label} to the previous GPU generation.` : shared ?
+        `Uses the shared native implementation of ${label}.` :
         `Reports an unimplemented ${label} and returns a safe fallback.`;
 
     return [
         `#include "${header}"`,
-        ...(previous ? [] : ["#include <cstdio>"]),
+        ...(shared ? [`#include "${bindingHeader}"`] : previous ? [] : ["#include <cstdio>"]),
         "", `namespace ${namespace} {`, "",
         `/** ${description} */`,
-        `${declaration(signature, method)} { //@stub`, ...body, "}", "",
+        `${declaration(lib, signature, method, owner)} {${shared ? "" : " //@stub"}`, ...body, "}", "",
         `} // namespace ${namespace}`, "",
     ].join("\n");
 }
@@ -256,24 +279,64 @@ function methodFiles(signatures: Signature[]): { signature: Signature; file: str
     });
 }
 
+/** Builds typed bridges to the handwritten native operations in this module. */
+function bindingsHeader(lib: string, sdk: ReturnType<typeof readSdk>): string | undefined {
+    const bindings = nativeBindings[lib];
+    // Modules with no handwritten operations need only their generated fallbacks.
+    if (!bindings) return undefined;
+    const items = ["#pragma once", '#include "private.hpp"', "", `namespace odx::dri::${lib}::native {`, "",
+        "/** Calls the native bodies without recursively entering public dispatch. */", "class Access {"];
+    for (const [owner, methods] of sdk.interfaces) {
+        const binding = bindings[owner];
+        // Skip interfaces for which the runtime has no native operation.
+        if (!binding) continue;
+        for (const { signature, file } of methodFiles(methods)) {
+            // Additional overloads remain stubs until a typed native body is supplied.
+            if (file.includes("/") || !binding.methods.includes(signature.name)) continue;
+            const args = argumentNames(lib, signature, owner).slice(1).join(", ");
+            items.push(
+                `    /** Calls the existing native body for ${owner}::${signature.name}. */`,
+                `    public:static ${declaration(lib, signature, `${owner}_${signature.name}`, owner)} {`,
+            );
+            // DXGI shares IDXGIObject between its distinct final factory and adapter types.
+            if (lib === "dxgi" && owner === "IDXGIObject") {
+                items.push("        // An adapter or factory can supply the shared base interface.",
+                    `        if (auto* adapter = dynamic_cast<Adapter*>(&receiver)) return adapter->native${signature.name}(${args});`,
+                    `        return static_cast<Factory&>(receiver).native${signature.name}(${args});`);
+            } else {
+                items.push(`        return static_cast<${binding.receiver}&>(receiver).native${signature.name}(${args});`);
+            }
+            items.push("    }", "");
+        }
+    }
+    items.push("};", "", `} // namespace odx::dri::${lib}::native`, "");
+    return items.join("\n");
+}
+
 /** Builds all contract and architecture files for a DLL with confirmed signatures. */
 function moduleOutputs(lib: string, sdk: ReturnType<typeof readSdk>, drivers: Config["drivers"]): Map<string, Output> {
     const outputs = new Map<string, Output>();
     const module = `odx::dri::${lib}`;
     const includeSdk = sdk.headers.map(header => `#include <${header}>`);
     const exports = [...sdk.exports.values()].sort((left, right) => left.name.localeCompare(right.name));
+    const bindings = nativeBindings[lib];
+    const nativeHeader = bindingsHeader(lib, sdk);
+    // Emit private binding declarations only for a module with handwritten native methods.
+    if (nativeHeader) outputs.set("generic/native/bindings.hpp", { body: nativeHeader });
 
     // Each interface has one shared contract, independently of the generation count.
     for (const [name, methods] of sdk.interfaces) {
         outputs.set(`generic/${name}.hpp`, { body: [
-            "#pragma once", '#include "../../../opendx/gpu/dri.hpp"', ...includeSdk, "", `namespace ${module}::generic {`, "",
+            "#pragma once", '#include "../../../opendx/gpu/dri.hpp"', ...includeSdk, "",
+            ...(lib === "d3d9" && name === "IDirect3D9" ? [`namespace ${module}::native { struct AdapterSelection; }`, ""] : []),
+            `namespace ${module}::generic {`, "",
             `/** Defines the native SDK operations required for ${name}. */`,
             `class ${name}Contract {`,
             "    /** Destroys a DRI instance through its internal contract. */",
             `    public:virtual ~${name}Contract() = default;`,
             ...methods.flatMap(method => [
                 `    /** Defines the ${name}::${method.name} operation for the backend. */`,
-                `    public:virtual ${declaration(method)} = 0;`,
+                `    public:virtual ${declaration(lib, method, method.name, name)} = 0;`,
             ]),
             "};", "", `} // namespace ${module}::generic`, "",
         ].join("\n") });
@@ -319,11 +382,16 @@ function moduleOutputs(lib: string, sdk: ReturnType<typeof readSdk>, drivers: Co
                     const path = `${name}/${file}`;
                     header.push(
                         `    /** Dispatches ${name}::${signature.name} for this generation. */`,
-                        `    public:${declaration(signature)} override;`,
+                        `    public:${declaration(lib, signature, signature.name, name)} override;`,
                     );
+                    const folder = posix.dirname(`${prefix}/${path}`);
+                    const rootBinding = !previous && !file.includes("/") &&
+                        bindings?.[name]?.methods.includes(signature.name);
                     outputs.set(`${prefix}/${path}`, {
-                        body: implementation(signature, namespace, previous, name,
-                            posix.relative(posix.dirname(path), "declarations.hpp")), stub: true,
+                        body: implementation(lib, signature, namespace, previous, name,
+                            posix.relative(posix.dirname(path), "declarations.hpp"),
+                            rootBinding ? posix.relative(folder, "generic/native/bindings.hpp") : undefined),
+                        stub: !rootBinding,
                     });
                 }
                 header.push("};", "");
@@ -331,13 +399,16 @@ function moduleOutputs(lib: string, sdk: ReturnType<typeof readSdk>, drivers: Co
 
             // These entry points belong to the DLL surface and have no interface owner.
             for (const signature of exports) {
-                // The internal signature adds only the borrowed native implementation.
+                // Free exports have the same signature at every level.
                 header.push(
                     `/** Provides the ${signature.name} entry point for this generation. */`,
-                    `${declaration(signature)};`,
+                    `${declaration(lib, signature)};`,
                 );
+                const rootBinding = !previous && bindings?.exports?.methods.includes(signature.name);
                 outputs.set(`${prefix}/exports/${signature.name}.cpp`, {
-                    body: implementation(signature, namespace, previous), stub: true,
+                    body: implementation(lib, signature, namespace, previous, undefined, "../declarations.hpp",
+                        rootBinding ? "../../../generic/native/exports.hpp" : undefined),
+                    stub: !rootBinding,
                 });
             }
             header.push("", `} // namespace ${namespace}`, "");

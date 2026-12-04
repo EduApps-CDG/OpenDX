@@ -1,16 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 26b86bcd4c011e564c541911af67cbe55cbf3f8ae4ab2bc460c7638d924770fd
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::xe::Gen12 {
 
-/** Implements IDXGIFactory1::EnumAdapters1 through the shared native operation. */
-HRESULT WINAPI IDXGIFactory1Stub::EnumAdapters1(::odx::dri::NativeCall<HRESULT> native, unsigned int stubArg0, IDXGIAdapter1 ** stubArg1) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGIFactory1::EnumAdapters1 not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg1) *stubArg1 = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDXGIFactory1::EnumAdapters1. */
+HRESULT WINAPI IDXGIFactory1Stub::EnumAdapters1(::IDXGIFactory1& receiver, unsigned int stubArg0, IDXGIAdapter1 ** stubArg1) {
+    return ::odx::dri::dxgi::native::Access::IDXGIFactory1_EnumAdapters1(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::dxgi::xe::Gen12

@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 000034242c96af6ecd8d4cae5eeba81a196764698a7d02062c3e55a2829a26c6
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d12::xe::Gen12 {
 
-/** Implements ID3D12Fence::AddRef through the shared native operation. */
-unsigned long WINAPI ID3D12FenceStub::AddRef(::odx::dri::NativeCall<unsigned long> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method ID3D12Fence::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D12Fence::AddRef. */
+unsigned long WINAPI ID3D12FenceStub::AddRef(::ID3D12Fence& receiver) {
+    return ::odx::dri::d3d12::native::Access::ID3D12Fence_AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d12::xe::Gen12

@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 3186bfce3e01339fb8ba6da3aa7a0dc3c92236c4e562f2cf6db505020d972887
+// OpenDX DRI stub generator SHA-256: d27c451d5af741af30193b02167a60b3b5c17bf1578f40c89eb43e704d6ff4e9
 #include "../declarations.hpp"
 #include <cstdio>
 
 namespace odx::dri::d3dcompiler::nouveau::Turing {
 
 /** Reports an unimplemented ID3DInclude::Close and returns a safe fallback. */
-HRESULT WINAPI ID3DIncludeStub::Close(::odx::dri::NativeCall<HRESULT> native, const void * contents) { //@stub
+HRESULT WINAPI ID3DIncludeStub::Close(::ID3DInclude& receiver, const void * contents) { //@stub
     std::fputs("Method ID3DInclude::Close not implemented\n", stderr);
     return E_NOTIMPL;
 }

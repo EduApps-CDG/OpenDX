@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 6776bef36d58cfe1ddcdfd3e3234b233b9b648fd4ea2f8a2802cebc68ede2f42
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::i915::SandyBridge {
 
-/** Implements IDXGIAdapter1::GetDesc1 through the shared native operation. */
-HRESULT WINAPI IDXGIAdapter1Stub::GetDesc1(::odx::dri::NativeCall<HRESULT> native, DXGI_ADAPTER_DESC1 * stubArg0) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGIAdapter1::GetDesc1 not implemented\n", stderr);
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDXGIAdapter1::GetDesc1. */
+HRESULT WINAPI IDXGIAdapter1Stub::GetDesc1(::IDXGIAdapter1& receiver, DXGI_ADAPTER_DESC1 * stubArg0) {
+    return ::odx::dri::dxgi::native::Access::IDXGIAdapter1_GetDesc1(receiver, stubArg0);
 }
 
 } // namespace odx::dri::dxgi::i915::SandyBridge

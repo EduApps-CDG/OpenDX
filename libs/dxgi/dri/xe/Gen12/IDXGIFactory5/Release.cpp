@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 864ae84495f84a2dc0aef59cfc1fd769bd17d4d680ecf5ececc0ec4df12037ef
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::xe::Gen12 {
 
-/** Implements IDXGIFactory5::Release through the shared native operation. */
-unsigned long WINAPI IDXGIFactory5Stub::Release(::odx::dri::NativeCall<unsigned long> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGIFactory5::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of IDXGIFactory5::Release. */
+unsigned long WINAPI IDXGIFactory5Stub::Release(::IDXGIFactory5& receiver) {
+    return ::odx::dri::dxgi::native::Access::IDXGIFactory5_Release(receiver);
 }
 
 } // namespace odx::dri::dxgi::xe::Gen12

@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 160fb5f6a527a5d05190661f775e3faf8b2a3a14e8b64976419166ac83e35a2f
+// OpenDX DRI stub generator SHA-256: 8c58f15851b017cb49e9a40795d20429ae32dd561bb6f5e9ef376f2f32e95a8d
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d9::xe::XeLpg {
 
 /** Delegates IDirect3DDevice9::DrawPrimitiveUP to the previous GPU generation. */
-HRESULT WINAPI IDirect3DDevice9Stub::DrawPrimitiveUP(::odx::dri::NativeCall<HRESULT> native, D3DPRIMITIVETYPE type, unsigned int primitiveCount, const void * vertices, unsigned int stride) { //@stub
-    return ::odx::dri::d3d9::xe::XeHpc::IDirect3DDevice9Stub::DrawPrimitiveUP(native, type, primitiveCount, vertices, stride);
+HRESULT WINAPI IDirect3DDevice9Stub::DrawPrimitiveUP(::IDirect3DDevice9& receiver, D3DPRIMITIVETYPE type, unsigned int primitiveCount, const void * vertices, unsigned int stride) { //@stub
+    return ::odx::dri::d3d9::xe::XeHpc::IDirect3DDevice9Stub::DrawPrimitiveUP(receiver, type, primitiveCount, vertices, stride);
 }
 
 } // namespace odx::dri::d3d9::xe::XeLpg

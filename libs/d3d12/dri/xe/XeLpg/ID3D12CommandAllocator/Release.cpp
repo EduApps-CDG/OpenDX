@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 7815b8fd60fdd8d385f72fcda93177616d69886a359c80b9e22058cd75c225df
+// OpenDX DRI stub generator SHA-256: f31a754e2f18b4ef2e87484fe19f63fd4f5ced164ac30d4a04083475e076a95f
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d12::xe::XeLpg {
 
 /** Delegates ID3D12CommandAllocator::Release to the previous GPU generation. */
-unsigned long WINAPI ID3D12CommandAllocatorStub::Release(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::d3d12::xe::XeHpc::ID3D12CommandAllocatorStub::Release(native);
+unsigned long WINAPI ID3D12CommandAllocatorStub::Release(::ID3D12CommandAllocator& receiver) { //@stub
+    return ::odx::dri::d3d12::xe::XeHpc::ID3D12CommandAllocatorStub::Release(receiver);
 }
 
 } // namespace odx::dri::d3d12::xe::XeLpg

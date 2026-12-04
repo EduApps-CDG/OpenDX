@@ -1,13 +1,12 @@
+// OpenDX DRI stub generator SHA-256: b97e28bd98bc173c71e1cf5b6d11c037e37769259415c600c2c95f2393cc4f89
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d12::xe::Gen12 {
 
-/** Implements ID3D12Device::CreateDepthStencilView through the shared native operation. */
-void ID3D12DeviceStub::CreateDepthStencilView(::odx::dri::NativeCall<void> native, ID3D12Resource * stubArg0, const D3D12_DEPTH_STENCIL_VIEW_DESC * stubArg1, D3D12_CPU_DESCRIPTOR_HANDLE stubArg2) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method ID3D12Device::CreateDepthStencilView not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D12Device::CreateDepthStencilView. */
+void ID3D12DeviceStub::CreateDepthStencilView(::ID3D12Device& receiver, ID3D12Resource * stubArg0, const D3D12_DEPTH_STENCIL_VIEW_DESC * stubArg1, D3D12_CPU_DESCRIPTOR_HANDLE stubArg2) {
+    return ::odx::dri::d3d12::native::Access::ID3D12Device_CreateDepthStencilView(receiver, stubArg0, stubArg1, stubArg2);
 }
 
 } // namespace odx::dri::d3d12::xe::Gen12

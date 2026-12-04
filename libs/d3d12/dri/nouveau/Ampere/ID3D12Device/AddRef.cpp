@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: ef2a794181522cfe4202f71aedf8ee930f94e4ede930e5ce7e7e45d4ce33cb91
+// OpenDX DRI stub generator SHA-256: 6785832e7edc6068e2dd37eb6107fde002268dde11acd1d3d577358b5e3df0ab
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d12::nouveau::Ampere {
 
 /** Delegates ID3D12Device::AddRef to the previous GPU generation. */
-unsigned long WINAPI ID3D12DeviceStub::AddRef(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::d3d12::nouveau::Turing::ID3D12DeviceStub::AddRef(native);
+unsigned long WINAPI ID3D12DeviceStub::AddRef(::ID3D12Device& receiver) { //@stub
+    return ::odx::dri::d3d12::nouveau::Turing::ID3D12DeviceStub::AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d12::nouveau::Ampere

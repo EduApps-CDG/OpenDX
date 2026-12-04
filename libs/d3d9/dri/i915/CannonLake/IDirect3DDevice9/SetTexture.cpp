@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 42255fa7be18f7b91041fc15163bfba01d0ec92d5b5a3fda2dc2dd2804e75a38
+// OpenDX DRI stub generator SHA-256: f5ebeea43294f260297a79dcc269b8dc869fdc472b8214b148677b6da9f47b5e
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d9::i915::CannonLake {
 
 /** Delegates IDirect3DDevice9::SetTexture to the previous GPU generation. */
-HRESULT WINAPI IDirect3DDevice9Stub::SetTexture(::odx::dri::NativeCall<HRESULT> native, unsigned long sampler, IDirect3DBaseTexture9 * texture) { //@stub
-    return ::odx::dri::d3d9::i915::Skylake::IDirect3DDevice9Stub::SetTexture(native, sampler, texture);
+HRESULT WINAPI IDirect3DDevice9Stub::SetTexture(::IDirect3DDevice9& receiver, unsigned long sampler, IDirect3DBaseTexture9 * texture) { //@stub
+    return ::odx::dri::d3d9::i915::Skylake::IDirect3DDevice9Stub::SetTexture(receiver, sampler, texture);
 }
 
 } // namespace odx::dri::d3d9::i915::CannonLake

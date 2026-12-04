@@ -1,16 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 118cb9c978d3e7a2ea850d2a83e03ee1cec79ee2f5759c75117cbda7f3939f4e
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d9::nouveau::Turing {
 
-/** Implements IDirect3D9::QueryInterface through the shared native operation. */
-HRESULT WINAPI IDirect3D9Stub::QueryInterface(::odx::dri::NativeCall<HRESULT> native, REFIID riid, void ** ppvObj) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDirect3D9::QueryInterface not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (ppvObj) *ppvObj = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDirect3D9::QueryInterface. */
+HRESULT WINAPI IDirect3D9Stub::QueryInterface(::IDirect3D9& receiver, REFIID riid, void ** ppvObj) {
+    return ::odx::dri::d3d9::native::Access::IDirect3D9_QueryInterface(receiver, riid, ppvObj);
 }
 
 } // namespace odx::dri::d3d9::nouveau::Turing

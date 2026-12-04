@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 071ba1c66faf574b7a041259b155fb7585d2a9f6e63407c94abd499bf2e1aada
+// OpenDX DRI stub generator SHA-256: 3248ec31d6e8c6020cab30427578394092a0fd69ad56a312ea6ffeff39ff99cc
 #include "../declarations.hpp"
 
 namespace odx::dri::d3dcompiler::nouveau::Blackwell {
 
 /** Delegates ID3DInclude::Close to the previous GPU generation. */
-HRESULT WINAPI ID3DIncludeStub::Close(::odx::dri::NativeCall<HRESULT> native, const void * contents) { //@stub
-    return ::odx::dri::d3dcompiler::nouveau::AdaLovelace::ID3DIncludeStub::Close(native, contents);
+HRESULT WINAPI ID3DIncludeStub::Close(::ID3DInclude& receiver, const void * contents) { //@stub
+    return ::odx::dri::d3dcompiler::nouveau::AdaLovelace::ID3DIncludeStub::Close(receiver, contents);
 }
 
 } // namespace odx::dri::d3dcompiler::nouveau::Blackwell

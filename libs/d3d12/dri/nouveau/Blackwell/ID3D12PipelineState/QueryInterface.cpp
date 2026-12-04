@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 76178a3ed1b282ab709c6b77d18054224f40e947bd54c692c6b11be5afb219d2
+// OpenDX DRI stub generator SHA-256: 57606659bcf132f5f449e13d666a90ad5b9a8c0d4594d70fa56a244faebd6133
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d12::nouveau::Blackwell {
 
 /** Delegates ID3D12PipelineState::QueryInterface to the previous GPU generation. */
-HRESULT WINAPI ID3D12PipelineStateStub::QueryInterface(::odx::dri::NativeCall<HRESULT> native, REFIID stubArg0, void ** stubArg1) { //@stub
-    return ::odx::dri::d3d12::nouveau::AdaLovelace::ID3D12PipelineStateStub::QueryInterface(native, stubArg0, stubArg1);
+HRESULT WINAPI ID3D12PipelineStateStub::QueryInterface(::ID3D12PipelineState& receiver, REFIID stubArg0, void ** stubArg1) { //@stub
+    return ::odx::dri::d3d12::nouveau::AdaLovelace::ID3D12PipelineStateStub::QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d12::nouveau::Blackwell

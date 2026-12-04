@@ -57,6 +57,8 @@ for dri in "$repo"/libs/*/dri/; do
 
     # Only driver/generation/interface method and export files are coverage entries.
     for source in "$dri"*/*/*/**/*.cpp; do
+        # Shared implementations support the generated methods and are outside the count.
+        [[ "$source" != "${dri}generic/"* ]] || continue
         # Ignore directories with a .cpp suffix.
         [[ -f "$source" ]] || continue
         sources=$((sources + 1))

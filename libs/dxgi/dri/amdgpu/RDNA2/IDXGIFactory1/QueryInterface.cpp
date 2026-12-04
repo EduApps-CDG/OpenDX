@@ -1,16 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 4615d13d5a9e8b576a6b138e86c57783c3c30a25b445259d2f9f4a637317cb65
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::amdgpu::RDNA2 {
 
-/** Implements IDXGIFactory1::QueryInterface through the shared native operation. */
-HRESULT WINAPI IDXGIFactory1Stub::QueryInterface(::odx::dri::NativeCall<HRESULT> native, REFIID stubArg0, void ** stubArg1) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGIFactory1::QueryInterface not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg1) *stubArg1 = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDXGIFactory1::QueryInterface. */
+HRESULT WINAPI IDXGIFactory1Stub::QueryInterface(::IDXGIFactory1& receiver, REFIID stubArg0, void ** stubArg1) {
+    return ::odx::dri::dxgi::native::Access::IDXGIFactory1_QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::dxgi::amdgpu::RDNA2

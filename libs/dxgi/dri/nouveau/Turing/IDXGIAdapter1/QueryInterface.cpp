@@ -1,16 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 7f6677899d551075cb9e1a00b537cc3c06845fe23baac7a3c49f7c1440f66b98
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::nouveau::Turing {
 
-/** Implements IDXGIAdapter1::QueryInterface through the shared native operation. */
-HRESULT WINAPI IDXGIAdapter1Stub::QueryInterface(::odx::dri::NativeCall<HRESULT> native, REFIID stubArg0, void ** stubArg1) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGIAdapter1::QueryInterface not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg1) *stubArg1 = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDXGIAdapter1::QueryInterface. */
+HRESULT WINAPI IDXGIAdapter1Stub::QueryInterface(::IDXGIAdapter1& receiver, REFIID stubArg0, void ** stubArg1) {
+    return ::odx::dri::dxgi::native::Access::IDXGIAdapter1_QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::dxgi::nouveau::Turing

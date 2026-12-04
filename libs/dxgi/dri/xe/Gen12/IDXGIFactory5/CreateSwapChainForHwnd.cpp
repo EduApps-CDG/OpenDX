@@ -1,16 +1,12 @@
+// OpenDX DRI stub generator SHA-256: ad8537bee2eef69b1d103f64bbfa401e1123907c6c21ecfe3ef6ecfc3c1ac599
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::xe::Gen12 {
 
-/** Implements IDXGIFactory5::CreateSwapChainForHwnd through the shared native operation. */
-HRESULT WINAPI IDXGIFactory5Stub::CreateSwapChainForHwnd(::odx::dri::NativeCall<HRESULT> native, OpenDXUnknown * queue, GtkWidget * window, const DXGI_SWAP_CHAIN_DESC1 * desc, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC * fullscreen, IDXGIOutput * restriction, IDXGISwapChain1 ** output) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGIFactory5::CreateSwapChainForHwnd not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (output) *output = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDXGIFactory5::CreateSwapChainForHwnd. */
+HRESULT WINAPI IDXGIFactory5Stub::CreateSwapChainForHwnd(::IDXGIFactory5& receiver, OpenDXUnknown * queue, GtkWidget * window, const DXGI_SWAP_CHAIN_DESC1 * desc, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC * fullscreen, IDXGIOutput * restriction, IDXGISwapChain1 ** output) {
+    return ::odx::dri::dxgi::native::Access::IDXGIFactory5_CreateSwapChainForHwnd(receiver, queue, window, desc, fullscreen, restriction, output);
 }
 
 } // namespace odx::dri::dxgi::xe::Gen12

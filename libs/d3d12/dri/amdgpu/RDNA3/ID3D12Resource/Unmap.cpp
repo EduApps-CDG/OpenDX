@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 96ee9ddcb9d8be5d7d6abed9fc60550b1a74dad7a20b37c6630ab8487f2b5cef
+// OpenDX DRI stub generator SHA-256: f52941d5dcad8911a466c35f5031a431b7558cb0e044bbc1a2d5764336128d55
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d12::amdgpu::RDNA3 {
 
 /** Delegates ID3D12Resource::Unmap to the previous GPU generation. */
-void ID3D12ResourceStub::Unmap(::odx::dri::NativeCall<void> native, unsigned int stubArg0, const D3D12_RANGE * stubArg1) { //@stub
-    ::odx::dri::d3d12::amdgpu::RDNA2::ID3D12ResourceStub::Unmap(native, stubArg0, stubArg1);
+void ID3D12ResourceStub::Unmap(::ID3D12Resource& receiver, unsigned int stubArg0, const D3D12_RANGE * stubArg1) { //@stub
+    ::odx::dri::d3d12::amdgpu::RDNA2::ID3D12ResourceStub::Unmap(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d12::amdgpu::RDNA3

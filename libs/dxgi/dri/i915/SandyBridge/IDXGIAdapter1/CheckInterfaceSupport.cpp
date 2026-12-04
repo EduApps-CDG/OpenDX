@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 9cd0c5375e1376bbf5837ecf3ac11339ee28563c56cc2320f0cc94a048f32c79
+// OpenDX DRI stub generator SHA-256: 1a81463411025814728b9f74a343c6f4d3ac734b6b29f6ffae793a273b0691f8
 #include "../declarations.hpp"
 #include <cstdio>
 
 namespace odx::dri::dxgi::i915::SandyBridge {
 
 /** Reports an unimplemented IDXGIAdapter1::CheckInterfaceSupport and returns a safe fallback. */
-HRESULT WINAPI IDXGIAdapter1Stub::CheckInterfaceSupport(::odx::dri::NativeCall<HRESULT> native, REFIID stubArg0, std::int64_t * stubArg1) { //@stub
+HRESULT WINAPI IDXGIAdapter1Stub::CheckInterfaceSupport(::IDXGIAdapter1& receiver, REFIID stubArg0, std::int64_t * stubArg1) { //@stub
     std::fputs("Method IDXGIAdapter1::CheckInterfaceSupport not implemented\n", stderr);
     return E_NOTIMPL;
 }

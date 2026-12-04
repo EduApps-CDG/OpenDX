@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: bf04d221a90b5ceb1c5cf6dbd92d9c954e0411de865c82569e4cc70e49c7a8f2
+// OpenDX DRI stub generator SHA-256: 2292f5f42dacbebeac1402e93b70fccb5d9ea862ea2a69d8ab715331e227504d
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::nouveau::Blackwell {
 
 /** Delegates IDXGIFactory::CreateSwapChain to the previous GPU generation. */
-HRESULT WINAPI IDXGIFactoryStub::CreateSwapChain(::odx::dri::NativeCall<HRESULT> native, IUnknown * stubArg0, DXGI_SWAP_CHAIN_DESC * stubArg1, IDXGISwapChain ** stubArg2) { //@stub
-    return ::odx::dri::dxgi::nouveau::AdaLovelace::IDXGIFactoryStub::CreateSwapChain(native, stubArg0, stubArg1, stubArg2);
+HRESULT WINAPI IDXGIFactoryStub::CreateSwapChain(::IDXGIFactory& receiver, IUnknown * stubArg0, DXGI_SWAP_CHAIN_DESC * stubArg1, IDXGISwapChain ** stubArg2) { //@stub
+    return ::odx::dri::dxgi::nouveau::AdaLovelace::IDXGIFactoryStub::CreateSwapChain(receiver, stubArg0, stubArg1, stubArg2);
 }
 
 } // namespace odx::dri::dxgi::nouveau::Blackwell

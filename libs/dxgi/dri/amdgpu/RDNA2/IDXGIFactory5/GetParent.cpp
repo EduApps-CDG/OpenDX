@@ -1,16 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 1676ab69900aa9846229b678570b023a84e3b005374a2552e0c26808923f4ffa
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::amdgpu::RDNA2 {
 
-/** Implements IDXGIFactory5::GetParent through the shared native operation. */
-HRESULT WINAPI IDXGIFactory5Stub::GetParent(::odx::dri::NativeCall<HRESULT> native, REFIID stubArg0, void ** stubArg1) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGIFactory5::GetParent not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg1) *stubArg1 = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDXGIFactory5::GetParent. */
+HRESULT WINAPI IDXGIFactory5Stub::GetParent(::IDXGIFactory5& receiver, REFIID stubArg0, void ** stubArg1) {
+    return ::odx::dri::dxgi::native::Access::IDXGIFactory5_GetParent(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::dxgi::amdgpu::RDNA2

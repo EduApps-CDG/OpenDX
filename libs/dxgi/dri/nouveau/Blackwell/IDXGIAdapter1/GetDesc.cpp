@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 250a2f751beebd8b97e83b520ff0188307f7c57f31d9a6ebef5e2486972e64e4
+// OpenDX DRI stub generator SHA-256: c5527329308090cfaed358340fb4d7aff9e730183e54cc3ba6b322c94f6d5a7d
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::nouveau::Blackwell {
 
 /** Delegates IDXGIAdapter1::GetDesc to the previous GPU generation. */
-HRESULT WINAPI IDXGIAdapter1Stub::GetDesc(::odx::dri::NativeCall<HRESULT> native, DXGI_ADAPTER_DESC * stubArg0) { //@stub
-    return ::odx::dri::dxgi::nouveau::AdaLovelace::IDXGIAdapter1Stub::GetDesc(native, stubArg0);
+HRESULT WINAPI IDXGIAdapter1Stub::GetDesc(::IDXGIAdapter1& receiver, DXGI_ADAPTER_DESC * stubArg0) { //@stub
+    return ::odx::dri::dxgi::nouveau::AdaLovelace::IDXGIAdapter1Stub::GetDesc(receiver, stubArg0);
 }
 
 } // namespace odx::dri::dxgi::nouveau::Blackwell

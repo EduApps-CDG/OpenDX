@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: ed9b41368a66061b862bbc4d605698c9a5d133b14d4361d9e73065c69aced53b
+// OpenDX DRI stub generator SHA-256: 9e556da46ee696ca081d04d438580c675ebfe89af1667d9f49f70fd1fac428b6
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d9::i915::Gen12 {
 
 /** Delegates IDirect3DDevice9::SetSamplerState to the previous GPU generation. */
-HRESULT WINAPI IDirect3DDevice9Stub::SetSamplerState(::odx::dri::NativeCall<HRESULT> native, unsigned long sampler, D3DSAMPLERSTATETYPE state, unsigned long value) { //@stub
-    return ::odx::dri::d3d9::i915::IceLake::IDirect3DDevice9Stub::SetSamplerState(native, sampler, state, value);
+HRESULT WINAPI IDirect3DDevice9Stub::SetSamplerState(::IDirect3DDevice9& receiver, unsigned long sampler, D3DSAMPLERSTATETYPE state, unsigned long value) { //@stub
+    return ::odx::dri::d3d9::i915::IceLake::IDirect3DDevice9Stub::SetSamplerState(receiver, sampler, state, value);
 }
 
 } // namespace odx::dri::d3d9::i915::Gen12

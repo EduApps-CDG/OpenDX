@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: bcfc875fd372d508f948bb297240995a57664b73303f6ebaccd0019cf9deb255
+// OpenDX DRI stub generator SHA-256: b7a33d9c82d5a1ae8e6c4121e15371fbf41fae71683317f145883112ba5e1511
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d9::amdgpu::RDNA4 {
 
 /** Delegates Direct3DCreate9 to the previous GPU generation. */
-IDirect3D9 * WINAPI Direct3DCreate9(::odx::dri::NativeCall<IDirect3D9 *> native, unsigned int SDKVersion) { //@stub
-    return ::odx::dri::d3d9::amdgpu::RDNA3::Direct3DCreate9(native, SDKVersion);
+IDirect3D9 * WINAPI Direct3DCreate9(unsigned int SDKVersion) { //@stub
+    return ::odx::dri::d3d9::amdgpu::RDNA3::Direct3DCreate9(SDKVersion);
 }
 
 } // namespace odx::dri::d3d9::amdgpu::RDNA4

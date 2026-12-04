@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 439cf367d9d0ae545ad096e587438cf667d09081eddb1bbfc2a57048d0d82ac5
+// OpenDX DRI stub generator SHA-256: 51412d982734f5b11174a2ceb201bf1e5431a734eaeb287b18bfd40aae683c4e
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::nouveau::AdaLovelace {
 
 /** Delegates IDXGISwapChain3::Release to the previous GPU generation. */
-unsigned long WINAPI IDXGISwapChain3Stub::Release(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::dxgi::nouveau::Ampere::IDXGISwapChain3Stub::Release(native);
+unsigned long WINAPI IDXGISwapChain3Stub::Release(::IDXGISwapChain3& receiver) { //@stub
+    return ::odx::dri::dxgi::nouveau::Ampere::IDXGISwapChain3Stub::Release(receiver);
 }
 
 } // namespace odx::dri::dxgi::nouveau::AdaLovelace

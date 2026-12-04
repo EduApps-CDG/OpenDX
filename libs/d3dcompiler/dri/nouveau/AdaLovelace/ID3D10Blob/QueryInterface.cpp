@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 3a7b44bf29efab6953df9a214700bd573521f6b3b798f52ea6d8dbd6d385321a
+// OpenDX DRI stub generator SHA-256: ee4e96e27f448342e00a23d189f180d82876f948beded67120934f86062305f6
 #include "../declarations.hpp"
 
 namespace odx::dri::d3dcompiler::nouveau::AdaLovelace {
 
 /** Delegates ID3D10Blob::QueryInterface to the previous GPU generation. */
-HRESULT WINAPI ID3D10BlobStub::QueryInterface(::odx::dri::NativeCall<HRESULT> native, REFIID iid, void ** output) { //@stub
-    return ::odx::dri::d3dcompiler::nouveau::Ampere::ID3D10BlobStub::QueryInterface(native, iid, output);
+HRESULT WINAPI ID3D10BlobStub::QueryInterface(::ID3D10Blob& receiver, REFIID iid, void ** output) { //@stub
+    return ::odx::dri::d3dcompiler::nouveau::Ampere::ID3D10BlobStub::QueryInterface(receiver, iid, output);
 }
 
 } // namespace odx::dri::d3dcompiler::nouveau::AdaLovelace

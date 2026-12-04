@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: c3822e0d50f433fdf21b82d21dc2e6b2463efd5711a6f14bc8092a7083f5a638
+// OpenDX DRI stub generator SHA-256: 5e8f889a434100b5e7000bed9354f4dc60ea66df95c9db674f61966a1ef9bf78
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::amdgpu::RDNA3 {
 
 /** Delegates IDXGIFactory1::EnumAdapters to the previous GPU generation. */
-HRESULT WINAPI IDXGIFactory1Stub::EnumAdapters(::odx::dri::NativeCall<HRESULT> native, unsigned int stubArg0, IDXGIAdapter ** stubArg1) { //@stub
-    return ::odx::dri::dxgi::amdgpu::RDNA2::IDXGIFactory1Stub::EnumAdapters(native, stubArg0, stubArg1);
+HRESULT WINAPI IDXGIFactory1Stub::EnumAdapters(::IDXGIFactory1& receiver, unsigned int stubArg0, IDXGIAdapter ** stubArg1) { //@stub
+    return ::odx::dri::dxgi::amdgpu::RDNA2::IDXGIFactory1Stub::EnumAdapters(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::dxgi::amdgpu::RDNA3

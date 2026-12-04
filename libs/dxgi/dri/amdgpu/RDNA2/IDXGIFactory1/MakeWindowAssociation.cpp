@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 637ee68291aef60d42c25de49e8cf91f1bd533021d7db57e84b89c7d44b14ce2
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::amdgpu::RDNA2 {
 
-/** Implements IDXGIFactory1::MakeWindowAssociation through the shared native operation. */
-HRESULT WINAPI IDXGIFactory1Stub::MakeWindowAssociation(::odx::dri::NativeCall<HRESULT> native, GtkWidget * stubArg0, unsigned int stubArg1) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGIFactory1::MakeWindowAssociation not implemented\n", stderr);
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDXGIFactory1::MakeWindowAssociation. */
+HRESULT WINAPI IDXGIFactory1Stub::MakeWindowAssociation(::IDXGIFactory1& receiver, GtkWidget * stubArg0, unsigned int stubArg1) {
+    return ::odx::dri::dxgi::native::Access::IDXGIFactory1_MakeWindowAssociation(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::dxgi::amdgpu::RDNA2

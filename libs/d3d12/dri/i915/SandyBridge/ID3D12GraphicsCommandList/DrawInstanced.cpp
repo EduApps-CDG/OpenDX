@@ -1,13 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 0160d24c1c7f729194c652b61a307319661b31c35eeb4d985738dea28a774392
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d12::i915::SandyBridge {
 
-/** Implements ID3D12GraphicsCommandList::DrawInstanced through the shared native operation. */
-void ID3D12GraphicsCommandListStub::DrawInstanced(::odx::dri::NativeCall<void> native, unsigned int stubArg0, unsigned int stubArg1, unsigned int stubArg2, unsigned int stubArg3) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method ID3D12GraphicsCommandList::DrawInstanced not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D12GraphicsCommandList::DrawInstanced. */
+void ID3D12GraphicsCommandListStub::DrawInstanced(::ID3D12GraphicsCommandList& receiver, unsigned int stubArg0, unsigned int stubArg1, unsigned int stubArg2, unsigned int stubArg3) {
+    return ::odx::dri::d3d12::native::Access::ID3D12GraphicsCommandList_DrawInstanced(receiver, stubArg0, stubArg1, stubArg2, stubArg3);
 }
 
 } // namespace odx::dri::d3d12::i915::SandyBridge

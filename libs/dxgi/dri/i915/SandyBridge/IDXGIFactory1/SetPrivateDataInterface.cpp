@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 7e7e2520b58acfa650d9ab940eb4c1afe16ec65dc48a27430a8d4705547c79cb
+// OpenDX DRI stub generator SHA-256: 1c9bab543ceece69ce46025c37f52e9d7376b86bab8f1c2451e48a69935b005e
 #include "../declarations.hpp"
 #include <cstdio>
 
 namespace odx::dri::dxgi::i915::SandyBridge {
 
 /** Reports an unimplemented IDXGIFactory1::SetPrivateDataInterface and returns a safe fallback. */
-HRESULT WINAPI IDXGIFactory1Stub::SetPrivateDataInterface(::odx::dri::NativeCall<HRESULT> native, REFIID stubArg0, const IUnknown * stubArg1) { //@stub
+HRESULT WINAPI IDXGIFactory1Stub::SetPrivateDataInterface(::IDXGIFactory1& receiver, REFIID stubArg0, const IUnknown * stubArg1) { //@stub
     std::fputs("Method IDXGIFactory1::SetPrivateDataInterface not implemented\n", stderr);
     return E_NOTIMPL;
 }

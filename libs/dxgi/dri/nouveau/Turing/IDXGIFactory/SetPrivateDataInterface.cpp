@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 78148d27b6a0a1a9be29453b5791a200c67b448019f4f542c35a882de5f64934
+// OpenDX DRI stub generator SHA-256: b6174a3547053084bb110dbdb05a10afb9d984662404b5b5ea8f59e84f818d91
 #include "../declarations.hpp"
 #include <cstdio>
 
 namespace odx::dri::dxgi::nouveau::Turing {
 
 /** Reports an unimplemented IDXGIFactory::SetPrivateDataInterface and returns a safe fallback. */
-HRESULT WINAPI IDXGIFactoryStub::SetPrivateDataInterface(::odx::dri::NativeCall<HRESULT> native, REFIID stubArg0, const IUnknown * stubArg1) { //@stub
+HRESULT WINAPI IDXGIFactoryStub::SetPrivateDataInterface(::IDXGIFactory& receiver, REFIID stubArg0, const IUnknown * stubArg1) { //@stub
     std::fputs("Method IDXGIFactory::SetPrivateDataInterface not implemented\n", stderr);
     return E_NOTIMPL;
 }

@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: e5a1351730b6faa892dc7281d8a8f71a73c73b279d51af0b38299d4c0667dcc7
+// OpenDX DRI stub generator SHA-256: 4a32a4ec435b0667987d8d790ba3366f5f18034620eb30cea10ae02a68fe31ce
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d9::i915::Skylake {
 
 /** Delegates IDirect3DDevice9::SetTransform to the previous GPU generation. */
-HRESULT WINAPI IDirect3DDevice9Stub::SetTransform(::odx::dri::NativeCall<HRESULT> native, D3DTRANSFORMSTATETYPE state, const D3DMATRIX * matrix) { //@stub
-    return ::odx::dri::d3d9::i915::Broadwell::IDirect3DDevice9Stub::SetTransform(native, state, matrix);
+HRESULT WINAPI IDirect3DDevice9Stub::SetTransform(::IDirect3DDevice9& receiver, D3DTRANSFORMSTATETYPE state, const D3DMATRIX * matrix) { //@stub
+    return ::odx::dri::d3d9::i915::Broadwell::IDirect3DDevice9Stub::SetTransform(receiver, state, matrix);
 }
 
 } // namespace odx::dri::d3d9::i915::Skylake

@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 713b89d10994de783e3acd21a40911f10386a032408f8f56b6365f3c5621fcec
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/exports.hpp"
 
 namespace odx::dri::d3d9::amdgpu::RDNA2 {
 
-/** Implements Direct3DCreate9 through the shared native operation. */
-IDirect3D9 * WINAPI Direct3DCreate9(::odx::dri::NativeCall<IDirect3D9 *> native, unsigned int SDKVersion) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method Direct3DCreate9 not implemented\n", stderr);
-    return nullptr;
+/** Uses the shared native implementation of Direct3DCreate9. */
+IDirect3D9 * WINAPI Direct3DCreate9(unsigned int SDKVersion) {
+    return ::odx::dri::d3d9::native::nativeDirect3DCreate9(SDKVersion);
 }
 
 } // namespace odx::dri::d3d9::amdgpu::RDNA2

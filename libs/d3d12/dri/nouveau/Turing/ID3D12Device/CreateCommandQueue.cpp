@@ -1,16 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 0df53d3b7bb9961b82d5f36b96e77e83d4bab53f4f34d8fabec79e43fda4ef1b
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d12::nouveau::Turing {
 
-/** Implements ID3D12Device::CreateCommandQueue through the shared native operation. */
-HRESULT ID3D12DeviceStub::CreateCommandQueue(::odx::dri::NativeCall<HRESULT> native, const D3D12_COMMAND_QUEUE_DESC * stubArg0, REFIID stubArg1, void ** stubArg2) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method ID3D12Device::CreateCommandQueue not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg2) *stubArg2 = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D12Device::CreateCommandQueue. */
+HRESULT ID3D12DeviceStub::CreateCommandQueue(::ID3D12Device& receiver, const D3D12_COMMAND_QUEUE_DESC * stubArg0, REFIID stubArg1, void ** stubArg2) {
+    return ::odx::dri::d3d12::native::Access::ID3D12Device_CreateCommandQueue(receiver, stubArg0, stubArg1, stubArg2);
 }
 
 } // namespace odx::dri::d3d12::nouveau::Turing

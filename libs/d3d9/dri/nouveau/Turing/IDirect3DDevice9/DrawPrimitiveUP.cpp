@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 4e4c3b0385b3715a974a0fb456cc0ab7c4bf49db5c927994839ae02389d04849
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d9::nouveau::Turing {
 
-/** Implements IDirect3DDevice9::DrawPrimitiveUP through the shared native operation. */
-HRESULT WINAPI IDirect3DDevice9Stub::DrawPrimitiveUP(::odx::dri::NativeCall<HRESULT> native, D3DPRIMITIVETYPE type, unsigned int primitiveCount, const void * vertices, unsigned int stride) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDirect3DDevice9::DrawPrimitiveUP not implemented\n", stderr);
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDirect3DDevice9::DrawPrimitiveUP. */
+HRESULT WINAPI IDirect3DDevice9Stub::DrawPrimitiveUP(::IDirect3DDevice9& receiver, D3DPRIMITIVETYPE type, unsigned int primitiveCount, const void * vertices, unsigned int stride) {
+    return ::odx::dri::d3d9::native::Access::IDirect3DDevice9_DrawPrimitiveUP(receiver, type, primitiveCount, vertices, stride);
 }
 
 } // namespace odx::dri::d3d9::nouveau::Turing

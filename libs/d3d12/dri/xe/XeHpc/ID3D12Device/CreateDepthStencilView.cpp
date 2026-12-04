@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 2a86df04b9c861fdc3d484fec3073c6c549ee9815ec3759319501305f08b31f7
+// OpenDX DRI stub generator SHA-256: a121f0aadf89e5c126127e0fd90101c06c1a57f5f8f44a547fb09a65a73e056b
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d12::xe::XeHpc {
 
 /** Delegates ID3D12Device::CreateDepthStencilView to the previous GPU generation. */
-void ID3D12DeviceStub::CreateDepthStencilView(::odx::dri::NativeCall<void> native, ID3D12Resource * stubArg0, const D3D12_DEPTH_STENCIL_VIEW_DESC * stubArg1, D3D12_CPU_DESCRIPTOR_HANDLE stubArg2) { //@stub
-    ::odx::dri::d3d12::xe::XeHpg::ID3D12DeviceStub::CreateDepthStencilView(native, stubArg0, stubArg1, stubArg2);
+void ID3D12DeviceStub::CreateDepthStencilView(::ID3D12Device& receiver, ID3D12Resource * stubArg0, const D3D12_DEPTH_STENCIL_VIEW_DESC * stubArg1, D3D12_CPU_DESCRIPTOR_HANDLE stubArg2) { //@stub
+    ::odx::dri::d3d12::xe::XeHpg::ID3D12DeviceStub::CreateDepthStencilView(receiver, stubArg0, stubArg1, stubArg2);
 }
 
 } // namespace odx::dri::d3d12::xe::XeHpc

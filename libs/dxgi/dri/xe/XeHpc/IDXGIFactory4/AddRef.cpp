@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 727c4679ea7167d5c64e968c2e8b18491dd2a6500f3a2d0a5950d623902293ca
+// OpenDX DRI stub generator SHA-256: 25c57860e18b364fc4a4f358bf525f93aff7f5e47cb7a502284a6a7febf16d00
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::xe::XeHpc {
 
 /** Delegates IDXGIFactory4::AddRef to the previous GPU generation. */
-unsigned long WINAPI IDXGIFactory4Stub::AddRef(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::dxgi::xe::XeHpg::IDXGIFactory4Stub::AddRef(native);
+unsigned long WINAPI IDXGIFactory4Stub::AddRef(::IDXGIFactory4& receiver) { //@stub
+    return ::odx::dri::dxgi::xe::XeHpg::IDXGIFactory4Stub::AddRef(receiver);
 }
 
 } // namespace odx::dri::dxgi::xe::XeHpc

@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: c9d131fee360d5f4ae7277e8acbfa61538467081c59ed2a6aba583855f68d7c0
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::amdgpu::RDNA2 {
 
-/** Implements IDXGIFactory5::CheckFeatureSupport through the shared native operation. */
-HRESULT WINAPI IDXGIFactory5Stub::CheckFeatureSupport(::odx::dri::NativeCall<HRESULT> native, DXGI_FEATURE feature, void * data, unsigned int size) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGIFactory5::CheckFeatureSupport not implemented\n", stderr);
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDXGIFactory5::CheckFeatureSupport. */
+HRESULT WINAPI IDXGIFactory5Stub::CheckFeatureSupport(::IDXGIFactory5& receiver, DXGI_FEATURE feature, void * data, unsigned int size) {
+    return ::odx::dri::dxgi::native::Access::IDXGIFactory5_CheckFeatureSupport(receiver, feature, data, size);
 }
 
 } // namespace odx::dri::dxgi::amdgpu::RDNA2

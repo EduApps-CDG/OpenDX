@@ -1,4 +1,4 @@
-// OpenDX DRI stub generator SHA-256: 3ef12872cffbf01a28d11a8b88667e08f55810f6493357f5d1eb8c118bdb040d
+// OpenDX DRI stub generator SHA-256: 67beccf8fccd2980e191717cb70899f4785bffcb9b03040939563fbaeb5abf5d
 #pragma once
 #include "../../../opendx/gpu/dri.hpp"
 #include <d3d12.h>
@@ -10,15 +10,15 @@ class ID3D12DescriptorHeapContract {
     /** Destroys a DRI instance through its internal contract. */
     public:virtual ~ID3D12DescriptorHeapContract() = default;
     /** Defines the ID3D12DescriptorHeap::QueryInterface operation for the backend. */
-    public:virtual HRESULT WINAPI QueryInterface(::odx::dri::NativeCall<HRESULT> native, REFIID stubArg0, void ** stubArg1) = 0;
+    public:virtual HRESULT WINAPI QueryInterface(::ID3D12DescriptorHeap& receiver, REFIID stubArg0, void ** stubArg1) = 0;
     /** Defines the ID3D12DescriptorHeap::AddRef operation for the backend. */
-    public:virtual unsigned long WINAPI AddRef(::odx::dri::NativeCall<unsigned long> native) = 0;
+    public:virtual unsigned long WINAPI AddRef(::ID3D12DescriptorHeap& receiver) = 0;
     /** Defines the ID3D12DescriptorHeap::Release operation for the backend. */
-    public:virtual unsigned long WINAPI Release(::odx::dri::NativeCall<unsigned long> native) = 0;
+    public:virtual unsigned long WINAPI Release(::ID3D12DescriptorHeap& receiver) = 0;
     /** Defines the ID3D12DescriptorHeap::GetCPUDescriptorHandleForHeapStart operation for the backend. */
-    public:virtual D3D12_CPU_DESCRIPTOR_HANDLE GetCPUDescriptorHandleForHeapStart(::odx::dri::NativeCall<D3D12_CPU_DESCRIPTOR_HANDLE> native) = 0;
+    public:virtual D3D12_CPU_DESCRIPTOR_HANDLE GetCPUDescriptorHandleForHeapStart(::ID3D12DescriptorHeap& receiver) = 0;
     /** Defines the ID3D12DescriptorHeap::GetGPUDescriptorHandleForHeapStart operation for the backend. */
-    public:virtual D3D12_GPU_DESCRIPTOR_HANDLE GetGPUDescriptorHandleForHeapStart(::odx::dri::NativeCall<D3D12_GPU_DESCRIPTOR_HANDLE> native) = 0;
+    public:virtual D3D12_GPU_DESCRIPTOR_HANDLE GetGPUDescriptorHandleForHeapStart(::ID3D12DescriptorHeap& receiver) = 0;
 };
 
 } // namespace odx::dri::d3d12::generic

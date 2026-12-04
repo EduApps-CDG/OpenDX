@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 59928df8aa1dcab5d1bd4b373a5f8f55322d7a8294918ba05232683dd026e2b7
+// OpenDX DRI stub generator SHA-256: c4c0cf20a6ab42341c55bb7125f3c786afd0ebdb0bc9b6eea0e4141343d694fc
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::amdgpu::RDNA3 {
 
 /** Delegates IDXGIFactory1::GetPrivateData to the previous GPU generation. */
-HRESULT WINAPI IDXGIFactory1Stub::GetPrivateData(::odx::dri::NativeCall<HRESULT> native, REFIID stubArg0, unsigned int * stubArg1, void * stubArg2) { //@stub
-    return ::odx::dri::dxgi::amdgpu::RDNA2::IDXGIFactory1Stub::GetPrivateData(native, stubArg0, stubArg1, stubArg2);
+HRESULT WINAPI IDXGIFactory1Stub::GetPrivateData(::IDXGIFactory1& receiver, REFIID stubArg0, unsigned int * stubArg1, void * stubArg2) { //@stub
+    return ::odx::dri::dxgi::amdgpu::RDNA2::IDXGIFactory1Stub::GetPrivateData(receiver, stubArg0, stubArg1, stubArg2);
 }
 
 } // namespace odx::dri::dxgi::amdgpu::RDNA3

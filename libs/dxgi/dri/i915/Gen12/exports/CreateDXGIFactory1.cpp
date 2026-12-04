@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: e1940c187cf715d00434446073596e96fb02b38bc418b5b01c0255f4e58f4029
+// OpenDX DRI stub generator SHA-256: 1a9094390bd0ce2fb7d20551c0ec8f73f4bb12a4223b48954a18876a724379be
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::i915::Gen12 {
 
 /** Delegates CreateDXGIFactory1 to the previous GPU generation. */
-HRESULT WINAPI CreateDXGIFactory1(::odx::dri::NativeCall<HRESULT> native, REFIID iid, void ** factory) { //@stub
-    return ::odx::dri::dxgi::i915::IceLake::CreateDXGIFactory1(native, iid, factory);
+HRESULT WINAPI CreateDXGIFactory1(REFIID iid, void ** factory) { //@stub
+    return ::odx::dri::dxgi::i915::IceLake::CreateDXGIFactory1(iid, factory);
 }
 
 } // namespace odx::dri::dxgi::i915::Gen12

@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 12351f41a843c6073732fe3f2af12e130d041d2a63cf6a0075cabb43d4d7f382
+// OpenDX DRI stub generator SHA-256: bc6c0daa91f57798185af5c25326fb82810c31a7afd37d11610a7b4807c805af
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d9::xe::XeHpc {
 
 /** Delegates IDirect3DTexture9::UnlockRect to the previous GPU generation. */
-HRESULT WINAPI IDirect3DTexture9Stub::UnlockRect(::odx::dri::NativeCall<HRESULT> native, unsigned int level) { //@stub
-    return ::odx::dri::d3d9::xe::XeHpg::IDirect3DTexture9Stub::UnlockRect(native, level);
+HRESULT WINAPI IDirect3DTexture9Stub::UnlockRect(::IDirect3DTexture9& receiver, unsigned int level) { //@stub
+    return ::odx::dri::d3d9::xe::XeHpg::IDirect3DTexture9Stub::UnlockRect(receiver, level);
 }
 
 } // namespace odx::dri::d3d9::xe::XeHpc

@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 6ff690dbe0ea559cbb405d01beac8a73dc2050f28240bd09f8181b0b54b5f670
+// OpenDX DRI stub generator SHA-256: f6b6ba98c00c1c289021437ec727fcb7c4e5c44ddfd66693e0e3e23872b1bf3e
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d9::nouveau::AdaLovelace {
 
 /** Delegates IDirect3DDevice9::Reset to the previous GPU generation. */
-HRESULT WINAPI IDirect3DDevice9Stub::Reset(::odx::dri::NativeCall<HRESULT> native, D3DPRESENT_PARAMETERS * parameters) { //@stub
-    return ::odx::dri::d3d9::nouveau::Ampere::IDirect3DDevice9Stub::Reset(native, parameters);
+HRESULT WINAPI IDirect3DDevice9Stub::Reset(::IDirect3DDevice9& receiver, D3DPRESENT_PARAMETERS * parameters) { //@stub
+    return ::odx::dri::d3d9::nouveau::Ampere::IDirect3DDevice9Stub::Reset(receiver, parameters);
 }
 
 } // namespace odx::dri::d3d9::nouveau::AdaLovelace

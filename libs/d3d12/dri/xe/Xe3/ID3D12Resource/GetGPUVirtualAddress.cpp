@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 4fc01781dfec3f574798be13e508011a140975a042debae97db6dd3b844e6f6b
+// OpenDX DRI stub generator SHA-256: 73316ecb543deb62b4e942090f9b0532db5ee10c6a0c09927430a80789d2c803
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d12::xe::Xe3 {
 
 /** Delegates ID3D12Resource::GetGPUVirtualAddress to the previous GPU generation. */
-D3D12_GPU_VIRTUAL_ADDRESS ID3D12ResourceStub::GetGPUVirtualAddress(::odx::dri::NativeCall<D3D12_GPU_VIRTUAL_ADDRESS> native) { //@stub
-    return ::odx::dri::d3d12::xe::Xe2::ID3D12ResourceStub::GetGPUVirtualAddress(native);
+D3D12_GPU_VIRTUAL_ADDRESS ID3D12ResourceStub::GetGPUVirtualAddress(::ID3D12Resource& receiver) { //@stub
+    return ::odx::dri::d3d12::xe::Xe2::ID3D12ResourceStub::GetGPUVirtualAddress(receiver);
 }
 
 } // namespace odx::dri::d3d12::xe::Xe3

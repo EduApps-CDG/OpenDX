@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 3e04dd5b5b34983bfc36ee4bd76efbfdb75312c38c0248e59df5df7fa2c65e72
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::nouveau::Turing {
 
-/** Implements IDXGISwapChain3::GetCurrentBackBufferIndex through the shared native operation. */
-unsigned int WINAPI IDXGISwapChain3Stub::GetCurrentBackBufferIndex(::odx::dri::NativeCall<unsigned int> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGISwapChain3::GetCurrentBackBufferIndex not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of IDXGISwapChain3::GetCurrentBackBufferIndex. */
+unsigned int WINAPI IDXGISwapChain3Stub::GetCurrentBackBufferIndex(::IDXGISwapChain3& receiver) {
+    return ::odx::dri::dxgi::native::Access::IDXGISwapChain3_GetCurrentBackBufferIndex(receiver);
 }
 
 } // namespace odx::dri::dxgi::nouveau::Turing

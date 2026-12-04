@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: c11ab80bfe6b36e804e844b4fb4534f8eb4635ee4ca368e7548cee7fabd21e4b
+// OpenDX DRI stub generator SHA-256: 6100bf191bc6be5e327b42693b3075a84064d9ae32c1981ac3f8d1e3cc9025a7
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d12::i915::CannonLake {
 
 /** Delegates ID3D12Fence::Release to the previous GPU generation. */
-unsigned long WINAPI ID3D12FenceStub::Release(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::d3d12::i915::Skylake::ID3D12FenceStub::Release(native);
+unsigned long WINAPI ID3D12FenceStub::Release(::ID3D12Fence& receiver) { //@stub
+    return ::odx::dri::d3d12::i915::Skylake::ID3D12FenceStub::Release(receiver);
 }
 
 } // namespace odx::dri::d3d12::i915::CannonLake

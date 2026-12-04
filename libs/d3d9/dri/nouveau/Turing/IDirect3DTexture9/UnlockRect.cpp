@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: fa01e739869d0d40a8a4b5aa591d5fa7344d45ff86b0facfb2cde743c82e932f
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d9::nouveau::Turing {
 
-/** Implements IDirect3DTexture9::UnlockRect through the shared native operation. */
-HRESULT WINAPI IDirect3DTexture9Stub::UnlockRect(::odx::dri::NativeCall<HRESULT> native, unsigned int level) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDirect3DTexture9::UnlockRect not implemented\n", stderr);
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDirect3DTexture9::UnlockRect. */
+HRESULT WINAPI IDirect3DTexture9Stub::UnlockRect(::IDirect3DTexture9& receiver, unsigned int level) {
+    return ::odx::dri::d3d9::native::Access::IDirect3DTexture9_UnlockRect(receiver, level);
 }
 
 } // namespace odx::dri::d3d9::nouveau::Turing

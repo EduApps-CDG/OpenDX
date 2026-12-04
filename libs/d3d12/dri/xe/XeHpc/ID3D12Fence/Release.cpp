@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 60dfa8989493b4cac9b470e54ec165ef7d6a0896985208c4a13171bbe48bd590
+// OpenDX DRI stub generator SHA-256: 1a23ec0ec03897a53c79863ceab6dcdbe84f6e466349d680885fbccc5675e665
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d12::xe::XeHpc {
 
 /** Delegates ID3D12Fence::Release to the previous GPU generation. */
-unsigned long WINAPI ID3D12FenceStub::Release(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::d3d12::xe::XeHpg::ID3D12FenceStub::Release(native);
+unsigned long WINAPI ID3D12FenceStub::Release(::ID3D12Fence& receiver) { //@stub
+    return ::odx::dri::d3d12::xe::XeHpg::ID3D12FenceStub::Release(receiver);
 }
 
 } // namespace odx::dri::d3d12::xe::XeHpc

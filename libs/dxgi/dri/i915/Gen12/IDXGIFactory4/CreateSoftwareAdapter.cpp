@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: f65e039c96b9ff6d271e989e03104692eedb61491e344bb1888d103a608861a7
+// OpenDX DRI stub generator SHA-256: 7dc44205e65e6144808108ceca322eddfe18a4a0edbce928ca5a6275f3a25db0
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::i915::Gen12 {
 
 /** Delegates IDXGIFactory4::CreateSoftwareAdapter to the previous GPU generation. */
-HRESULT WINAPI IDXGIFactory4Stub::CreateSoftwareAdapter(::odx::dri::NativeCall<HRESULT> native, void * stubArg0, IDXGIAdapter ** stubArg1) { //@stub
-    return ::odx::dri::dxgi::i915::IceLake::IDXGIFactory4Stub::CreateSoftwareAdapter(native, stubArg0, stubArg1);
+HRESULT WINAPI IDXGIFactory4Stub::CreateSoftwareAdapter(::IDXGIFactory4& receiver, void * stubArg0, IDXGIAdapter ** stubArg1) { //@stub
+    return ::odx::dri::dxgi::i915::IceLake::IDXGIFactory4Stub::CreateSoftwareAdapter(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::dxgi::i915::Gen12

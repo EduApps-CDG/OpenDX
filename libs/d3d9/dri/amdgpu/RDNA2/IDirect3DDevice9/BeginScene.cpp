@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: ccb687c9743967e805da34a754f4478e248ea3211cc151a060b8055143d705a8
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d9::amdgpu::RDNA2 {
 
-/** Implements IDirect3DDevice9::BeginScene through the shared native operation. */
-HRESULT WINAPI IDirect3DDevice9Stub::BeginScene(::odx::dri::NativeCall<HRESULT> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDirect3DDevice9::BeginScene not implemented\n", stderr);
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDirect3DDevice9::BeginScene. */
+HRESULT WINAPI IDirect3DDevice9Stub::BeginScene(::IDirect3DDevice9& receiver) {
+    return ::odx::dri::d3d9::native::Access::IDirect3DDevice9_BeginScene(receiver);
 }
 
 } // namespace odx::dri::d3d9::amdgpu::RDNA2

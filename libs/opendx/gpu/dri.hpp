@@ -57,30 +57,6 @@ inline constexpr Generation intelGeneration(std::string_view driver, unsigned ip
     return {};
 }
 
-/** Borrows a native operation and its receiver for the duration of a synchronous DRI call. */
-template<class Result>
-class NativeCall {
-    public:const void* context = nullptr;
-    public:Result (*call)(const void*) = nullptr;
-
-    /** Checks whether a native receiver was supplied. */
-    public:explicit operator bool() const noexcept { return call != nullptr; }
-
-    /** Executes the already validated native binding. */
-    public:Result operator()() const { return call(context); }
-};
-
-/** Binds a temporary callable for use within the same full expression, without allocating. */
-template<class Function>
-auto bindNative(Function&& fn) {
-    using Callable = std::remove_reference_t<Function>;
-    using Result = std::invoke_result_t<const Callable&>;
-    return NativeCall<Result>{
-        std::addressof(fn),
-        [](const void* context) -> Result { return (*static_cast<const Callable*>(context))(); },
-    };
-}
-
 /** Returns the stateless instance shared by all devices of this generation. */
 template<class Implementation>
 Implementation& instance() {
@@ -115,15 +91,13 @@ Contract& select(Generation generation, const Route<Contract> (&routes)[Size]) {
 } // namespace odx::dri
 #pragma GCC visibility pop
 
-// The Wine build retains its direct native calls and does not link the DRI tables.
+// Native calls borrow the SDK receiver. Wine uses the shared bodies directly.
 #ifdef OPENDX_NATIVE_DRI
 #define ODX_DRI_CALL(operations, method, ...) \
-    (operations).method(::odx::dri::bindNative([&] { return native##method(__VA_ARGS__); }) \
-                        __VA_OPT__(,) __VA_ARGS__)
+    (operations).method(*this __VA_OPT__(,) __VA_ARGS__)
 #define ODX_DRI_EXPORT(module, method, ...) \
-    ::odx::dri::module::defaultExports::method( \
-        ::odx::dri::bindNative([&] { return native##method(__VA_ARGS__); }) __VA_OPT__(,) __VA_ARGS__)
+    ::odx::dri::module::defaultExports::method(__VA_ARGS__)
 #else
 #define ODX_DRI_CALL(operations, method, ...) native##method(__VA_ARGS__)
-#define ODX_DRI_EXPORT(module, method, ...) native##method(__VA_ARGS__)
+#define ODX_DRI_EXPORT(module, method, ...) ::odx::dri::module::native::native##method(__VA_ARGS__)
 #endif

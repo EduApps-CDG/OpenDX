@@ -22,3 +22,7 @@ opendx.deb
 opendx.rpm
 .cache
 opendx-tests-windows-x86_64.zip
+
+# Keep the experimental Wine bundle local for now.
+/libs/wine/
+/odx-wine.sh

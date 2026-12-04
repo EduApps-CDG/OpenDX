@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: b993521fd25d7541bad09a494e8ab0a65083079a7677278cafa5defacd99879c
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3dcompiler::xe::Gen12 {
 
-/** Implements ID3D10Blob::GetBufferPointer through the shared native operation. */
-void * WINAPI ID3D10BlobStub::GetBufferPointer(::odx::dri::NativeCall<void *> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method ID3D10Blob::GetBufferPointer not implemented\n", stderr);
-    return nullptr;
+/** Uses the shared native implementation of ID3D10Blob::GetBufferPointer. */
+void * WINAPI ID3D10BlobStub::GetBufferPointer(::ID3D10Blob& receiver) {
+    return ::odx::dri::d3dcompiler::native::Access::ID3D10Blob_GetBufferPointer(receiver);
 }
 
 } // namespace odx::dri::d3dcompiler::xe::Gen12

@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 6982a47f03ac83157b73d9e8a2aadd59071f94fefec20fa3b211601985f5d569
+// OpenDX DRI stub generator SHA-256: 03654409ed0bf7fe91838aff6cea595f4f7e681dda153b3693290d20de1ddb94
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::i915::Skylake {
 
 /** Delegates IDXGIFactory1::MakeWindowAssociation to the previous GPU generation. */
-HRESULT WINAPI IDXGIFactory1Stub::MakeWindowAssociation(::odx::dri::NativeCall<HRESULT> native, GtkWidget * stubArg0, unsigned int stubArg1) { //@stub
-    return ::odx::dri::dxgi::i915::Broadwell::IDXGIFactory1Stub::MakeWindowAssociation(native, stubArg0, stubArg1);
+HRESULT WINAPI IDXGIFactory1Stub::MakeWindowAssociation(::IDXGIFactory1& receiver, GtkWidget * stubArg0, unsigned int stubArg1) { //@stub
+    return ::odx::dri::dxgi::i915::Broadwell::IDXGIFactory1Stub::MakeWindowAssociation(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::dxgi::i915::Skylake

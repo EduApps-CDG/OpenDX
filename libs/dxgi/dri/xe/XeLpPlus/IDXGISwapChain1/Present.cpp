@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 79a3b4496053d00c5e962a46c614baef5b0bc16d0028e7a739b3da9542ea837a
+// OpenDX DRI stub generator SHA-256: d2e8cf78d2217497e3d2abfa0e9e094647b6cd7531016392d284e4e82fef4fb8
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::xe::XeLpPlus {
 
 /** Delegates IDXGISwapChain1::Present to the previous GPU generation. */
-HRESULT WINAPI IDXGISwapChain1Stub::Present(::odx::dri::NativeCall<HRESULT> native, unsigned int syncInterval, unsigned int flags) { //@stub
-    return ::odx::dri::dxgi::xe::Gen12::IDXGISwapChain1Stub::Present(native, syncInterval, flags);
+HRESULT WINAPI IDXGISwapChain1Stub::Present(::IDXGISwapChain1& receiver, unsigned int syncInterval, unsigned int flags) { //@stub
+    return ::odx::dri::dxgi::xe::Gen12::IDXGISwapChain1Stub::Present(receiver, syncInterval, flags);
 }
 
 } // namespace odx::dri::dxgi::xe::XeLpPlus

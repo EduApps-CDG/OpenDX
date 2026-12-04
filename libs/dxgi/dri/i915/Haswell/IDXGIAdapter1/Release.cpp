@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 29fc4a3db2aaf7e1da0935b35952fb9dc75f15d131be26010b9ba92b6e8c8a14
+// OpenDX DRI stub generator SHA-256: 55e6657b42ebb91419f3d9467cb600b04bbd37d112b1c0ee012b158adf9d15f4
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::i915::Haswell {
 
 /** Delegates IDXGIAdapter1::Release to the previous GPU generation. */
-unsigned long WINAPI IDXGIAdapter1Stub::Release(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::dxgi::i915::IvyBridge::IDXGIAdapter1Stub::Release(native);
+unsigned long WINAPI IDXGIAdapter1Stub::Release(::IDXGIAdapter1& receiver) { //@stub
+    return ::odx::dri::dxgi::i915::IvyBridge::IDXGIAdapter1Stub::Release(receiver);
 }
 
 } // namespace odx::dri::dxgi::i915::Haswell

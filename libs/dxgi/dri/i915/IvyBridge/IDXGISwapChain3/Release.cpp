@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 8eed6a680e76ee94e0ba3fedb028fa5cdcd9095a11ecfd0b142f51a7439eee56
+// OpenDX DRI stub generator SHA-256: f5fa5e0235f38c6f19dc52d2180e36ccbf7f0ed2b0406d23a4a51904772614a3
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::i915::IvyBridge {
 
 /** Delegates IDXGISwapChain3::Release to the previous GPU generation. */
-unsigned long WINAPI IDXGISwapChain3Stub::Release(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::dxgi::i915::SandyBridge::IDXGISwapChain3Stub::Release(native);
+unsigned long WINAPI IDXGISwapChain3Stub::Release(::IDXGISwapChain3& receiver) { //@stub
+    return ::odx::dri::dxgi::i915::SandyBridge::IDXGISwapChain3Stub::Release(receiver);
 }
 
 } // namespace odx::dri::dxgi::i915::IvyBridge

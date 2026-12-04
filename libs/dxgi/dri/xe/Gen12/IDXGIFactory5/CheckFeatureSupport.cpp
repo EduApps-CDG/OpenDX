@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 25fcbecb8e273b39015fccc6a59a9dea3aac3e92844fc5f25d3f719ebfa19244
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::xe::Gen12 {
 
-/** Implements IDXGIFactory5::CheckFeatureSupport through the shared native operation. */
-HRESULT WINAPI IDXGIFactory5Stub::CheckFeatureSupport(::odx::dri::NativeCall<HRESULT> native, DXGI_FEATURE feature, void * data, unsigned int size) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGIFactory5::CheckFeatureSupport not implemented\n", stderr);
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDXGIFactory5::CheckFeatureSupport. */
+HRESULT WINAPI IDXGIFactory5Stub::CheckFeatureSupport(::IDXGIFactory5& receiver, DXGI_FEATURE feature, void * data, unsigned int size) {
+    return ::odx::dri::dxgi::native::Access::IDXGIFactory5_CheckFeatureSupport(receiver, feature, data, size);
 }
 
 } // namespace odx::dri::dxgi::xe::Gen12

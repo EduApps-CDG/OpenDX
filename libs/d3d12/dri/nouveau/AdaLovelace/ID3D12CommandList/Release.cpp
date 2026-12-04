@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 128ec70fe476b103d823ab3eeec13a412993da4b3bf1d0dae37de7a97dfc7db2
+// OpenDX DRI stub generator SHA-256: 9abf6c36829f24dc5122d4602e8934f0a466fa0eaf71255f7ad206bb57231640
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d12::nouveau::AdaLovelace {
 
 /** Delegates ID3D12CommandList::Release to the previous GPU generation. */
-unsigned long WINAPI ID3D12CommandListStub::Release(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::d3d12::nouveau::Ampere::ID3D12CommandListStub::Release(native);
+unsigned long WINAPI ID3D12CommandListStub::Release(::ID3D12CommandList& receiver) { //@stub
+    return ::odx::dri::d3d12::nouveau::Ampere::ID3D12CommandListStub::Release(receiver);
 }
 
 } // namespace odx::dri::d3d12::nouveau::AdaLovelace

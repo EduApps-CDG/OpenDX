@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 36015ab0828b97ad1f0000522e5406e40404eadd59368b149faf0a97f0c593cf
+// OpenDX DRI stub generator SHA-256: 2098608a46402e5a32550217803b218d2eaa3051dd04b3af2148600c3e372860
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d9::i915::Haswell {
 
 /** Delegates IDirect3DTexture9::AddRef to the previous GPU generation. */
-unsigned long WINAPI IDirect3DTexture9Stub::AddRef(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::d3d9::i915::IvyBridge::IDirect3DTexture9Stub::AddRef(native);
+unsigned long WINAPI IDirect3DTexture9Stub::AddRef(::IDirect3DTexture9& receiver) { //@stub
+    return ::odx::dri::d3d9::i915::IvyBridge::IDirect3DTexture9Stub::AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d9::i915::Haswell

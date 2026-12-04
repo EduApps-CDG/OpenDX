@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: bb7a1238a75253d4a919df3f5008d8f6f24fa88d83f95f2cd6140d413d026495
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d12::amdgpu::RDNA2 {
 
-/** Implements ID3D12Resource::GetGPUVirtualAddress through the shared native operation. */
-D3D12_GPU_VIRTUAL_ADDRESS ID3D12ResourceStub::GetGPUVirtualAddress(::odx::dri::NativeCall<D3D12_GPU_VIRTUAL_ADDRESS> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method ID3D12Resource::GetGPUVirtualAddress not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D12Resource::GetGPUVirtualAddress. */
+D3D12_GPU_VIRTUAL_ADDRESS ID3D12ResourceStub::GetGPUVirtualAddress(::ID3D12Resource& receiver) {
+    return ::odx::dri::d3d12::native::Access::ID3D12Resource_GetGPUVirtualAddress(receiver);
 }
 
 } // namespace odx::dri::d3d12::amdgpu::RDNA2

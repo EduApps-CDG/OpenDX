@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: a661169141e21986df1bcf88f04e79f052bb16c2f5c60a229c49600d4951787b
+// OpenDX DRI stub generator SHA-256: 445a0f18f963beba5d9877c5c4bf321fc7da3ee7c88f2f7a92e934b362970387
 #include "../declarations.hpp"
 
 namespace odx::dri::d3dcompiler::i915::Skylake {
 
 /** Delegates ID3D10Blob::Release to the previous GPU generation. */
-unsigned long WINAPI ID3D10BlobStub::Release(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::d3dcompiler::i915::Broadwell::ID3D10BlobStub::Release(native);
+unsigned long WINAPI ID3D10BlobStub::Release(::ID3D10Blob& receiver) { //@stub
+    return ::odx::dri::d3dcompiler::i915::Broadwell::ID3D10BlobStub::Release(receiver);
 }
 
 } // namespace odx::dri::d3dcompiler::i915::Skylake

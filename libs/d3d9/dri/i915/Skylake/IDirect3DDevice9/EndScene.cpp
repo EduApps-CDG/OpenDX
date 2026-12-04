@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 93d2b65c69989c720b16b129d4d3555450abd248b3f8b1abce53b5f7a7fde656
+// OpenDX DRI stub generator SHA-256: b215e438651ee8ccc9d2f43ab7804511a942c44135330d3d104517b8a01cc295
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d9::i915::Skylake {
 
 /** Delegates IDirect3DDevice9::EndScene to the previous GPU generation. */
-HRESULT WINAPI IDirect3DDevice9Stub::EndScene(::odx::dri::NativeCall<HRESULT> native) { //@stub
-    return ::odx::dri::d3d9::i915::Broadwell::IDirect3DDevice9Stub::EndScene(native);
+HRESULT WINAPI IDirect3DDevice9Stub::EndScene(::IDirect3DDevice9& receiver) { //@stub
+    return ::odx::dri::d3d9::i915::Broadwell::IDirect3DDevice9Stub::EndScene(receiver);
 }
 
 } // namespace odx::dri::d3d9::i915::Skylake

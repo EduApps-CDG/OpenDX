@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 74897df8a8c604b965b8fa7405d8b476af4d3f76f477f3b562d8ed44f9cf1729
+// OpenDX DRI stub generator SHA-256: ae896655e8504d80fbd5f97867486ebb4e56f9226525e8fa73051ceef8b66150
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d9::amdgpu::RDNA3 {
 
 /** Delegates IDirect3DTexture9::QueryInterface to the previous GPU generation. */
-HRESULT IDirect3DTexture9Stub::QueryInterface(::odx::dri::NativeCall<HRESULT> native, REFIID stubArg0, void ** stubArg1) { //@stub
-    return ::odx::dri::d3d9::amdgpu::RDNA2::IDirect3DTexture9Stub::QueryInterface(native, stubArg0, stubArg1);
+HRESULT IDirect3DTexture9Stub::QueryInterface(::IDirect3DTexture9& receiver, REFIID stubArg0, void ** stubArg1) { //@stub
+    return ::odx::dri::d3d9::amdgpu::RDNA2::IDirect3DTexture9Stub::QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d9::amdgpu::RDNA3

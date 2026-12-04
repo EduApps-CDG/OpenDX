@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 628484f010e4496abdcc7a543e716b5fb1408be1f755daf1c9ef4226d52b1e9b
+// OpenDX DRI stub generator SHA-256: 02464fee73fd41de25310f4317ba7bce540090c2045db24ab71cad7e18678434
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d9::amdgpu::RDNA3 {
 
 /** Delegates IDirect3DDevice9::TestCooperativeLevel to the previous GPU generation. */
-HRESULT WINAPI IDirect3DDevice9Stub::TestCooperativeLevel(::odx::dri::NativeCall<HRESULT> native) { //@stub
-    return ::odx::dri::d3d9::amdgpu::RDNA2::IDirect3DDevice9Stub::TestCooperativeLevel(native);
+HRESULT WINAPI IDirect3DDevice9Stub::TestCooperativeLevel(::IDirect3DDevice9& receiver) { //@stub
+    return ::odx::dri::d3d9::amdgpu::RDNA2::IDirect3DDevice9Stub::TestCooperativeLevel(receiver);
 }
 
 } // namespace odx::dri::d3d9::amdgpu::RDNA3

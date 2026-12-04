@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 910ff271c9ab370590098ca6fb92ce84f60040197c10d226b8f7c6a35d9bcfa4
+// OpenDX DRI stub generator SHA-256: 172fa8b439de55d74e927d314c7c9946c02b4ef32dd04257a897085b206b14eb
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::nouveau::Ampere {
 
 /** Delegates IDXGIAdapter::AddRef to the previous GPU generation. */
-unsigned long WINAPI IDXGIAdapterStub::AddRef(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::dxgi::nouveau::Turing::IDXGIAdapterStub::AddRef(native);
+unsigned long WINAPI IDXGIAdapterStub::AddRef(::IDXGIAdapter& receiver) { //@stub
+    return ::odx::dri::dxgi::nouveau::Turing::IDXGIAdapterStub::AddRef(receiver);
 }
 
 } // namespace odx::dri::dxgi::nouveau::Ampere

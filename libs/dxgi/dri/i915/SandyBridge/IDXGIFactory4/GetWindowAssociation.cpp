@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: f423858eaba964350d41b6dd36dffd67fc0f315d34901c19ee76f0e1cea9934e
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::i915::SandyBridge {
 
-/** Implements IDXGIFactory4::GetWindowAssociation through the shared native operation. */
-HRESULT WINAPI IDXGIFactory4Stub::GetWindowAssociation(::odx::dri::NativeCall<HRESULT> native, GtkWidget ** stubArg0) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGIFactory4::GetWindowAssociation not implemented\n", stderr);
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDXGIFactory4::GetWindowAssociation. */
+HRESULT WINAPI IDXGIFactory4Stub::GetWindowAssociation(::IDXGIFactory4& receiver, GtkWidget ** stubArg0) {
+    return ::odx::dri::dxgi::native::Access::IDXGIFactory4_GetWindowAssociation(receiver, stubArg0);
 }
 
 } // namespace odx::dri::dxgi::i915::SandyBridge

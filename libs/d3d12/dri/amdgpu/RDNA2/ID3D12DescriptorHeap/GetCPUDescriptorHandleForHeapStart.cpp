@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: e39f3968c52b75692a51370da5394ea4d382c0dadecea13539b05a74aefdb06f
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d12::amdgpu::RDNA2 {
 
-/** Implements ID3D12DescriptorHeap::GetCPUDescriptorHandleForHeapStart through the shared native operation. */
-D3D12_CPU_DESCRIPTOR_HANDLE ID3D12DescriptorHeapStub::GetCPUDescriptorHandleForHeapStart(::odx::dri::NativeCall<D3D12_CPU_DESCRIPTOR_HANDLE> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method ID3D12DescriptorHeap::GetCPUDescriptorHandleForHeapStart not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D12DescriptorHeap::GetCPUDescriptorHandleForHeapStart. */
+D3D12_CPU_DESCRIPTOR_HANDLE ID3D12DescriptorHeapStub::GetCPUDescriptorHandleForHeapStart(::ID3D12DescriptorHeap& receiver) {
+    return ::odx::dri::d3d12::native::Access::ID3D12DescriptorHeap_GetCPUDescriptorHandleForHeapStart(receiver);
 }
 
 } // namespace odx::dri::d3d12::amdgpu::RDNA2

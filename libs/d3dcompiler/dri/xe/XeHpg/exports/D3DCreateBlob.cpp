@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 76d3ab5d290c1b6cb33a725d6643e5c1df3a2fdd0a92cff0b54dac143e188fc3
+// OpenDX DRI stub generator SHA-256: a44a91768c41fa5da79d20e651661a29f6e9c2f7186bbe3d655215fd0d9b75c1
 #include "../declarations.hpp"
 
 namespace odx::dri::d3dcompiler::xe::XeHpg {
 
 /** Delegates D3DCreateBlob to the previous GPU generation. */
-HRESULT WINAPI D3DCreateBlob(::odx::dri::NativeCall<HRESULT> native, unsigned long size, ID3DBlob ** output) { //@stub
-    return ::odx::dri::d3dcompiler::xe::XeLpPlus::D3DCreateBlob(native, size, output);
+HRESULT WINAPI D3DCreateBlob(unsigned long size, ID3DBlob ** output) { //@stub
+    return ::odx::dri::d3dcompiler::xe::XeLpPlus::D3DCreateBlob(size, output);
 }
 
 } // namespace odx::dri::d3dcompiler::xe::XeHpg

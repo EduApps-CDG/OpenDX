@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 4b4bc543385ce9aa49c28571d151a00e1a3cb4e5f40a144305f09bff9cb364e8
+// OpenDX DRI stub generator SHA-256: be316df9f64adaa6325626de07d594a8be8521177906019c74f6dbfc4c2044b3
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::nouveau::Ampere {
 
 /** Delegates IDXGISwapChain3::GetCurrentBackBufferIndex to the previous GPU generation. */
-unsigned int WINAPI IDXGISwapChain3Stub::GetCurrentBackBufferIndex(::odx::dri::NativeCall<unsigned int> native) { //@stub
-    return ::odx::dri::dxgi::nouveau::Turing::IDXGISwapChain3Stub::GetCurrentBackBufferIndex(native);
+unsigned int WINAPI IDXGISwapChain3Stub::GetCurrentBackBufferIndex(::IDXGISwapChain3& receiver) { //@stub
+    return ::odx::dri::dxgi::nouveau::Turing::IDXGISwapChain3Stub::GetCurrentBackBufferIndex(receiver);
 }
 
 } // namespace odx::dri::dxgi::nouveau::Ampere

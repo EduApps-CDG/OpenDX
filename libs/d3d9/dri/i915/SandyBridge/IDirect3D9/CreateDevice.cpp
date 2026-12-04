@@ -1,16 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 2e770c49d5fb59fb727b8cb5f60b4c3db330d09b94d6374cfe26be84b028f85f
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d9::i915::SandyBridge {
 
-/** Implements IDirect3D9::CreateDevice through the shared native operation. */
-HRESULT WINAPI IDirect3D9Stub::CreateDevice(::odx::dri::NativeCall<HRESULT> native, unsigned int Adapter, D3DDEVTYPE DeviceType, GtkWidget * hFocusWindow, unsigned long BehaviorFlags, D3DPRESENT_PARAMETERS * pPresentationParameters, IDirect3DDevice9 ** ppReturnedDeviceInterface) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDirect3D9::CreateDevice not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (ppReturnedDeviceInterface) *ppReturnedDeviceInterface = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDirect3D9::CreateDevice. */
+HRESULT WINAPI IDirect3D9Stub::CreateDevice(::IDirect3D9& receiver, const ::odx::dri::d3d9::native::AdapterSelection& selection, unsigned int Adapter, D3DDEVTYPE DeviceType, GtkWidget * hFocusWindow, unsigned long BehaviorFlags, D3DPRESENT_PARAMETERS * pPresentationParameters, IDirect3DDevice9 ** ppReturnedDeviceInterface) {
+    return ::odx::dri::d3d9::native::Access::IDirect3D9_CreateDevice(receiver, selection, Adapter, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters, ppReturnedDeviceInterface);
 }
 
 } // namespace odx::dri::d3d9::i915::SandyBridge

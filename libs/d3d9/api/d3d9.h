@@ -310,10 +310,21 @@ typedef struct _D3DLOCKED_RECT {
     void* pBits;
 } D3DLOCKED_RECT;
 
+namespace odx::dri::d3d9::native {
+class Access;
+struct AdapterSelection;
+}
+
 struct D3D9TextureData;
 struct IDirect3DTexture9;
 
 struct IDirect3DBaseTexture9 : IUnknown {
+    friend class odx::dri::d3d9::native::Access;
+
+    // Native method bodies shared by the DRI generation roots.
+    private:ULONG WINAPI nativeAddRef();
+    private:ULONG WINAPI nativeRelease();
+
     friend struct IDirect3DDevice9;
     friend struct IDirect3DTexture9;
 
@@ -333,6 +344,12 @@ struct IDirect3DBaseTexture9 : IUnknown {
 };
 
 struct IDirect3DTexture9 : IDirect3DBaseTexture9 {
+    friend class odx::dri::d3d9::native::Access;
+
+    // Native method bodies shared by the DRI generation roots.
+    private:HRESULT WINAPI nativeLockRect(UINT level, D3DLOCKED_RECT* locked, const RECT* rect, DWORD flags);
+    private:HRESULT WINAPI nativeUnlockRect(UINT level);
+
     friend struct IDirect3DDevice9;
     friend struct IDirect3DBaseTexture9;
 
@@ -351,6 +368,26 @@ typedef IDirect3DBaseTexture9 *LPDIRECT3DBASETEXTURE9;
 typedef IDirect3DTexture9 *LPDIRECT3DTEXTURE9;
 
 struct IDirect3DDevice9 : IUnknown {
+    friend class odx::dri::d3d9::native::Access;
+
+    // Native method bodies shared by the DRI generation roots.
+    private:ULONG WINAPI nativeAddRef();
+    private:ULONG WINAPI nativeRelease();
+    private:HRESULT WINAPI nativeTestCooperativeLevel();
+    private:HRESULT WINAPI nativeReset(D3DPRESENT_PARAMETERS* parameters);
+    private:HRESULT WINAPI nativeBeginScene();
+    private:HRESULT WINAPI nativeEndScene();
+    private:HRESULT WINAPI nativeSetFVF(DWORD format);
+    private:HRESULT WINAPI nativeSetTransform(D3DTRANSFORMSTATETYPE state, const D3DMATRIX* matrix);
+    private:HRESULT WINAPI nativeSetRenderState(D3DRENDERSTATETYPE state, DWORD value);
+    private:HRESULT WINAPI nativeDrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT primitiveCount, const void* vertices, UINT stride);
+    private:HRESULT WINAPI nativeClear(DWORD Count, const D3DRECT* pRects, DWORD Flags, D3DCOLOR Color, float Z, DWORD argument5);
+    private:HRESULT WINAPI nativePresent(const RECT* pSourceRect, const RECT* pDestRect, HWND hDestWindowOverride, const void* pDirtyRegion);
+    private:HRESULT WINAPI nativeCreateTexture(UINT width, UINT height, UINT levels, DWORD usage, D3DFORMAT format, D3DPOOL pool, IDirect3DTexture9** output, HANDLE* sharedHandle);
+    private:HRESULT WINAPI nativeSetTexture(DWORD stage, IDirect3DBaseTexture9* next);
+    private:HRESULT WINAPI nativeSetSamplerState(DWORD stage, D3DSAMPLERSTATETYPE state, DWORD value);
+    private:HRESULT WINAPI nativeSetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE state, DWORD value);
+
     friend class IDirect3D9;
     friend class D3D9DeviceBackend;
     friend class IDirect3D9_vmwgfx;
@@ -376,6 +413,7 @@ struct IDirect3DDevice9 : IUnknown {
 
     /** Returns the status of the graphics device and whether it can be reset. */
     public:HRESULT WINAPI TestCooperativeLevel();
+
 
     /** Recreates the backbuffer and restores the default state on the creation thread. */
     public:HRESULT WINAPI Reset(D3DPRESENT_PARAMETERS* parameters);
@@ -443,6 +481,14 @@ struct IDirect3DDevice9 : IUnknown {
 typedef IDirect3DDevice9 *LPDIRECT3DDEVICE9, *PDIRECT3DDEVICE9;
 
 struct IDirect3D9 : public IUnknown {
+    friend class odx::dri::d3d9::native::Access;
+
+    // Native method bodies shared by the DRI generation roots.
+    private:HRESULT WINAPI nativeCreateDevice(const odx::dri::d3d9::native::AdapterSelection& selection, UINT Adapter, D3DDEVTYPE DeviceType, HWND hFocusWindow, DWORD BehaviorFlags, D3DPRESENT_PARAMETERS *pPresentationParameters, IDirect3DDevice9 **ppReturnedDeviceInterface);
+    private:HRESULT WINAPI nativeQueryInterface(REFIID riid, void ** ppvObj);
+    private:ULONG WINAPI nativeAddRef();
+    private:ULONG WINAPI nativeRelease();
+
     /** Initializes Direct3D for the given SDK version. */
     public:IDirect3D9(UINT SDKVersion);
 

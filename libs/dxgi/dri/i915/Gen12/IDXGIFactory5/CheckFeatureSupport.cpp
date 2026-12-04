@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 28948cf16fc3c0f80c1b8e4d3578c32c4517cf4ce3ab30443abf780429d07e26
+// OpenDX DRI stub generator SHA-256: 58140bce93330de44414b20b923903bd5efa420c305a9f2f94248f408aed25f0
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::i915::Gen12 {
 
 /** Delegates IDXGIFactory5::CheckFeatureSupport to the previous GPU generation. */
-HRESULT WINAPI IDXGIFactory5Stub::CheckFeatureSupport(::odx::dri::NativeCall<HRESULT> native, DXGI_FEATURE feature, void * data, unsigned int size) { //@stub
-    return ::odx::dri::dxgi::i915::IceLake::IDXGIFactory5Stub::CheckFeatureSupport(native, feature, data, size);
+HRESULT WINAPI IDXGIFactory5Stub::CheckFeatureSupport(::IDXGIFactory5& receiver, DXGI_FEATURE feature, void * data, unsigned int size) { //@stub
+    return ::odx::dri::dxgi::i915::IceLake::IDXGIFactory5Stub::CheckFeatureSupport(receiver, feature, data, size);
 }
 
 } // namespace odx::dri::dxgi::i915::Gen12

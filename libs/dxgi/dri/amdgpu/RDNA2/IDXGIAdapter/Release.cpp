@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: bcd15a5c046085a285d7135eca84e1e3818adbd4b59b4558c42f48d8d213f2ec
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::amdgpu::RDNA2 {
 
-/** Implements IDXGIAdapter::Release through the shared native operation. */
-unsigned long WINAPI IDXGIAdapterStub::Release(::odx::dri::NativeCall<unsigned long> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGIAdapter::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of IDXGIAdapter::Release. */
+unsigned long WINAPI IDXGIAdapterStub::Release(::IDXGIAdapter& receiver) {
+    return ::odx::dri::dxgi::native::Access::IDXGIAdapter_Release(receiver);
 }
 
 } // namespace odx::dri::dxgi::amdgpu::RDNA2

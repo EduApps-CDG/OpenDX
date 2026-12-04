@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: b18869ef221b7b044011a5b0569cfaba52b50bd1a39fd0943d54a487411bff99
+// OpenDX DRI stub generator SHA-256: c4fdfe3a0893d9001d732b600736e73fd5dc4c39a3b0c2f6a499ae47505d5f98
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d9::i915::CannonLake {
 
 /** Delegates IDirect3DTexture9::QueryInterface to the previous GPU generation. */
-HRESULT IDirect3DTexture9Stub::QueryInterface(::odx::dri::NativeCall<HRESULT> native, REFIID stubArg0, void ** stubArg1) { //@stub
-    return ::odx::dri::d3d9::i915::Skylake::IDirect3DTexture9Stub::QueryInterface(native, stubArg0, stubArg1);
+HRESULT IDirect3DTexture9Stub::QueryInterface(::IDirect3DTexture9& receiver, REFIID stubArg0, void ** stubArg1) { //@stub
+    return ::odx::dri::d3d9::i915::Skylake::IDirect3DTexture9Stub::QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d9::i915::CannonLake

@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 05c43183076f4945a75aba1ecf1d173578f853dae78b2d8d19d501dbc0e72b6d
+// OpenDX DRI stub generator SHA-256: 2a5aed63b80789a5f7ad0a7fd18e702af25249d9dab0f811c0ed96b27dca1f92
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::nouveau::Ampere {
 
 /** Delegates IDXGISwapChain3::ResizeBuffers to the previous GPU generation. */
-HRESULT WINAPI IDXGISwapChain3Stub::ResizeBuffers(::odx::dri::NativeCall<HRESULT> native, unsigned int count, unsigned int width, unsigned int height, DXGI_FORMAT format, unsigned int flags) { //@stub
-    return ::odx::dri::dxgi::nouveau::Turing::IDXGISwapChain3Stub::ResizeBuffers(native, count, width, height, format, flags);
+HRESULT WINAPI IDXGISwapChain3Stub::ResizeBuffers(::IDXGISwapChain3& receiver, unsigned int count, unsigned int width, unsigned int height, DXGI_FORMAT format, unsigned int flags) { //@stub
+    return ::odx::dri::dxgi::nouveau::Turing::IDXGISwapChain3Stub::ResizeBuffers(receiver, count, width, height, format, flags);
 }
 
 } // namespace odx::dri::dxgi::nouveau::Ampere

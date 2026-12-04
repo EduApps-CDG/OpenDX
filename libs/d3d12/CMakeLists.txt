@@ -1,9 +1,8 @@
 # Direct3D 12 owns root signature serialization and uses D3DCompiler's blob API.
 if(TARGET d3dcompiler)
-    add_library(d3d12 SHARED root_signature.cpp)
+    add_library(d3d12 SHARED)
     target_link_libraries(d3d12 PRIVATE d3dcompiler opendx_sdk OpenDX::CpuShader)
     if(TARGET opendx)
-        target_sources(d3d12 PRIVATE device.cpp)
         target_link_libraries(d3d12 PRIVATE opendx ${LIBDRM_LIBRARIES})
         set_target_properties(d3d12 PROPERTIES OPENDX_NATIVE_D3D12 TRUE)
     endif()

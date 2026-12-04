@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: bb15a0b3e0c1c4263c968bb7f3c9a1cbf066277ad036aaca43236311ac2c9736
+// OpenDX DRI stub generator SHA-256: 5aeedfec299c44d9e3d7e4c0a3398416262ab8820fba339239932ed24ef72124
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d9::nouveau::Blackwell {
 
 /** Delegates IDirect3DDevice9::AddRef to the previous GPU generation. */
-unsigned long WINAPI IDirect3DDevice9Stub::AddRef(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::d3d9::nouveau::AdaLovelace::IDirect3DDevice9Stub::AddRef(native);
+unsigned long WINAPI IDirect3DDevice9Stub::AddRef(::IDirect3DDevice9& receiver) { //@stub
+    return ::odx::dri::d3d9::nouveau::AdaLovelace::IDirect3DDevice9Stub::AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d9::nouveau::Blackwell

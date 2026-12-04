@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: bd70c6c6ac8114799db0b743612003acaedea179a866270411fdcf84839c6504
+// OpenDX DRI stub generator SHA-256: f1d52553406a3a5498456d33c1a34ab8392928cc1a78835570a8404ee63a7cfa
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::nouveau::Ampere {
 
 /** Delegates CreateDXGIFactory1 to the previous GPU generation. */
-HRESULT WINAPI CreateDXGIFactory1(::odx::dri::NativeCall<HRESULT> native, REFIID iid, void ** factory) { //@stub
-    return ::odx::dri::dxgi::nouveau::Turing::CreateDXGIFactory1(native, iid, factory);
+HRESULT WINAPI CreateDXGIFactory1(REFIID iid, void ** factory) { //@stub
+    return ::odx::dri::dxgi::nouveau::Turing::CreateDXGIFactory1(iid, factory);
 }
 
 } // namespace odx::dri::dxgi::nouveau::Ampere

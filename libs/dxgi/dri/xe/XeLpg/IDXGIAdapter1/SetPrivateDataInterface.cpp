@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: e3e7767a1ebd5b35a4acfd3171e5fc17667cdfb13b7a362aa2359f582d3a9cd6
+// OpenDX DRI stub generator SHA-256: 3377cea93b73025a9787d97e4c1f3342e0dc05f8c220fa325b89f3999eb1351a
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::xe::XeLpg {
 
 /** Delegates IDXGIAdapter1::SetPrivateDataInterface to the previous GPU generation. */
-HRESULT WINAPI IDXGIAdapter1Stub::SetPrivateDataInterface(::odx::dri::NativeCall<HRESULT> native, REFIID stubArg0, const IUnknown * stubArg1) { //@stub
-    return ::odx::dri::dxgi::xe::XeHpc::IDXGIAdapter1Stub::SetPrivateDataInterface(native, stubArg0, stubArg1);
+HRESULT WINAPI IDXGIAdapter1Stub::SetPrivateDataInterface(::IDXGIAdapter1& receiver, REFIID stubArg0, const IUnknown * stubArg1) { //@stub
+    return ::odx::dri::dxgi::xe::XeHpc::IDXGIAdapter1Stub::SetPrivateDataInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::dxgi::xe::XeLpg

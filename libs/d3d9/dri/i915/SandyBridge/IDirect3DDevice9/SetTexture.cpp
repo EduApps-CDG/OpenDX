@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: c75076256b751db1326cd1c0da791b3d929e63df11a7258143982c48a1c9e55b
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d9::i915::SandyBridge {
 
-/** Implements IDirect3DDevice9::SetTexture through the shared native operation. */
-HRESULT WINAPI IDirect3DDevice9Stub::SetTexture(::odx::dri::NativeCall<HRESULT> native, unsigned long sampler, IDirect3DBaseTexture9 * texture) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDirect3DDevice9::SetTexture not implemented\n", stderr);
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDirect3DDevice9::SetTexture. */
+HRESULT WINAPI IDirect3DDevice9Stub::SetTexture(::IDirect3DDevice9& receiver, unsigned long sampler, IDirect3DBaseTexture9 * texture) {
+    return ::odx::dri::d3d9::native::Access::IDirect3DDevice9_SetTexture(receiver, sampler, texture);
 }
 
 } // namespace odx::dri::d3d9::i915::SandyBridge

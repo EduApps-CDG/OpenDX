@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 9e48c4eb46d6a92ebfc8c4d1b880b86ec0df8c7ef41c53bae6474fae6a7dcc13
+// OpenDX DRI stub generator SHA-256: 129fbdc4f2c6699c8f946664899c2a2aac3f9aef458585d921b70034ba3fc4eb
 #include "../declarations.hpp"
 
 namespace odx::dri::d3dcompiler::xe::XeLpPlus {
 
 /** Delegates ID3DInclude::Open to the previous GPU generation. */
-HRESULT WINAPI ID3DIncludeStub::Open(::odx::dri::NativeCall<HRESULT> native, D3D_INCLUDE_TYPE type, const char * file, const void * parent, const void ** contents, unsigned int * bytes) { //@stub
-    return ::odx::dri::d3dcompiler::xe::Gen12::ID3DIncludeStub::Open(native, type, file, parent, contents, bytes);
+HRESULT WINAPI ID3DIncludeStub::Open(::ID3DInclude& receiver, D3D_INCLUDE_TYPE type, const char * file, const void * parent, const void ** contents, unsigned int * bytes) { //@stub
+    return ::odx::dri::d3dcompiler::xe::Gen12::ID3DIncludeStub::Open(receiver, type, file, parent, contents, bytes);
 }
 
 } // namespace odx::dri::d3dcompiler::xe::XeLpPlus

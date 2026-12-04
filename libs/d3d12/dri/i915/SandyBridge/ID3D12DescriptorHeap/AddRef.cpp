@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: f62c82845faaab01453c6270284e17e1b58d7ce5d1bd3317d6baa1910e948109
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d12::i915::SandyBridge {
 
-/** Implements ID3D12DescriptorHeap::AddRef through the shared native operation. */
-unsigned long WINAPI ID3D12DescriptorHeapStub::AddRef(::odx::dri::NativeCall<unsigned long> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method ID3D12DescriptorHeap::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D12DescriptorHeap::AddRef. */
+unsigned long WINAPI ID3D12DescriptorHeapStub::AddRef(::ID3D12DescriptorHeap& receiver) {
+    return ::odx::dri::d3d12::native::Access::ID3D12DescriptorHeap_AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d12::i915::SandyBridge

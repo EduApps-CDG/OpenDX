@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 1d19a16475c8f4345e6709919785215e999c3024bfa37706fa9b6b7fdc2c517d
+// OpenDX DRI stub generator SHA-256: ccb80b25e8622a05b2e8209e0dce7f69de26c790bfd9df32c90d2097afb284fe
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::amdgpu::RDNA4 {
 
 /** Delegates IDXGIFactory::CreateSwapChain to the previous GPU generation. */
-HRESULT WINAPI IDXGIFactoryStub::CreateSwapChain(::odx::dri::NativeCall<HRESULT> native, IUnknown * stubArg0, DXGI_SWAP_CHAIN_DESC * stubArg1, IDXGISwapChain ** stubArg2) { //@stub
-    return ::odx::dri::dxgi::amdgpu::RDNA3::IDXGIFactoryStub::CreateSwapChain(native, stubArg0, stubArg1, stubArg2);
+HRESULT WINAPI IDXGIFactoryStub::CreateSwapChain(::IDXGIFactory& receiver, IUnknown * stubArg0, DXGI_SWAP_CHAIN_DESC * stubArg1, IDXGISwapChain ** stubArg2) { //@stub
+    return ::odx::dri::dxgi::amdgpu::RDNA3::IDXGIFactoryStub::CreateSwapChain(receiver, stubArg0, stubArg1, stubArg2);
 }
 
 } // namespace odx::dri::dxgi::amdgpu::RDNA4

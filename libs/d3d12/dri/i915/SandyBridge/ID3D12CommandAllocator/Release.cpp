@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 292178956ca068eed9a39112645e6896c88f678e3c847a801a01ff22ed248b21
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d12::i915::SandyBridge {
 
-/** Implements ID3D12CommandAllocator::Release through the shared native operation. */
-unsigned long WINAPI ID3D12CommandAllocatorStub::Release(::odx::dri::NativeCall<unsigned long> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method ID3D12CommandAllocator::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D12CommandAllocator::Release. */
+unsigned long WINAPI ID3D12CommandAllocatorStub::Release(::ID3D12CommandAllocator& receiver) {
+    return ::odx::dri::d3d12::native::Access::ID3D12CommandAllocator_Release(receiver);
 }
 
 } // namespace odx::dri::d3d12::i915::SandyBridge

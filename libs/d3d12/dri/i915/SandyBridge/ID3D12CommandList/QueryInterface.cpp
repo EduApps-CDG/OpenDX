@@ -1,16 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 388e2edbb77a17f220021bc83ea2c8710d406f05ef1e2061240a59c11912d98d
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d12::i915::SandyBridge {
 
-/** Implements ID3D12CommandList::QueryInterface through the shared native operation. */
-HRESULT WINAPI ID3D12CommandListStub::QueryInterface(::odx::dri::NativeCall<HRESULT> native, REFIID stubArg0, void ** stubArg1) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method ID3D12CommandList::QueryInterface not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg1) *stubArg1 = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D12CommandList::QueryInterface. */
+HRESULT WINAPI ID3D12CommandListStub::QueryInterface(::ID3D12CommandList& receiver, REFIID stubArg0, void ** stubArg1) {
+    return ::odx::dri::d3d12::native::Access::ID3D12CommandList_QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d12::i915::SandyBridge

@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: bce87d3f169efce4f9d14be5579323057cb0fc49098a922c0b2590b97b3f77cb
+// OpenDX DRI stub generator SHA-256: c799bda27f8ec1d3d389f4af9608ab18f01a8145b9140c1f41aa315b485e8d6f
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d12::i915::CannonLake {
 
 /** Delegates ID3D12GraphicsCommandList::Reset to the previous GPU generation. */
-HRESULT ID3D12GraphicsCommandListStub::Reset(::odx::dri::NativeCall<HRESULT> native, ID3D12CommandAllocator * stubArg0, ID3D12PipelineState * stubArg1) { //@stub
-    return ::odx::dri::d3d12::i915::Skylake::ID3D12GraphicsCommandListStub::Reset(native, stubArg0, stubArg1);
+HRESULT ID3D12GraphicsCommandListStub::Reset(::ID3D12GraphicsCommandList& receiver, ID3D12CommandAllocator * stubArg0, ID3D12PipelineState * stubArg1) { //@stub
+    return ::odx::dri::d3d12::i915::Skylake::ID3D12GraphicsCommandListStub::Reset(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d12::i915::CannonLake

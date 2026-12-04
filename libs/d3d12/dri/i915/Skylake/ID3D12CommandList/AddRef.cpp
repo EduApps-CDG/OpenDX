@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 6ffdacdfa426d223e79d5b6923c120432a85b695d2db9bb2771f2ad880e638e7
+// OpenDX DRI stub generator SHA-256: 733b4e2339e4e4b213ee63343868fcac28d8376f857efed026bd96a365b9ed0b
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d12::i915::Skylake {
 
 /** Delegates ID3D12CommandList::AddRef to the previous GPU generation. */
-unsigned long WINAPI ID3D12CommandListStub::AddRef(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::d3d12::i915::Broadwell::ID3D12CommandListStub::AddRef(native);
+unsigned long WINAPI ID3D12CommandListStub::AddRef(::ID3D12CommandList& receiver) { //@stub
+    return ::odx::dri::d3d12::i915::Broadwell::ID3D12CommandListStub::AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d12::i915::Skylake

@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: e2eedb58e111bccad79ac8a735805173ce5411afd7f49940588f6a033a4e48d1
+// OpenDX DRI stub generator SHA-256: b628fbe4b4dfa0b2db5f24acaeaf0051d739c17af38e557a55e1e9fc324aa8bc
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d9::i915::IceLake {
 
 /** Delegates IDirect3D9::AddRef to the previous GPU generation. */
-unsigned long WINAPI IDirect3D9Stub::AddRef(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::d3d9::i915::CannonLake::IDirect3D9Stub::AddRef(native);
+unsigned long WINAPI IDirect3D9Stub::AddRef(::IDirect3D9& receiver) { //@stub
+    return ::odx::dri::d3d9::i915::CannonLake::IDirect3D9Stub::AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d9::i915::IceLake

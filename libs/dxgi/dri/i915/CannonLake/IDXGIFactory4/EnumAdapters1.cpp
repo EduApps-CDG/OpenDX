@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 3198e70d64942a556d14ca8a90d3eab1cae525daa4e10c5fe39bfa7d370a168e
+// OpenDX DRI stub generator SHA-256: 8a2ea178e06e54fac3e1bc46dce4ecf49688dde2715c89c8d597bdfd3c1285dd
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::i915::CannonLake {
 
 /** Delegates IDXGIFactory4::EnumAdapters1 to the previous GPU generation. */
-HRESULT WINAPI IDXGIFactory4Stub::EnumAdapters1(::odx::dri::NativeCall<HRESULT> native, unsigned int stubArg0, IDXGIAdapter1 ** stubArg1) { //@stub
-    return ::odx::dri::dxgi::i915::Skylake::IDXGIFactory4Stub::EnumAdapters1(native, stubArg0, stubArg1);
+HRESULT WINAPI IDXGIFactory4Stub::EnumAdapters1(::IDXGIFactory4& receiver, unsigned int stubArg0, IDXGIAdapter1 ** stubArg1) { //@stub
+    return ::odx::dri::dxgi::i915::Skylake::IDXGIFactory4Stub::EnumAdapters1(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::dxgi::i915::CannonLake

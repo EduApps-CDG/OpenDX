@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 69605cb833af737c5f8d744f10db66475bb50f4ac583767ab66b588e45813085
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d12::nouveau::Turing {
 
-/** Implements ID3D12CommandList::AddRef through the shared native operation. */
-unsigned long WINAPI ID3D12CommandListStub::AddRef(::odx::dri::NativeCall<unsigned long> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method ID3D12CommandList::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D12CommandList::AddRef. */
+unsigned long WINAPI ID3D12CommandListStub::AddRef(::ID3D12CommandList& receiver) {
+    return ::odx::dri::d3d12::native::Access::ID3D12CommandList_AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d12::nouveau::Turing

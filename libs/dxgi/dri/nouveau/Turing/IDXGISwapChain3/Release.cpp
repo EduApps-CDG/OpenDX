@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: c2f78221870992df9377f5289dc86fd30966526bd93c1285e71766e14bed4519
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::nouveau::Turing {
 
-/** Implements IDXGISwapChain3::Release through the shared native operation. */
-unsigned long WINAPI IDXGISwapChain3Stub::Release(::odx::dri::NativeCall<unsigned long> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGISwapChain3::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of IDXGISwapChain3::Release. */
+unsigned long WINAPI IDXGISwapChain3Stub::Release(::IDXGISwapChain3& receiver) {
+    return ::odx::dri::dxgi::native::Access::IDXGISwapChain3_Release(receiver);
 }
 
 } // namespace odx::dri::dxgi::nouveau::Turing

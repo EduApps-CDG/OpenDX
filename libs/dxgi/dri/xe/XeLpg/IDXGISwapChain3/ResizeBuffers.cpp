@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: e46b371139f194f7dce30c7fd3cc9cb78c0106665d4efb478fbf0efaf4f73a54
+// OpenDX DRI stub generator SHA-256: 9b81795dbbc114fb4097cd330f998be45505d882342b7171aed23cd7910b171f
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::xe::XeLpg {
 
 /** Delegates IDXGISwapChain3::ResizeBuffers to the previous GPU generation. */
-HRESULT WINAPI IDXGISwapChain3Stub::ResizeBuffers(::odx::dri::NativeCall<HRESULT> native, unsigned int count, unsigned int width, unsigned int height, DXGI_FORMAT format, unsigned int flags) { //@stub
-    return ::odx::dri::dxgi::xe::XeHpc::IDXGISwapChain3Stub::ResizeBuffers(native, count, width, height, format, flags);
+HRESULT WINAPI IDXGISwapChain3Stub::ResizeBuffers(::IDXGISwapChain3& receiver, unsigned int count, unsigned int width, unsigned int height, DXGI_FORMAT format, unsigned int flags) { //@stub
+    return ::odx::dri::dxgi::xe::XeHpc::IDXGISwapChain3Stub::ResizeBuffers(receiver, count, width, height, format, flags);
 }
 
 } // namespace odx::dri::dxgi::xe::XeLpg

@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 0c6fea68c6b2f0976471bdc16ab368d58cb42bc7c3a47c9b3efec20dadad5584
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::i915::SandyBridge {
 
-/** Implements IDXGIFactory1::IsCurrent through the shared native operation. */
-bool WINAPI IDXGIFactory1Stub::IsCurrent(::odx::dri::NativeCall<bool> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGIFactory1::IsCurrent not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of IDXGIFactory1::IsCurrent. */
+bool WINAPI IDXGIFactory1Stub::IsCurrent(::IDXGIFactory1& receiver) {
+    return ::odx::dri::dxgi::native::Access::IDXGIFactory1_IsCurrent(receiver);
 }
 
 } // namespace odx::dri::dxgi::i915::SandyBridge

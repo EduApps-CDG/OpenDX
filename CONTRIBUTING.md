@@ -36,6 +36,43 @@ d3d9cube
 See the [OpenDX SDK headers guide](include/compat/README.md) for the generated
 include directory, installation, and where to edit public headers.
 
+## Override a DRI method for a GPU generation
+
+OpenDX selects a driver and generation when it creates the device. The
+generation order in [`stub-config.jsonc`](stub-config.jsonc) defines the
+inheritance chain. Each generated delegator calls the preceding generation
+directly. The root can call a shared implementation in
+`libs/<library>/dri/generic/native/<Class>/<Method>.cpp`.
+
+1. Open `libs/<library>/dri/<driver>/<generation>/<Interface>/<Method>.cpp`.
+   The generated declaration already contains `override`. Keep the signature,
+   including its typed native receiver and calling convention.
+2. Add the generation-specific logic and remove `//@stub` when the method has
+   its own implementation. Call the parent by its qualified name for cases that
+   still use the inherited behavior. For example, in
+   [`xe/XeLpPlus/IDirect3DDevice9/Present.cpp`](libs/d3d9/dri/xe/XeLpPlus/IDirect3DDevice9/Present.cpp),
+   an override that rejects a non-null dirty region could use this body:
+
+   ```cpp
+   // Reject partial presentation before reusing the Gen12 implementation.
+   if (pDirtyRegion) {
+       return D3DERR_INVALIDCALL;
+   }
+
+   return ::odx::dri::d3d9::xe::Gen12::IDirect3DDevice9Stub::Present(
+       receiver, pSourceRect, pDestRect, hDestWindowOverride, pDirtyRegion);
+   ```
+
+3. Rebuild the library, for example with `cmake --build build --target d3d9`.
+   Verify the changed case on the intended generation and check that the parent
+   path still works. For this example, `XeHpg` delegates to `XeLpPlus` and will
+   inherit the change until it defines its own override.
+
+If you change the SDK or the generation configuration, run
+`node tools/stub-generator/generate.ts` with `wine_prefix` pointing to your
+local Wine prefix. Regeneration preserves edited method files. Run
+`./coverage.sh --list` to see which per-generation files count as complete.
+
 
 ## Direct3D 9 benchmarks
 

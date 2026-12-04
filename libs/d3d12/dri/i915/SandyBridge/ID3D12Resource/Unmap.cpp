@@ -1,13 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 7f15f3c025bdb1f3357b40adeeab463f221a2204e36f88cb848ad43a673303f6
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d12::i915::SandyBridge {
 
-/** Implements ID3D12Resource::Unmap through the shared native operation. */
-void ID3D12ResourceStub::Unmap(::odx::dri::NativeCall<void> native, unsigned int stubArg0, const D3D12_RANGE * stubArg1) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method ID3D12Resource::Unmap not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D12Resource::Unmap. */
+void ID3D12ResourceStub::Unmap(::ID3D12Resource& receiver, unsigned int stubArg0, const D3D12_RANGE * stubArg1) {
+    return ::odx::dri::d3d12::native::Access::ID3D12Resource_Unmap(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d12::i915::SandyBridge

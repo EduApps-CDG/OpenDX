@@ -1,13 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 816797b9aa1a3f40351968ff417c1d80ebdb4b3d74a068e115e5c06d2aad1ea2
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d12::amdgpu::RDNA2 {
 
-/** Implements ID3D12GraphicsCommandList::RSSetViewports through the shared native operation. */
-void ID3D12GraphicsCommandListStub::RSSetViewports(::odx::dri::NativeCall<void> native, unsigned int stubArg0, const D3D12_VIEWPORT * stubArg1) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method ID3D12GraphicsCommandList::RSSetViewports not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D12GraphicsCommandList::RSSetViewports. */
+void ID3D12GraphicsCommandListStub::RSSetViewports(::ID3D12GraphicsCommandList& receiver, unsigned int stubArg0, const D3D12_VIEWPORT * stubArg1) {
+    return ::odx::dri::d3d12::native::Access::ID3D12GraphicsCommandList_RSSetViewports(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d12::amdgpu::RDNA2

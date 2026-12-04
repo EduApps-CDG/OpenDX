@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 9325923fa65e34f6b2984a34d80397f7f070c2e641b7fcbbd4a90f7d6a6fea44
+// OpenDX DRI stub generator SHA-256: 08a7d8724cc1fe272d23da4936aaad7828016ecbdcc5354c8e30be89bdf4fbfa
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d9::nouveau::Blackwell {
 
 /** Delegates IDirect3DBaseTexture9::QueryInterface to the previous GPU generation. */
-HRESULT IDirect3DBaseTexture9Stub::QueryInterface(::odx::dri::NativeCall<HRESULT> native, REFIID stubArg0, void ** stubArg1) { //@stub
-    return ::odx::dri::d3d9::nouveau::AdaLovelace::IDirect3DBaseTexture9Stub::QueryInterface(native, stubArg0, stubArg1);
+HRESULT IDirect3DBaseTexture9Stub::QueryInterface(::IDirect3DBaseTexture9& receiver, REFIID stubArg0, void ** stubArg1) { //@stub
+    return ::odx::dri::d3d9::nouveau::AdaLovelace::IDirect3DBaseTexture9Stub::QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d9::nouveau::Blackwell

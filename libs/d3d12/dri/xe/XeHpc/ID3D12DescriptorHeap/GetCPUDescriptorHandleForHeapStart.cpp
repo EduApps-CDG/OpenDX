@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 906df2f669f3ecf04e865daca5618d870677471f91bae9a2fccb3adfe5363b5a
+// OpenDX DRI stub generator SHA-256: c3a7fcf8f3df587a8d444c4e6774685e9c99f7a58c287f482f666d747034d839
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d12::xe::XeHpc {
 
 /** Delegates ID3D12DescriptorHeap::GetCPUDescriptorHandleForHeapStart to the previous GPU generation. */
-D3D12_CPU_DESCRIPTOR_HANDLE ID3D12DescriptorHeapStub::GetCPUDescriptorHandleForHeapStart(::odx::dri::NativeCall<D3D12_CPU_DESCRIPTOR_HANDLE> native) { //@stub
-    return ::odx::dri::d3d12::xe::XeHpg::ID3D12DescriptorHeapStub::GetCPUDescriptorHandleForHeapStart(native);
+D3D12_CPU_DESCRIPTOR_HANDLE ID3D12DescriptorHeapStub::GetCPUDescriptorHandleForHeapStart(::ID3D12DescriptorHeap& receiver) { //@stub
+    return ::odx::dri::d3d12::xe::XeHpg::ID3D12DescriptorHeapStub::GetCPUDescriptorHandleForHeapStart(receiver);
 }
 
 } // namespace odx::dri::d3d12::xe::XeHpc

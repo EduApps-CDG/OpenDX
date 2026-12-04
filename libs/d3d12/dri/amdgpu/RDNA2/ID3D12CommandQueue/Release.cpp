@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 61e2bb53840c5c63f16d5dacd22c1266b1982581e6c762a969363e9ed852663f
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d12::amdgpu::RDNA2 {
 
-/** Implements ID3D12CommandQueue::Release through the shared native operation. */
-unsigned long WINAPI ID3D12CommandQueueStub::Release(::odx::dri::NativeCall<unsigned long> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method ID3D12CommandQueue::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D12CommandQueue::Release. */
+unsigned long WINAPI ID3D12CommandQueueStub::Release(::ID3D12CommandQueue& receiver) {
+    return ::odx::dri::d3d12::native::Access::ID3D12CommandQueue_Release(receiver);
 }
 
 } // namespace odx::dri::d3d12::amdgpu::RDNA2

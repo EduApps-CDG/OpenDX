@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 8317cf2e2709fe40e44ecf79053a2284609fa1813c813af1f6ae9748645ac099
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::xe::Gen12 {
 
-/** Implements IDXGIFactory1::AddRef through the shared native operation. */
-unsigned long WINAPI IDXGIFactory1Stub::AddRef(::odx::dri::NativeCall<unsigned long> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGIFactory1::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of IDXGIFactory1::AddRef. */
+unsigned long WINAPI IDXGIFactory1Stub::AddRef(::IDXGIFactory1& receiver) {
+    return ::odx::dri::dxgi::native::Access::IDXGIFactory1_AddRef(receiver);
 }
 
 } // namespace odx::dri::dxgi::xe::Gen12

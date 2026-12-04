@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 54ccea9a0e822f4ba228cc70b8ef66b736ce9a1bc514c61f148059c86838ffc0
+// OpenDX DRI stub generator SHA-256: c674b2a072feb1e7f68fd1c9301d48e40aeadc1717b272accfa70be2b28708c8
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d12::xe::XeHpc {
 
 /** Delegates ID3D12Device::CreateCommandAllocator to the previous GPU generation. */
-HRESULT ID3D12DeviceStub::CreateCommandAllocator(::odx::dri::NativeCall<HRESULT> native, D3D12_COMMAND_LIST_TYPE stubArg0, REFIID stubArg1, void ** stubArg2) { //@stub
-    return ::odx::dri::d3d12::xe::XeHpg::ID3D12DeviceStub::CreateCommandAllocator(native, stubArg0, stubArg1, stubArg2);
+HRESULT ID3D12DeviceStub::CreateCommandAllocator(::ID3D12Device& receiver, D3D12_COMMAND_LIST_TYPE stubArg0, REFIID stubArg1, void ** stubArg2) { //@stub
+    return ::odx::dri::d3d12::xe::XeHpg::ID3D12DeviceStub::CreateCommandAllocator(receiver, stubArg0, stubArg1, stubArg2);
 }
 
 } // namespace odx::dri::d3d12::xe::XeHpc

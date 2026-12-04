@@ -1,16 +1,12 @@
+// OpenDX DRI stub generator SHA-256: 98a113f959feed9f646a1d4eff7219c262173c34ba7c1af4e787b955e78db9cc
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::dxgi::amdgpu::RDNA2 {
 
-/** Implements IDXGISwapChain1::GetBuffer through the shared native operation. */
-HRESULT WINAPI IDXGISwapChain1Stub::GetBuffer(::odx::dri::NativeCall<HRESULT> native, unsigned int index, REFIID iid, void ** output) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDXGISwapChain1::GetBuffer not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (output) *output = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDXGISwapChain1::GetBuffer. */
+HRESULT WINAPI IDXGISwapChain1Stub::GetBuffer(::IDXGISwapChain1& receiver, unsigned int index, REFIID iid, void ** output) {
+    return ::odx::dri::dxgi::native::Access::IDXGISwapChain1_GetBuffer(receiver, index, iid, output);
 }
 
 } // namespace odx::dri::dxgi::amdgpu::RDNA2

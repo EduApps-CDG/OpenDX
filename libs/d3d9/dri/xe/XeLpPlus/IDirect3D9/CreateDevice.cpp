@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: e5e4d0f1994e489a0acf99272535b94e779d1553d11d3e0f3de565eabef37dde
+// OpenDX DRI stub generator SHA-256: 1c43b4f463bbc3619816406a574aab31add51aacaa930e57d4ad8c77f8d3e96d
 #include "../declarations.hpp"
 
 namespace odx::dri::d3d9::xe::XeLpPlus {
 
 /** Delegates IDirect3D9::CreateDevice to the previous GPU generation. */
-HRESULT WINAPI IDirect3D9Stub::CreateDevice(::odx::dri::NativeCall<HRESULT> native, unsigned int Adapter, D3DDEVTYPE DeviceType, GtkWidget * hFocusWindow, unsigned long BehaviorFlags, D3DPRESENT_PARAMETERS * pPresentationParameters, IDirect3DDevice9 ** ppReturnedDeviceInterface) { //@stub
-    return ::odx::dri::d3d9::xe::Gen12::IDirect3D9Stub::CreateDevice(native, Adapter, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters, ppReturnedDeviceInterface);
+HRESULT WINAPI IDirect3D9Stub::CreateDevice(::IDirect3D9& receiver, const ::odx::dri::d3d9::native::AdapterSelection& selection, unsigned int Adapter, D3DDEVTYPE DeviceType, GtkWidget * hFocusWindow, unsigned long BehaviorFlags, D3DPRESENT_PARAMETERS * pPresentationParameters, IDirect3DDevice9 ** ppReturnedDeviceInterface) { //@stub
+    return ::odx::dri::d3d9::xe::Gen12::IDirect3D9Stub::CreateDevice(receiver, selection, Adapter, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters, ppReturnedDeviceInterface);
 }
 
 } // namespace odx::dri::d3d9::xe::XeLpPlus

@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: a327b532271bcafa305f4f70a02b759866ed0eedb31847a8bdc399e7988a0d77
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d9::xe::Gen12 {
 
-/** Implements IDirect3DDevice9::EndScene through the shared native operation. */
-HRESULT WINAPI IDirect3DDevice9Stub::EndScene(::odx::dri::NativeCall<HRESULT> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method IDirect3DDevice9::EndScene not implemented\n", stderr);
-    return E_NOTIMPL;
+/** Uses the shared native implementation of IDirect3DDevice9::EndScene. */
+HRESULT WINAPI IDirect3DDevice9Stub::EndScene(::IDirect3DDevice9& receiver) {
+    return ::odx::dri::d3d9::native::Access::IDirect3DDevice9_EndScene(receiver);
 }
 
 } // namespace odx::dri::d3d9::xe::Gen12

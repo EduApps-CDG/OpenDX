@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 7870c91f521ed6d0ac1ab9ac07c8e5d34bc44bb37b847876efedb86bcb86d92f
+// OpenDX DRI stub generator SHA-256: 992ca18baa444a3e20ee975b68ecf9ec2ccaa2c44f44fe4c1b500f4e4a462959
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::i915::Gen12 {
 
 /** Delegates IDXGISwapChain1::QueryInterface to the previous GPU generation. */
-HRESULT WINAPI IDXGISwapChain1Stub::QueryInterface(::odx::dri::NativeCall<HRESULT> native, REFIID stubArg0, void ** stubArg1) { //@stub
-    return ::odx::dri::dxgi::i915::IceLake::IDXGISwapChain1Stub::QueryInterface(native, stubArg0, stubArg1);
+HRESULT WINAPI IDXGISwapChain1Stub::QueryInterface(::IDXGISwapChain1& receiver, REFIID stubArg0, void ** stubArg1) { //@stub
+    return ::odx::dri::dxgi::i915::IceLake::IDXGISwapChain1Stub::QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::dxgi::i915::Gen12

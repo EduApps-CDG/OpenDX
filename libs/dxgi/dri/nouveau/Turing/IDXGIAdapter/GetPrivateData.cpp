@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: db0dbb95fccd547f1f4cb64d53e17faf0c3724fe2183040a606b4f683f35cd0f
+// OpenDX DRI stub generator SHA-256: 21a655ab2550bd3a2f529866e3683a108b10ad7103e4bf738c9650008a22509e
 #include "../declarations.hpp"
 #include <cstdio>
 
 namespace odx::dri::dxgi::nouveau::Turing {
 
 /** Reports an unimplemented IDXGIAdapter::GetPrivateData and returns a safe fallback. */
-HRESULT WINAPI IDXGIAdapterStub::GetPrivateData(::odx::dri::NativeCall<HRESULT> native, REFIID stubArg0, unsigned int * stubArg1, void * stubArg2) { //@stub
+HRESULT WINAPI IDXGIAdapterStub::GetPrivateData(::IDXGIAdapter& receiver, REFIID stubArg0, unsigned int * stubArg1, void * stubArg2) { //@stub
     std::fputs("Method IDXGIAdapter::GetPrivateData not implemented\n", stderr);
     return E_NOTIMPL;
 }

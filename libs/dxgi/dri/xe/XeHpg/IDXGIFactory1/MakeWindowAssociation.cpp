@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 253ac7de0223a5d3beff134b890c5146dbabcfbf9a035a5b99fb83ab46e6da12
+// OpenDX DRI stub generator SHA-256: b1178c644a3541b40354731794ff433d56f24c3370eb28bb82ae20cbb2f823ec
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::xe::XeHpg {
 
 /** Delegates IDXGIFactory1::MakeWindowAssociation to the previous GPU generation. */
-HRESULT WINAPI IDXGIFactory1Stub::MakeWindowAssociation(::odx::dri::NativeCall<HRESULT> native, GtkWidget * stubArg0, unsigned int stubArg1) { //@stub
-    return ::odx::dri::dxgi::xe::XeLpPlus::IDXGIFactory1Stub::MakeWindowAssociation(native, stubArg0, stubArg1);
+HRESULT WINAPI IDXGIFactory1Stub::MakeWindowAssociation(::IDXGIFactory1& receiver, GtkWidget * stubArg0, unsigned int stubArg1) { //@stub
+    return ::odx::dri::dxgi::xe::XeLpPlus::IDXGIFactory1Stub::MakeWindowAssociation(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::dxgi::xe::XeHpg

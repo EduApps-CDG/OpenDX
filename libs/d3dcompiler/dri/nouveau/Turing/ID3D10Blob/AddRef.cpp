@@ -1,14 +1,12 @@
+// OpenDX DRI stub generator SHA-256: ed4d74e79acbce04ae11b6d56dfee0d02966812033ac87199490f32f3c2dab52
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3dcompiler::nouveau::Turing {
 
-/** Implements ID3D10Blob::AddRef through the shared native operation. */
-unsigned long WINAPI ID3D10BlobStub::AddRef(::odx::dri::NativeCall<unsigned long> native) {
-    // Use the supported native implementation without duplicating object state.
-    if (native) return native();
-    std::fputs("Method ID3D10Blob::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D10Blob::AddRef. */
+unsigned long WINAPI ID3D10BlobStub::AddRef(::ID3D10Blob& receiver) {
+    return ::odx::dri::d3dcompiler::native::Access::ID3D10Blob_AddRef(receiver);
 }
 
 } // namespace odx::dri::d3dcompiler::nouveau::Turing

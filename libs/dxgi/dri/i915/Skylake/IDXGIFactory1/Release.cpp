@@ -1,11 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 5bd46c7a6155259f6981ed5d736efa994bc6aa29431c52a7f961f406a58d3574
+// OpenDX DRI stub generator SHA-256: b060b2c408d9fc5ebc9886afb395a6bbcdecb624380dd2359ee328753a533acd
 #include "../declarations.hpp"
 
 namespace odx::dri::dxgi::i915::Skylake {
 
 /** Delegates IDXGIFactory1::Release to the previous GPU generation. */
-unsigned long WINAPI IDXGIFactory1Stub::Release(::odx::dri::NativeCall<unsigned long> native) { //@stub
-    return ::odx::dri::dxgi::i915::Broadwell::IDXGIFactory1Stub::Release(native);
+unsigned long WINAPI IDXGIFactory1Stub::Release(::IDXGIFactory1& receiver) { //@stub
+    return ::odx::dri::dxgi::i915::Broadwell::IDXGIFactory1Stub::Release(receiver);
 }
 
 } // namespace odx::dri::dxgi::i915::Skylake
