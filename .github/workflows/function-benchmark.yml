@@ -1,0 +1,57 @@
+name: DirectX Function Benchmark
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  cpu:
+    name: DirectX API timings (CPU)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - name: Check out the revision to measure
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: head
+          persist-credentials: false
+      - name: Check out comparison base
+        id: base
+        if: github.event_name == 'pull_request' || github.event.before != '0000000000000000000000000000000000000000'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.before }}
+          path: base
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - uses: ./head/.github/actions/function-benchmark-deps
+      - name: Compare per-function CPU timings
+        env:
+          GPU_RUNNERS: ${{ vars.OPENDX_GPU_RUNNERS }}
+          BASE_CHECKOUT: ${{ steps.base.outcome }}
+        run: |
+          if [[ -z "$GPU_RUNNERS" || "$GPU_RUNNERS" == '{}' ]]; then
+            echo "GPU disabled. No GitHub-hosted GPU runners configured."
+          fi
+          comparison=()
+          if [[ "$BASE_CHECKOUT" == success ]]; then
+            comparison=(--base-source base)
+          fi
+          node head/tools/function-benchmark/run.ts --source head "${comparison[@]}" \
+            --output "$RUNNER_TEMP/directx-cpu-latency.txt"
+      - name: Upload sorted CPU report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: directx-cpu-latency
+          path: ${{ runner.temp }}/directx-cpu-latency.txt
+          if-no-files-found: ignore

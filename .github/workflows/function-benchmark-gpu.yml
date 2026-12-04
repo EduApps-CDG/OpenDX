@@ -1,0 +1,183 @@
+name: DirectX Function Benchmark GPU
+
+on:
+  workflow_run:
+    workflows: [DirectX Function Benchmark]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Open PR to main
+        required: true
+        type: string
+      head_sha:
+        description: Exact reviewed 40-character PR head SHA
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: Resolve configured GitHub GPU runners
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      matrix: ${{ steps.config.outputs.matrix }}
+      enabled: ${{ steps.config.outputs.enabled }}
+      head: ${{ steps.config.outputs.head }}
+      base: ${{ steps.config.outputs.base }}
+      head_repository: ${{ steps.config.outputs.head_repository }}
+    steps:
+      - id: config
+        name: Validate runner mapping and immutable PR revisions
+        env:
+          GPU_RUNNERS: ${{ vars.OPENDX_GPU_RUNNERS }}
+          GH_TOKEN: ${{ github.token }}
+          PR_INPUT: ${{ inputs.pull_request }}
+          SHA_INPUT: ${{ inputs.head_sha }}
+        run: |
+          set -euo pipefail
+          empty_config='{}'
+          matrix="$(jq -c '
+            if type != "object" then error("expected a driver-to-runner object") else
+              to_entries | map(
+                if (.key | IN("xe", "i915", "amdgpu", "nouveau")) and
+                   (.value | type == "string" and test("^[A-Za-z0-9][A-Za-z0-9 _.-]{0,62}$"))
+                then {driver: .key, runner: .value}
+                else error("invalid driver or runner name")
+                end)
+            end' <<< "${GPU_RUNNERS:-$empty_config}")"
+          if [[ "$matrix" == '[]' ]]; then
+            echo "GPU disabled. No GitHub-hosted GPU runners configured."
+            exit 0
+          fi
+
+          # The upstream run supplies the PR identity only for same-repository heads.
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            pr="$(jq -r --arg repo "$GITHUB_REPOSITORY" '
+              .workflow_run | select(.event == "pull_request" and .head_repository.full_name == $repo) |
+              .pull_requests | if length == 1 then .[0].number else empty end' "$GITHUB_EVENT_PATH")"
+            sha="$(jq -r '.workflow_run.head_sha' "$GITHUB_EVENT_PATH")"
+            if [[ -z "$pr" ]]; then
+              echo "GPU skipped. Forks use workflow_dispatch with a reviewed head SHA."
+              exit 0
+            fi
+            base="$(jq -er '.workflow_run.pull_requests[0].base.sha' "$GITHUB_EVENT_PATH")"
+          else
+            pr="$PR_INPUT"
+            sha="$SHA_INPUT"
+            base=
+          fi
+
+          # Use GitHub's PR response to reject unreviewed updates and unrelated commits.
+          [[ "$pr" =~ ^[1-9][0-9]*$ && "$sha" =~ ^[a-f0-9]{40}$ ]]
+          pull="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr")"
+          if ! jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$sha" '
+            .state == "open" and .base.ref == "main" and .base.repo.full_name == $repo and .head.sha == $sha
+          ' <<< "$pull" >/dev/null; then
+            echo "GPU skipped. The requested PR head is no longer current or the PR is closed."
+            exit 0
+          fi
+          head_repo="$(jq -er '.head.repo.full_name' <<< "$pull")"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run && "$head_repo" != "$GITHUB_REPOSITORY" ]]; then
+            echo "GPU skipped. Forks use workflow_dispatch with a reviewed head SHA."
+            exit 0
+          fi
+          base="${base:-$(jq -er '.base.sha' <<< "$pull")}"
+          [[ "$head_repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$base" =~ ^[a-f0-9]{40}$ ]]
+          {
+            echo "enabled=true"
+            echo "matrix=$matrix"
+            echo "head=$sha"
+            echo "base=$base"
+            echo "head_repository=$head_repo"
+          } >> "$GITHUB_OUTPUT"
+
+  gpu:
+    name: DirectX API timings (${{ matrix.driver }})
+    needs: resolve
+    if: needs.resolve.outputs.enabled == 'true'
+    runs-on:
+      group: opendx-github-gpu
+      labels: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.resolve.outputs.matrix || '[]') }}
+    steps:
+      - name: Check out tooling from main
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          path: tooling
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - id: probe
+        name: Check the native DRM render node
+        env:
+          DRIVER: ${{ matrix.driver }}
+        run: |
+          if node tooling/tools/function-benchmark/run.ts --driver "$DRIVER" --probe; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            if [[ "$status" != 3 ]]; then exit "$status"; fi
+          fi
+      - name: Check out PR head
+        if: steps.probe.outputs.available == 'true'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: ${{ needs.resolve.outputs.head_repository }}
+          ref: ${{ needs.resolve.outputs.head }}
+          path: head
+          persist-credentials: false
+      - name: Check out comparison base
+        if: steps.probe.outputs.available == 'true'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ needs.resolve.outputs.base }}
+          path: base
+          persist-credentials: false
+      - if: steps.probe.outputs.available == 'true'
+        uses: ./tooling/.github/actions/function-benchmark-deps
+      - name: Compare per-function native DRM timings
+        if: steps.probe.outputs.available == 'true'
+        continue-on-error: true
+        env:
+          DRIVER: ${{ matrix.driver }}
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y weston
+          export XDG_RUNTIME_DIR
+          XDG_RUNTIME_DIR="$(mktemp -d "$RUNNER_TEMP/opendx-wayland.XXXXXX")"
+          export WAYLAND_DISPLAY=opendx-benchmark
+          weston -B headless --use-gl --width=1024 --height=768 -S "$WAYLAND_DISPLAY" \
+            --no-config --idle-time=0 --log="$XDG_RUNTIME_DIR/weston.log" &
+          compositor=$!
+          trap 'kill "$compositor" 2>/dev/null || true' EXIT
+          for attempt in {1..100}; do
+            [[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]] && break
+            sleep 0.1
+          done
+          if [[ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]]; then
+            cat "$XDG_RUNTIME_DIR/weston.log"
+            exit 1
+          fi
+          node tooling/tools/function-benchmark/run.ts --source head --base-source base --driver "$DRIVER" \
+            --output "$RUNNER_TEMP/directx-$DRIVER-latency.txt"
+      - name: Upload sorted GPU report
+        if: ${{ !cancelled() && steps.probe.outputs.available == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: directx-${{ matrix.driver }}-latency
+          path: ${{ runner.temp }}/directx-${{ matrix.driver }}-latency.txt
+          if-no-files-found: ignore

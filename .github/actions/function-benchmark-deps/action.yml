@@ -1,0 +1,37 @@
+name: Set up OpenDX function benchmark
+description: Install the native build dependencies and a compatible CPU shader compiler
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get update
+        sudo apt-get install -y bison clang cmake flex g++ libdrm-dev libgtk-4-dev libvulkan-dev \
+          make pkg-config python3 spirv-headers
+
+        # Ubuntu's packaged shader library can be older than OpenDX's required ABI.
+        if pkg-config --exists 'libvkd3d-shader >= 1.11'; then
+          exit 0
+        fi
+        # The upstream release uses widl and Perl JSON to generate build inputs.
+        sudo apt-get install -y --no-install-recommends libjson-perl wine64-tools
+
+        deps="$(mktemp -d "$RUNNER_TEMP/opendx-benchmark-deps.XXXXXX")"
+        archive="$deps/vkd3d-2.0.tar.xz"
+        curl --fail --silent --show-error --location --retry 3 \
+          https://dl.winehq.org/vkd3d/source/vkd3d-2.0.tar.xz -o "$archive"
+        echo "9ad29bb236808186a47ec66e853b21e6fca59b9dc62a9474b05d5e3eda2710ef  $archive" | sha256sum -c -
+        tar -xJf "$archive" -C "$deps"
+        cd "$deps/vkd3d-2.0"
+        # Only the position-independent CPU shader archive is linked into OpenDX.
+        ./configure --prefix="$deps/install" --libdir="$deps/install/lib" --disable-tests \
+          --disable-demos --disable-shared --enable-static --with-pic --without-opengl --without-spirv-tools \
+          CFLAGS="-O2 -fPIC"
+        make include/private/vkd3d_version.h
+        make -j2 libvkd3d-shader.la
+        make install-libLTLIBRARIES lib_LTLIBRARIES=libvkd3d-shader.la
+        make install-nodist_pkgconfigDATA install-pkgincludeHEADERS
+        PKG_CONFIG_PATH="$deps/install/lib/pkgconfig" pkg-config --atleast-version=1.11 libvkd3d-shader
+        echo "PKG_CONFIG_PATH=$deps/install/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
+        echo "OPENDX_SHADER_ARCHIVE=$deps/install/lib/libvkd3d-shader.a" >> "$GITHUB_ENV"

@@ -4,6 +4,60 @@ Measure each build through its normal rendering and presentation paths. Match
 the workload, adapter, compositor and presentation settings across runs, and
 use DRM counters to verify the path selected by OpenDX.
 
+## DirectX calls in pull requests
+
+The function benchmark builds Release binaries and discovers public exports
+and COM methods from the native libraries and SDK headers. It measures all
+runnable CPU scenarios by default. A method without a valid scenario appears
+as `pending` in the inventory. Add timed calls to the fixtures under
+`tools/function-benchmark/fixtures` when their inputs and output checks are known.
+
+```sh
+node tools/function-benchmark/run.ts
+node tools/function-benchmark/run.ts --list
+node tools/function-benchmark/run.ts --only 'd3dcompiler:*' --only 'dxgi:CreateDXGIFactory1'
+node tools/function-benchmark/run.ts --base-source ../OpenDX-base --only 'd3dcompiler:D3DCompile'
+node tools/function-benchmark/run.ts --output directx-latency.txt
+```
+
+Use Node.js 24+, Clang, CMake, GNU binutils and the regular OpenDX dependencies.
+The D3DCompiler and D3D12 scenarios require `libvkd3d-shader` 1.11 or newer.
+Use `--build PATH --no-build` with an existing Release build to skip rebuilding.
+For a comparison, `--base-build PATH` can specify a separate existing build.
+To run the GPU scenarios in a Wayland session, pass `--driver xe` or another
+supported driver. Set `OPENDX_DRM_DEVICE` to select a specific render node.
+
+The Actions log reports base and head medians, p95s and deltas in milliseconds.
+Use `--output PATH` to save the function results as text in ascending order
+of head median latency. Rows without a head measurement appear last. The
+terminal still prints each function when it finishes. Actions also uploads
+the sorted report as `directx-cpu-latency` for CPU and
+`directx-<driver>-latency` for each measured GPU runner.
+It flags a regression or improvement when the direction agrees across all
+three paired rounds and the difference exceeds 5% and the measured noise floor.
+An asynchronous API's time ends when it returns. GPU fixture teardown or a
+Direct3D fence checks GPU completion separately. A stub, failed fixture, or
+missing backend produces a status without a comparison.
+The windowed GPU scenarios use a 640×480 target and one frame per sample.
+
+The CPU benchmark runs on GitHub's standard runner for PRs to `main` and for
+each push to `main`. PRs use the PR's base SHA. Pushes compare `main` before
+and after the push, with one report even when a push contains multiple
+commits. Keep the benchmark checks optional in branch protection. To enable GPU jobs, add
+compatible Ubuntu 24.04 or newer larger runners to the `opendx-github-gpu` runner group and
+set the Actions repository variable `OPENDX_GPU_RUNNERS` to a JSON object
+mapping each driver (`xe`, `i915`, `amdgpu`, or `nouveau`) to its configured
+runner name. An unset variable or `{}` leaves all GPU jobs disabled. With a
+mapping, internal PRs run automatically. Use the GPU workflow's **Run workflow**
+control on `main` with a PR number and reviewed head SHA for a fork.
+
+GitHub Team or Enterprise Cloud is required for the
+[GPU larger runners](https://docs.github.com/en/actions/reference/runners/larger-runners).
+The documented Tesla T4 uses TU104 and the current OpenDX Nouveau path requires
+TU106. The current catalog leaves the GPU matrix empty. Each configured runner
+must expose a render node bound to its driver and pass the native submission
+checks before the workflow can publish GPU timings.
+
 ## Direct3D 12 cube
 
 Build the Linux and Windows versions from the same source. Use both `OPENDX_SAMPLE_SIZE=640x480` and `OPENDX_SAMPLE_SIZE=1280x720` with `OPENDX_SAMPLE_BENCHMARK=1`. Use a windowed desktop with room for the full client area and decorations. On Linux, run OpenDX and Wine separately in the same Weston session and alternate their order between rounds. Enable `OPENDX_DRM_STATS=1` for OpenDX. For Wine, set `VKD3D_SWAPCHAIN_PRESENT_MODE=IMMEDIATE` and verify the selected GPU and present mode in its logs. [Cube build instructions](./tests/d3d12cube/README.md)
