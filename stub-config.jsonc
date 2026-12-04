@@ -2,6 +2,10 @@
   // Stub methods generator config. Each driver array defines a folder and lists
   // its GPU generations in inheritance order. A `generic` folder will also be
   // created with the contract every implementation must follow.
+
+  // order here is IMPORTANT, as the first driver in the list will be used as the
+  // default for stub generation. and the last driver in the list will search
+  // retroactively for any missing methods in the other drivers.
   "wine_prefix": "/home/eduardo/.wine",
   "drivers": {
     "i915": [
