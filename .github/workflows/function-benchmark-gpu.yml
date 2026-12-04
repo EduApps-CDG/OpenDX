@@ -149,6 +149,8 @@ jobs:
           persist-credentials: false
       - if: steps.probe.outputs.available == 'true'
         uses: ./tooling/.github/actions/function-benchmark-deps
+        with:
+          wayland: "true"
       - name: Compare per-function native DRM timings
         if: steps.probe.outputs.available == 'true'
         continue-on-error: true
@@ -156,7 +158,6 @@ jobs:
           DRIVER: ${{ matrix.driver }}
         run: |
           set -euo pipefail
-          sudo apt-get install -y weston
           export XDG_RUNTIME_DIR
           XDG_RUNTIME_DIR="$(mktemp -d "$RUNNER_TEMP/opendx-wayland.XXXXXX")"
           export WAYLAND_DISPLAY=opendx-benchmark

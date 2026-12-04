@@ -1,21 +1,76 @@
 name: Set up OpenDX function benchmark
 description: Install the native build dependencies and a compatible CPU shader compiler
+inputs:
+  cache:
+    description: Restore and save the CPU shader build and install the compiler cache tools
+    default: "false"
+  wayland:
+    description: Install Weston for the native GPU scenarios
+    default: "false"
 runs:
   using: composite
   steps:
+    - id: platform
+      if: inputs.cache == 'true'
+      shell: bash
+      run: |
+        # Keep native shader archives separate across Ubuntu releases.
+        source /etc/os-release
+        echo "id=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+    - name: Cache the CPU shader library
+      if: inputs.cache == 'true'
+      uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+      with:
+        path: ${{ runner.temp }}/opendx-vkd3d-shader
+        key: opendx-shader-vkd3d-2.0-r1-${{ runner.arch }}-${{ steps.platform.outputs.id }}
     - shell: bash
+      env:
+        CACHE_BUILD: ${{ inputs.cache }}
+        WITH_WAYLAND: ${{ inputs.wayland }}
       run: |
         set -euo pipefail
-        sudo apt-get update
-        sudo apt-get install -y bison clang cmake flex g++ libdrm-dev libgtk-4-dev libvulkan-dev \
-          make pkg-config python3 spirv-headers
+
+        apt_updated=false
+        # Install only missing packages and refresh package indexes once when needed.
+        install_missing() {
+          local package
+          local -a missing=()
+          for package in "$@"; do
+            if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" != installed ]]; then
+              missing+=("$package")
+            fi
+          done
+          if (( ${#missing[@]} == 0 )); then return; fi
+          if [[ "$apt_updated" == false ]]; then
+            sudo apt-get update
+            apt_updated=true
+          fi
+          sudo apt-get install -y --no-install-recommends "${missing[@]}"
+        }
+
+        tools=(clang cmake g++ libdrm-dev libgtk-4-dev make pkg-config python3)
+        if [[ "$CACHE_BUILD" == true ]]; then tools+=(ccache ninja-build); fi
+        if [[ "$WITH_WAYLAND" == true ]]; then tools+=(weston); fi
+        install_missing "${tools[@]}"
 
         # Ubuntu's packaged shader library can be older than OpenDX's required ABI.
         if pkg-config --exists 'libvkd3d-shader >= 1.11'; then
           exit 0
         fi
-        # The upstream release uses widl and Perl JSON to generate build inputs.
-        sudo apt-get install -y --no-install-recommends libjson-perl wine64-tools
+        prefix="$RUNNER_TEMP/opendx-vkd3d-shader"
+        shader_pkgconfig="$prefix/lib/pkgconfig"
+        use_shader_archive() {
+          echo "PKG_CONFIG_PATH=$shader_pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
+          echo "OPENDX_SHADER_ARCHIVE=$prefix/lib/libvkd3d-shader.a" >> "$GITHUB_ENV"
+        }
+        # A compatible cached archive avoids installing the shader's build dependencies.
+        if [[ -s "$prefix/lib/libvkd3d-shader.a" && -s "$prefix/include/vkd3d/vkd3d_shader.h" ]] &&
+          [[ "$(PKG_CONFIG_PATH="$shader_pkgconfig" pkg-config --variable=prefix libvkd3d-shader)" == "$prefix" ]]; then
+          echo "Using cached vkd3d-shader"
+          use_shader_archive
+          exit 0
+        fi
+        install_missing bison flex libjson-perl libvulkan-dev spirv-headers wine64-tools
 
         deps="$(mktemp -d "$RUNNER_TEMP/opendx-benchmark-deps.XXXXXX")"
         archive="$deps/vkd3d-2.0.tar.xz"
@@ -25,13 +80,12 @@ runs:
         tar -xJf "$archive" -C "$deps"
         cd "$deps/vkd3d-2.0"
         # Only the position-independent CPU shader archive is linked into OpenDX.
-        ./configure --prefix="$deps/install" --libdir="$deps/install/lib" --disable-tests \
+        ./configure --prefix="$prefix" --libdir="$prefix/lib" --disable-tests \
           --disable-demos --disable-shared --enable-static --with-pic --without-opengl --without-spirv-tools \
           CFLAGS="-O2 -fPIC"
         make include/private/vkd3d_version.h
-        make -j2 libvkd3d-shader.la
+        make -j"$(nproc)" libvkd3d-shader.la
         make install-libLTLIBRARIES lib_LTLIBRARIES=libvkd3d-shader.la
         make install-nodist_pkgconfigDATA install-pkgincludeHEADERS
-        PKG_CONFIG_PATH="$deps/install/lib/pkgconfig" pkg-config --atleast-version=1.11 libvkd3d-shader
-        echo "PKG_CONFIG_PATH=$deps/install/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
-        echo "OPENDX_SHADER_ARCHIVE=$deps/install/lib/libvkd3d-shader.a" >> "$GITHUB_ENV"
+        PKG_CONFIG_PATH="$shader_pkgconfig" pkg-config --atleast-version=1.11 libvkd3d-shader
+        use_shader_archive

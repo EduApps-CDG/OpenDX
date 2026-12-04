@@ -43,7 +43,10 @@ The windowed GPU scenarios use a 640×480 target and one frame per sample.
 The CPU benchmark runs on GitHub's standard runner for PRs to `main` and for
 each push to `main`. PRs use the PR's base SHA. Pushes compare `main` before
 and after the push, with one report even when a push contains multiple
-commits. Keep the benchmark checks optional in branch protection. To enable GPU jobs, add
+commits. The workflow caches the CPU shader archive and compiler outputs.
+The benchmark builds the native libraries it needs and keeps each revision
+in its own Release build directory. Keep the checks optional in branch
+protection. To enable GPU jobs, add
 compatible Ubuntu 24.04 or newer larger runners to the `opendx-github-gpu` runner group and
 set the Actions repository variable `OPENDX_GPU_RUNNERS` to a JSON object
 mapping each driver (`xe`, `i915`, `amdgpu`, or `nouveau`) to its configured

@@ -34,9 +34,9 @@ type ReportRow = { line: string; median: number };
 const clang = process.env.OPENDX_STUB_CLANG ?? "clang++";
 
 /** Runs a build or inspection command without a shell. */
-function command(program: string, args: string[], quiet = false): string {
+function command(program: string, args: string[], quiet = false, env = process.env): string {
     return execFileSync(program, args, {
-        encoding: "utf8", stdio: quiet ? ["ignore", "pipe", "inherit"] : "inherit",
+        env, encoding: "utf8", stdio: quiet ? ["ignore", "pipe", "inherit"] : "inherit",
     }) ?? "";
 }
 
@@ -45,12 +45,44 @@ function libraryDirectory(revision: Revision): string {
     return join(revision.build, "opendx/lib");
 }
 
-/** Configures and builds the checkout in Release mode without installing OpenDX. */
-function build(revision: Revision): void {
+/** Lists libraries whose public headers can contribute DirectX API entries. */
+function publicModules(source: string): string[] {
+    const libs = join(source, "libs");
+    return readdirSync(libs, { withFileTypes: true })
+        .filter(entry => entry.isDirectory() && entry.name !== "opendx" &&
+            headersIn(join(libs, entry.name, "api")).length > 0)
+        .map(entry => entry.name).sort();
+}
+
+/** Configures and builds only the shared libraries needed for the benchmark. */
+function build(revision: Revision, driver?: Driver): void {
     const shader = process.env.OPENDX_SHADER_ARCHIVE;
+    const api = join(revision.build, ".cmake/api/v1");
+    mkdirSync(join(api, "query"), { recursive: true });
+    writeFileSync(join(api, "query/codemodel-v2"), "");
+    // CMake 4 can emit matching unity sources across the base and head checkouts.
+    const cached = process.env.CMAKE_CXX_COMPILER_LAUNCHER === "ccache";
+    const version = cached ? command("cmake", ["--version"], true).match(/^cmake version (\d+)\./) : null;
+    const relocatable = version && Number(version[1]) >= 4;
     command("cmake", ["-S", revision.source, "-B", revision.build, "-DCMAKE_BUILD_TYPE=Release",
+        ...(relocatable ? ["-DCMAKE_UNITY_BUILD_RELOCATABLE=ON"] : []),
         ...(shader ? [`-DOPENDX_SHADER_ARCHIVE=${shader}`] : [])]);
-    command("cmake", ["--build", revision.build, "--parallel", String(Math.min(availableParallelism(), 4))]);
+
+    // Read the configured targets so optional libraries can be absent on either revision.
+    const reply = join(api, "reply");
+    const indexName = readdirSync(reply).filter(name => /^index-.*\.json$/.test(name)).sort().at(-1);
+    if (!indexName) throw new Error("CMake did not generate a codemodel index");
+    const index = JSON.parse(readFileSync(join(reply, indexName), "utf8"));
+    const model = JSON.parse(readFileSync(join(reply, index.reply["codemodel-v2"].jsonFile), "utf8"));
+    const config = model.configurations.find((item: { name: string }) => item.name === "Release") ?? model.configurations[0];
+    const targets = new Set<string>(config.targets.map((target: { name: string }) => target.name));
+    const required = ["opendx", ...publicModules(revision.source), ...(driver ? [`d3d9_${driver}`] : [])];
+    const available = required.filter(target => targets.has(target));
+    // Avoid falling back to the full build if the native targets are absent.
+    if (!available.length) throw new Error("No native benchmark libraries were configured");
+    const env = { ...process.env, CCACHE_BASEDIR: process.env.CCACHE_BASEDIR || revision.source };
+    command("cmake", ["--build", revision.build, "--config", "Release", "--parallel", String(Math.min(availableParallelism(), 4)),
+        "--target", ...available], false, env);
 }
 
 /** Finds exported function names in the native ELF, including C++-mangled D3D9 exports. */
@@ -67,9 +99,7 @@ function exportedNames(file: string): string[] {
 /** Discovers public DirectX functions and COM methods with their typed signatures. */
 function inventory(revision: Revision): void {
     const libs = join(revision.source, "libs");
-    const modules = readdirSync(libs, { withFileTypes: true })
-        .filter(entry => entry.isDirectory() && entry.name !== "opendx")
-        .map(entry => entry.name).sort();
+    const modules = publicModules(revision.source);
     const apiDirs = modules.map(module => join(libs, module, "api"));
     const args = sdkArguments(revision.source, [...apiDirs, join(libs, "opendx/api")]);
     for (const [index, module] of modules.entries()) {
@@ -310,7 +340,7 @@ export default function main(args: string[]): number {
         const revisionLine = `Revision ${current === head ? "head" : "base"}: ${sha}${dirty ? " (modified)" : ""} (${current.source})`;
         console.log(revisionLine);
         heading.push(revisionLine);
-        if (!values["no-build"]) build(current);
+        if (!values["no-build"]) build(current, gpu?.driver);
         if (!existsSync(libraryDirectory(current))) throw new Error(`native library directory missing: ${current.build}`);
         inventory(current);
     }

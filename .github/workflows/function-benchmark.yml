@@ -34,11 +34,27 @@ jobs:
         with:
           node-version: "24"
       - uses: ./head/.github/actions/function-benchmark-deps
+        with:
+          cache: "true"
+      - name: Cache OpenDX compiler outputs
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/opendx-ccache
+          key: opendx-ccache-v1-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: opendx-ccache-v1-${{ runner.arch }}-
       - name: Compare per-function CPU timings
         env:
           GPU_RUNNERS: ${{ vars.OPENDX_GPU_RUNNERS }}
           BASE_CHECKOUT: ${{ steps.base.outcome }}
+          CCACHE_DIR: ${{ runner.temp }}/opendx-ccache
+          CCACHE_COMPILERCHECK: content
+          CCACHE_MAXSIZE: 200M
+          CMAKE_GENERATOR: Ninja
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
+          ccache --zero-stats
+          trap 'ccache --show-stats' EXIT
           if [[ -z "$GPU_RUNNERS" || "$GPU_RUNNERS" == '{}' ]]; then
             echo "GPU disabled. No GitHub-hosted GPU runners configured."
           fi
