@@ -3,6 +3,8 @@
 #if defined(OPENDX_WINE) && defined(OPENDX_WINE_D3D9)
 
 #include "frame.hpp"
+#include "../d3d9/device_backend.hpp"
+#include "../opendx/gpu/adapter.hpp"
 #include <d3d9.h>
 #include <opendx.h>
 
@@ -18,6 +20,8 @@ extern "C" HRESULT odx_create_xe_device(int, D3DDEVTYPE, HWND, DWORD, D3DPRESENT
 extern "C" HRESULT odx_create_i915_device(int, D3DDEVTYPE, HWND, DWORD, D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
 #endif
 
+static_assert(ODX_D3D9_MAX_TEXTURE_DIMENSION == d3d9MaxTextureDimension);
+
 /** Initializes the DRM inventory once without creating a GTK application. */
 OpenDX& wineRuntime() {
     static OpenDX instance;
@@ -25,6 +29,28 @@ OpenDX& wineRuntime() {
 }
 
 namespace {
+
+struct AdapterInventory {
+    uint64_t renderMask{};
+    uint32_t count{};
+};
+
+/** Captures the fixed Wine adapter list and probes the Intel render encoders once. */
+AdapterInventory detectAdapters() {
+    AdapterInventory inventory;
+    // The OpenDX inventory is compact and bounded by the DRM enumeration capacity.
+    for (; inventory.count < 64; ++inventory.count) {
+        const auto device = wineRuntime().getDevice(inventory.count);
+        // An absent descriptor marks the end of the list.
+        if (device.fd < 0) break;
+        odx::gpu::Adapter adapter{};
+        // A copy-only adapter cannot expose the triangle and sampler capabilities.
+        if (odx::gpu::detectIntelAdapter(device.fd, adapter) && adapter.encoder != odx::gpu::Encoder::cpu) {
+            inventory.renderMask |= UINT64_C(1) << inventory.count;
+        }
+    }
+    return inventory;
+}
 
 struct Device {
     odx::wine::Frame frame;
@@ -186,10 +212,14 @@ HRESULT dispatch(odx_wine_d3d9& call) {
     auto* texture = decode<Texture>(call.object);
 
     switch (call.operation) {
-        case ODX_D3D9_ADAPTER_COUNT:
-            // The OpenDX inventory has no holes. Keep the ordinal consistent with getDevice.
-            while (wineRuntime().getDevice(static_cast<int>(call.returned)).fd >= 0) ++call.returned;
+        case ODX_D3D9_ADAPTERS: {
+            static const auto inventory = detectAdapters();
+            // Keep the count in the original field for existing Wine clients.
+            call.returned = inventory.count;
+            call.argument[0] = uint32_t(inventory.renderMask);
+            call.argument[1] = uint32_t(inventory.renderMask >> 32);
             return D3D_OK;
+        }
         case ODX_D3D9_CREATE: return create(call);
         case ODX_D3D9_RELEASE:
             device->native->Release();

@@ -15,6 +15,8 @@ __declspec(dllimport) LONG __cdecl OpenDXUnixCall(unsigned int code, void *argum
 struct factory {
     IDirect3D9 api;
     LONG refs;
+    uint32_t render_adapters[2];
+    UINT adapter_count;
 };
 
 struct device {
@@ -25,6 +27,8 @@ struct device {
     D3DFORMAT backbuffer_format;
     uint64_t native;
     IDirect3D9 *parent;
+    UINT adapter;
+    BOOL render_caps;
     HWND window;
     void *pixels;
     UINT width, height;
@@ -108,9 +112,58 @@ static ULONG WINAPI factory_Release(IDirect3D9 *self)
 /** Reports the same adapter ordinals used by device creation. */
 static UINT WINAPI factory_GetAdapterCount(IDirect3D9 *self)
 {
-    (void)self;
-    struct odx_wine_d3d9 call = {.operation = ODX_D3D9_ADAPTER_COUNT};
-    return SUCCEEDED(dispatch(&call)) ? (UINT)call.returned : 0;
+    return ((const struct factory *)self)->adapter_count;
+}
+
+/** Identifies adapters with the validated hardware triangle and sampler pipeline. */
+static BOOL has_render_caps(const struct factory *factory, UINT ordinal)
+{
+    return factory->render_adapters[ordinal / 32] & (UINT32_C(1) << (ordinal % 32));
+}
+
+/** Copies the conservative capabilities of the fixed-function Intel render pipeline. */
+static void write_render_caps(UINT adapter, D3DCAPS9 *output)
+{
+    static const D3DCAPS9 caps = {
+        .DeviceType = D3DDEVTYPE_HAL,
+        .PresentationIntervals = D3DPRESENT_INTERVAL_IMMEDIATE,
+        .DevCaps = D3DDEVCAPS_HWRASTERIZATION | D3DDEVCAPS_DRAWPRIMTLVERTEX,
+        .PrimitiveMiscCaps = D3DPMISCCAPS_CULLNONE | D3DPMISCCAPS_CULLCW | D3DPMISCCAPS_CULLCCW,
+        .RasterCaps = D3DPRASTERCAPS_ZTEST,
+        .ZCmpCaps = D3DPCMPCAPS_LESSEQUAL,
+        .ShadeCaps = D3DPSHADECAPS_COLORGOURAUDRGB,
+        .TextureCaps = D3DPTEXTURECAPS_PERSPECTIVE | D3DPTEXTURECAPS_ALPHA,
+        .TextureFilterCaps = D3DPTFILTERCAPS_MINFPOINT | D3DPTFILTERCAPS_MINFLINEAR |
+                             D3DPTFILTERCAPS_MAGFPOINT | D3DPTFILTERCAPS_MAGFLINEAR,
+        .TextureAddressCaps = D3DPTADDRESSCAPS_WRAP | D3DPTADDRESSCAPS_CLAMP | D3DPTADDRESSCAPS_INDEPENDENTUV,
+        .MaxTextureWidth = ODX_D3D9_MAX_TEXTURE_DIMENSION,
+        .MaxTextureHeight = ODX_D3D9_MAX_TEXTURE_DIMENSION,
+        .MaxTextureAspectRatio = ODX_D3D9_MAX_TEXTURE_DIMENSION,
+        // The current pipeline uses one fixed-function stage with no application shaders.
+        .FVFCaps = 1,
+        .TextureOpCaps = D3DTEXOPCAPS_SELECTARG1 | D3DTEXOPCAPS_MODULATE,
+        .MaxTextureBlendStages = 1,
+        .MaxSimultaneousTextures = 1,
+        .MaxPrimitiveCount = UINT32_MAX / 3,
+        .NumberOfAdaptersInGroup = 1,
+        .NumSimultaneousRTs = 1,
+    };
+    // Keep this fixed-size copy in the PE module on the first call as well.
+    __builtin_memcpy_inline(output, &caps, sizeof(caps));
+    output->AdapterOrdinal = adapter;
+    output->MasterAdapterOrdinal = adapter;
+}
+
+/** Reports the capabilities of a supported HAL adapter before device creation. */
+static HRESULT WINAPI factory_GetDeviceCaps(IDirect3D9 *self, UINT adapter, D3DDEVTYPE type, D3DCAPS9 *output)
+{
+    const struct factory *factory = (const struct factory *)self;
+    // Adapter ordinals always refer to the same inventory as GetAdapterCount.
+    if (!output || adapter >= factory->adapter_count) return D3DERR_INVALIDCALL;
+    // The Wine bridge exposes the hardware pipeline only on supported Intel adapters.
+    if (type != D3DDEVTYPE_HAL || !has_render_caps(factory, adapter)) return D3DERR_NOTAVAILABLE;
+    write_render_caps(adapter, output);
+    return D3D_OK;
 }
 
 /** Translates PE presentation parameters without exposing the Wine HWND to GTK. */
@@ -179,6 +232,9 @@ static HRESULT WINAPI factory_CreateDevice(IDirect3D9 *self, UINT adapter, D3DDE
     device->backbuffer_format = parameters.format;
     device->native = call.returned;
     device->parent = self;
+    device->adapter = adapter;
+    device->render_caps = adapter < ((const struct factory *)self)->adapter_count &&
+        has_render_caps((const struct factory *)self, adapter);
     factory_AddRef(self);
     device->window = window;
     device->width = parameters.width;
@@ -311,6 +367,23 @@ static HRESULT WINAPI device_GetDirect3D(IDirect3DDevice9 *self, IDirect3D9 **ou
     if (!output) return D3DERR_INVALIDCALL;
     *output = ((struct device *)self)->parent;
     factory_AddRef(*output);
+    return D3D_OK;
+}
+
+/** Returns this device's capabilities without reprobing the GPU. */
+static HRESULT WINAPI device_GetDeviceCaps(IDirect3DDevice9 *self, D3DCAPS9 *output)
+{
+    // The capability structure is caller-owned.
+    if (!output) return D3DERR_INVALIDCALL;
+    const struct device *device = (const struct device *)self;
+    // A Xe copy-only device can present clears but exposes no triangle or sampler features.
+    if (!device->render_caps) {
+        *output = (D3DCAPS9){.DeviceType = D3DDEVTYPE_HAL, .AdapterOrdinal = device->adapter,
+            .MasterAdapterOrdinal = device->adapter, .NumberOfAdaptersInGroup = 1,
+            .PresentationIntervals = D3DPRESENT_INTERVAL_IMMEDIATE, .NumSimultaneousRTs = 1};
+        return D3D_OK;
+    }
+    write_render_caps(device->adapter, output);
     return D3D_OK;
 }
 
@@ -681,11 +754,17 @@ IDirect3D9 *WINAPI Direct3DCreate9(UINT version)
     uint32_t protocol = 0;
     // A failed startup must never appear as a valid D3D9 implementation.
     if (OpenDXUnixCall(ODX_WINE_PROBE, &protocol) || protocol != ODX_WINE_PROTOCOL) return NULL;
+    struct odx_wine_d3d9 adapters = {.operation = ODX_D3D9_ADAPTERS};
+    // Cache the host inventory so capability queries need no PE-to-Unix call.
+    if (FAILED(dispatch(&adapters))) return NULL;
     struct factory *factory = HeapAlloc(GetProcessHeap(), 0, sizeof(*factory));
     // The factory wraps adapter discovery and device creation.
     if (!factory) return NULL;
     factory->api.lpVtbl = &factory_vtable;
     factory->refs = 1;
+    factory->adapter_count = (UINT)adapters.returned;
+    factory->render_adapters[0] = adapters.argument[0];
+    factory->render_adapters[1] = adapters.argument[1];
     return &factory->api;
 }
 #endif
