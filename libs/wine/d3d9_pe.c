@@ -1,6 +1,8 @@
 #define CINTERFACE
 #define COBJMACROS
 #include <d3d9.h>
+#include <stddef.h>
+#include <stdatomic.h>
 #include <string.h>
 
 #include "protocol.h"
@@ -17,7 +19,10 @@ struct factory {
 
 struct device {
     IDirect3DDevice9 api;
-    LONG refs;
+    IDirect3DSurface9 backbuffer;
+    // Keep device references in the low half and backbuffer references in the high half.
+    _Alignas(8) _Atomic uint64_t refs;
+    D3DFORMAT backbuffer_format;
     uint64_t native;
     IDirect3D9 *parent;
     HWND window;
@@ -38,6 +43,8 @@ struct texture {
 static IDirect3D9Vtbl factory_vtable;
 static IDirect3DDevice9Vtbl device_vtable;
 static IDirect3DTexture9Vtbl texture_vtable;
+static IDirect3DSurface9Vtbl backbuffer_vtable;
+static const uint64_t backbuffer_ref = UINT64_C(1) << 32;
 
 /** Calls the D3D9 backend and preserves its HRESULT. */
 static HRESULT dispatch(struct odx_wine_d3d9 *call)
@@ -58,7 +65,8 @@ static HRESULT query(void *self, LONG *refs, REFIID iid, void **output,
     for (unsigned index = 0; index < count; ++index) {
         // Return an owned reference to this wrapper's canonical pointer.
         if (!memcmp(iid, interfaces[index], sizeof(*iid))) {
-            InterlockedIncrement(refs);
+            // Wrappers with combined lifetimes retain their own reference after the lookup.
+            if (refs) InterlockedIncrement(refs);
             *output = self;
             return S_OK;
         }
@@ -72,6 +80,8 @@ static const GUID iid_device = {0xd0223b96, 0xbf7a, 0x43fd, {0x92, 0xbd, 0xa4, 0
 static const GUID iid_resource = {0x05eec05d, 0x8f7d, 0x4362, {0xb9, 0x9d, 0xd1, 0xba, 0xf3, 0x57, 0xc7, 0x04}};
 static const GUID iid_base_texture = {0x580ca87e, 0x1d3c, 0x4d54, {0x99, 0x1d, 0xb7, 0xd3, 0xe3, 0xc2, 0x98, 0xce}};
 static const GUID iid_texture = {0x85c31227, 0x3de5, 0x4f00, {0x9b, 0x3a, 0xf1, 0x1a, 0xc3, 0x8c, 0x18, 0xb5}};
+
+static const GUID iid_surface = {0x0cfbaf3a, 0x9ff6, 0x429a, {0x99, 0xb3, 0xa2, 0x79, 0x6a, 0xf8, 0xb8, 0x9b}};
 
 /** Exposes the supported Windows factory identities. */
 static HRESULT WINAPI factory_QueryInterface(IDirect3D9 *self, REFIID iid, void **output)
@@ -164,7 +174,9 @@ static HRESULT WINAPI factory_CreateDevice(IDirect3D9 *self, UINT adapter, D3DDE
         return result;
     }
     device->api.lpVtbl = &device_vtable;
-    device->refs = 1;
+    atomic_init(&device->refs, 1);
+    device->backbuffer.lpVtbl = &backbuffer_vtable;
+    device->backbuffer_format = parameters.format;
     device->native = call.returned;
     device->parent = self;
     factory_AddRef(self);
@@ -178,33 +190,118 @@ static HRESULT WINAPI factory_CreateDevice(IDirect3D9 *self, UINT adapter, D3DDE
     return result;
 }
 
+/** Retains one PE reference to the owning Unix device. */
+static ULONG WINAPI device_AddRef(IDirect3DDevice9 *self)
+{
+    struct device *device = (struct device *)self;
+    const uint64_t refs = atomic_fetch_add_explicit(&device->refs, 1, memory_order_relaxed) + 1;
+    return (ULONG)refs + (refs >= backbuffer_ref);
+}
+
 /** Exposes the supported Windows device identities. */
 static HRESULT WINAPI device_QueryInterface(IDirect3DDevice9 *self, REFIID iid, void **output)
 {
     const GUID *interfaces[] = {&iid_unknown, &iid_device};
-    return query(self, &((struct device *)self)->refs, iid, output, interfaces, 2);
+    const HRESULT result = query(self, NULL, iid, output, interfaces, 2);
+    // A successful identity lookup transfers one device reference.
+    if (SUCCEEDED(result)) device_AddRef(self);
+    return result;
 }
 
-/** Retains one PE reference to the owning Unix device. */
-static ULONG WINAPI device_AddRef(IDirect3DDevice9 *self)
+/** Destroys the shared DRM device and frame after the final device or surface reference. */
+static void release_device(struct device *device)
 {
-    return InterlockedIncrement(&((struct device *)self)->refs);
+    // The wrapper owns exactly one Unix reference throughout its lifetime.
+    struct odx_wine_d3d9 call = {.object = device->native, .operation = ODX_D3D9_RELEASE};
+    dispatch(&call);
+    factory_Release(device->parent);
+    HeapFree(GetProcessHeap(), 0, device->pixels);
+    HeapFree(GetProcessHeap(), 0, device);
 }
 
-/** Destroys the shared DRM device and frame when the final PE owner releases it. */
+/** Drops one PE device reference, keeping live surfaces valid. */
 static ULONG WINAPI device_Release(IDirect3DDevice9 *self)
 {
     struct device *device = (struct device *)self;
-    ULONG count = InterlockedDecrement(&device->refs);
-    // The wrapper owns exactly one Unix reference throughout its lifetime.
-    if (!count) {
-        struct odx_wine_d3d9 call = {.object = device->native, .operation = ODX_D3D9_RELEASE};
-        dispatch(&call);
-        factory_Release(device->parent);
-        HeapFree(GetProcessHeap(), 0, device->pixels);
-        HeapFree(GetProcessHeap(), 0, device);
-    }
-    return count;
+    const uint64_t refs = atomic_fetch_sub_explicit(&device->refs, 1, memory_order_acq_rel) - 1;
+    // Only one release can observe both counts reaching zero.
+    if (!refs) release_device(device);
+    return (ULONG)refs + (refs >= backbuffer_ref);
+}
+
+/** Locates the device that owns the embedded backbuffer wrapper. */
+static struct device *backbuffer_device(IDirect3DSurface9 *self)
+{
+    return (struct device *)((char *)self - offsetof(struct device, backbuffer));
+}
+
+/** Adds a surface reference that also keeps its owning device alive. */
+static ULONG WINAPI backbuffer_AddRef(IDirect3DSurface9 *self)
+{
+    struct device *device = backbuffer_device(self);
+    const uint64_t refs = atomic_fetch_add_explicit(&device->refs, backbuffer_ref, memory_order_relaxed);
+    return (refs >> 32) + 1;
+}
+
+/** Drops a surface reference, releasing the device when both counts reach zero. */
+static ULONG WINAPI backbuffer_Release(IDirect3DSurface9 *self)
+{
+    struct device *device = backbuffer_device(self);
+    const uint64_t refs = atomic_fetch_sub_explicit(&device->refs, backbuffer_ref, memory_order_acq_rel) - backbuffer_ref;
+    // The embedded surface is freed with the device.
+    if (!refs) release_device(device);
+    return refs >> 32;
+}
+
+/** Exposes the canonical surface and resource identities. */
+static HRESULT WINAPI backbuffer_QueryInterface(IDirect3DSurface9 *self, REFIID iid, void **output)
+{
+    const GUID *interfaces[] = {&iid_unknown, &iid_resource, &iid_surface};
+    const HRESULT result = query(self, NULL, iid, output, interfaces, 3);
+    // A successful identity lookup transfers one surface reference.
+    if (SUCCEEDED(result)) backbuffer_AddRef(self);
+    return result;
+}
+
+/** Returns a caller-owned reference to the surface's original device. */
+static HRESULT WINAPI backbuffer_GetDevice(IDirect3DSurface9 *self, IDirect3DDevice9 **output)
+{
+    // The surface reference already keeps the device alive.
+    if (!output) return D3DERR_INVALIDCALL;
+    *output = &backbuffer_device(self)->api;
+    device_AddRef(*output);
+    return D3D_OK;
+}
+
+/** Identifies the backbuffer as a surface resource. */
+static D3DRESOURCETYPE WINAPI backbuffer_GetType(IDirect3DSurface9 *self)
+{
+    (void)self;
+    return D3DRTYPE_SURFACE;
+}
+
+/** Describes the implicit render target negotiated at device creation or reset. */
+static HRESULT WINAPI backbuffer_GetDesc(IDirect3DSurface9 *self, D3DSURFACE_DESC *output)
+{
+    // There is no description to return without a caller-provided destination.
+    if (!output) return D3DERR_INVALIDCALL;
+    const struct device *device = backbuffer_device(self);
+    *output = (D3DSURFACE_DESC){.Format = device->backbuffer_format, .Type = D3DRTYPE_SURFACE,
+        .Usage = D3DUSAGE_RENDERTARGET, .Pool = D3DPOOL_DEFAULT, .MultiSampleType = D3DMULTISAMPLE_NONE,
+        .Width = device->width, .Height = device->height};
+    return D3D_OK;
+}
+
+/** Returns the existing backbuffer of the single implicit, non-stereo swap chain. */
+static HRESULT WINAPI device_GetBackBuffer(IDirect3DDevice9 *self, UINT chain, UINT index,
+                                           D3DBACKBUFFER_TYPE type, IDirect3DSurface9 **output)
+{
+    // Only swap chain zero and its single mono backbuffer exist.
+    if (chain || index || type != D3DBACKBUFFER_TYPE_MONO || !output) return D3DERR_INVALIDCALL;
+    struct device *device = (struct device *)self;
+    atomic_fetch_add_explicit(&device->refs, backbuffer_ref, memory_order_relaxed);
+    *output = &device->backbuffer;
+    return D3D_OK;
 }
 
 /** Returns the retained D3D9 factory that created the device. */
@@ -223,6 +320,8 @@ static HRESULT WINAPI device_Reset(IDirect3DDevice9 *self, D3DPRESENT_PARAMETERS
     struct device *device = (struct device *)self;
     // The native swap chain stays associated with its original client.
     if (!p || (p->hDeviceWindow && p->hDeviceWindow != device->window)) return D3DERR_INVALIDCALL;
+    // The implicit render target must have no caller-owned references during Reset.
+    if (atomic_load_explicit(&device->refs, memory_order_acquire) >= backbuffer_ref) return D3DERR_INVALIDCALL;
     struct odx_wine_present_parameters parameters;
     HRESULT result = encode_parameters(p, device->window, &parameters);
     // Preserve the old chain on invalid dimensions or allocation failure.
