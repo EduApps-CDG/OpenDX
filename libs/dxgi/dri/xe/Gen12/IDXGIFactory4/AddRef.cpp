@@ -1,0 +1,14 @@
+#include "../declarations.hpp"
+#include <cstdio>
+
+namespace odx::dri::dxgi::xe::Gen12 {
+
+/** Implements IDXGIFactory4::AddRef through the shared native operation. */
+unsigned long WINAPI IDXGIFactory4Stub::AddRef(::odx::dri::NativeCall<unsigned long> native) {
+    // Use the supported native implementation without duplicating object state.
+    if (native) return native();
+    std::fputs("Method IDXGIFactory4::AddRef not implemented\n", stderr);
+    return {};
+}
+
+} // namespace odx::dri::dxgi::xe::Gen12

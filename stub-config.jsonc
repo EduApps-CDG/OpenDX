@@ -1,0 +1,39 @@
+{
+  // Stub methods generator config. Each driver array defines a folder and lists
+  // its GPU generations in inheritance order. A `generic` folder will also be
+  // created with the contract every implementation must follow.
+  "wine_prefix": "/home/eduardo/.wine",
+  "drivers": {
+    "i915": [
+      "SandyBridge",
+      "IvyBridge",
+      "Haswell",
+      "Broadwell",
+      "Skylake",
+      "CannonLake",
+      "IceLake",
+      "Gen12" // Starts with Tiger Lake, the first platform supported by xe.
+    ],
+    "xe": [
+      "Gen12",
+      "XeLpPlus",
+      "XeHpg",
+      "XeHpc",
+      "XeLpg",
+      "Xe2",
+      "Xe3",
+      "Xe3p"
+    ],
+    "amdgpu": [
+      "RDNA2", // Radeon RX 6000
+      "RDNA3", // Radeon RX 7000
+      "RDNA4" // Radeon RX 9000
+    ],
+    "nouveau": [
+      "Turing", // GeForce RTX 20
+      "Ampere", // GeForce RTX 30
+      "AdaLovelace", // GeForce RTX 40
+      "Blackwell" // GeForce RTX 50
+    ]
+  }
+}

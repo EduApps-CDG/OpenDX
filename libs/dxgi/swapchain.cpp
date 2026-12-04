@@ -1,3 +1,7 @@
+#include "../opendx/gpu/dri.hpp"
+#ifdef OPENDX_NATIVE_DRI
+#include "dri/dispatch.hpp"
+#endif
 #include "swapchain.hpp"
 #include "../opendx/gpu/dxgi_bridge.hpp"
 
@@ -11,8 +15,18 @@ using odx::gpu::Surface;
 using odx::gpu::SwapQueue;
 
 class FlipChain final : public IDXGISwapChain3 {
+#ifdef OPENDX_NATIVE_DRI
+    private:odx::dri::dxgi::generic::IDXGISwapChain3Contract* const driOperations;
+#endif
+
     /** Adopts the reference returned by the queue's private interface query. */
-    public:FlipChain(SwapQueue* queue, UINT flags) : queue(queue), creationFlags(flags) {}
+    public:FlipChain(SwapQueue* queue, UINT flags)
+#ifdef OPENDX_NATIVE_DRI
+        : driOperations(&odx::dri::dxgi::Dispatch<IDXGISwapChain3>::get(queue->driGeneration())),
+#else
+        :
+#endif
+          queue(queue), creationFlags(flags) {}
 
     /** Releases backbuffers and the queue that created them. */
     public:~FlipChain() {
@@ -36,82 +50,42 @@ class FlipChain final : public IDXGISwapChain3 {
         return makeBuffers(buffers, width, height);
     }
 
+#include "dri/generic/native/FlipChain.inc"
+
     /** Returns the requested native swap-chain interface and retains it. */
     public:HRESULT WINAPI QueryInterface(REFIID iid, void** output) override {
-        // Failed COM queries leave the output null.
-        if (!output) return E_POINTER;
-        *output = nullptr;
-        // Both supported swap-chain interfaces have the same SDK address.
-        if (!odx::gpu::matches(iid, odx::gpu::unknownId) && !odx::gpu::matches(iid, IDXGISwapChain1::interfaceId) &&
-            !odx::gpu::matches(iid, IDXGISwapChain3::interfaceId)) return E_NOINTERFACE;
-        *output = static_cast<IDXGISwapChain3*>(this);
-        AddRef();
-        return S_OK;
+        return ODX_DRI_CALL(*driOperations, QueryInterface, iid, output);
     }
 
     /** Retains the chain independently of any buffer references. */
-    public:ULONG WINAPI AddRef() override { return ++refs; }
+    public:ULONG WINAPI AddRef() override {
+        return ODX_DRI_CALL(*driOperations, AddRef);
+    }
 
     /** Drops a reference and destroys the chain on final release. */
     public:ULONG WINAPI Release() override {
-        const auto left = --refs;
-        // The window presenter is owned through the surface.
-        if (!left) delete this;
-        return left;
+        return ODX_DRI_CALL(*driOperations, Release);
     }
 
     /** Makes the submitted GPU image eligible for publication and flips the logical buffer. */
     public:HRESULT WINAPI Present(UINT interval, UINT flags) override {
-        // Immediate windowed flips accept tearing only when the chain opted in.
-        if (interval || (flags & ~DXGI_PRESENT_ALLOW_TEARING) ||
-            ((flags & DXGI_PRESENT_ALLOW_TEARING) && !(creationFlags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING))) {
-            return DXGI_ERROR_INVALID_CALL;
-        }
-        const auto result = surface->present();
-        // An unsuccessful present leaves the index unchanged.
-        if (FAILED(result)) return DXGI_ERROR_DEVICE_REMOVED;
-        selection->index = (selection->index + 1) % buffers.size();
-        return S_OK;
+        return ODX_DRI_CALL(*driOperations, Present, interval, flags);
     }
 
     /** Returns a caller-owned interface to one of the backbuffers. */
     public:HRESULT WINAPI GetBuffer(UINT slot, REFIID iid, void** output) override {
-        // Validate the index before accessing the resource array.
-        if (!output) return E_POINTER;
-        *output = nullptr;
-        // Only the allocated windowed buffers can be queried.
-        if (slot >= buffers.size()) return DXGI_ERROR_INVALID_CALL;
-        return buffers[slot]->QueryInterface(iid, output);
+        return ODX_DRI_CALL(*driOperations, GetBuffer, slot, iid, output);
     }
 
     /** Replaces all attachments atomically after checking outstanding external references. */
     public:HRESULT WINAPI ResizeBuffers(UINT count, UINT width, UINT height, DXGI_FORMAT format, UINT flags) override {
-        // Keep the initial flip configuration and its BGRA8 color format.
-        if ((count && count != buffers.size()) || !width || !height || flags != creationFlags ||
-            (format != DXGI_FORMAT_UNKNOWN && format != DXGI_FORMAT_B8G8R8A8_UNORM)) {
-            return DXGI_ERROR_INVALID_CALL;
-        }
-        // A DXGI buffer must be released by the caller before resizing.
-        for (auto* buffer : buffers) {
-            buffer->AddRef();
-            // Release returns the count including the chain's own reference.
-            if (buffer->Release() != 1) return DXGI_ERROR_INVALID_CALL;
-        }
-        Buffers replacement{};
-        auto result = makeBuffers(replacement, width, height);
-        // Leave all prior buffers valid if a replacement could not be acquired.
-        if (SUCCEEDED(result)) result = surface->resize(width, height);
-        // Either release the partially created replacements or retire the previous buffers.
-        if (SUCCEEDED(result)) {
-            std::swap(buffers, replacement);
-            selection->index = 0;
-        }
-        releaseBuffers(replacement);
-        return result;
+        return ODX_DRI_CALL(*driOperations, ResizeBuffers, count, width, height, format, flags);
     }
 
     /** Reports which logical resource the next frame should render. */
-    public:UINT WINAPI GetCurrentBackBufferIndex() override { return selection->index; }
+    public:UINT WINAPI GetCurrentBackBufferIndex() override {
+        return ODX_DRI_CALL(*driOperations, GetCurrentBackBufferIndex);
+    }
 
     private:using Buffers = std::array<OpenDXUnknown*, 2>;
 

@@ -2,6 +2,13 @@
 
 #include <d3d9.h>
 #include <vector>
+#include "../opendx/gpu/dri.hpp"
+
+namespace odx::dri::d3d9::generic {
+class IDirect3DDevice9Contract;
+class IDirect3DBaseTexture9Contract;
+class IDirect3DTexture9Contract;
+}
 
 constexpr unsigned d3d9MaxTextureDimension = 1024;
 constexpr unsigned d3d9MinLinear = 1u << 0;
@@ -16,6 +23,8 @@ struct D3D9TextureData {
     bool locked = false;
     bool readOnly = false;
     std::vector<D3DCOLOR> pixels;
+    odx::dri::d3d9::generic::IDirect3DBaseTexture9Contract* driBaseTexture = nullptr;
+    odx::dri::d3d9::generic::IDirect3DTexture9Contract* driTexture = nullptr;
 };
 
 /** Returns an identity that will not be reused when a resource is freed. */
@@ -28,6 +37,13 @@ class D3D9DeviceBackend {
     /** Transfers an initialized backend to the Direct3D device. */
     public:static void attach(IDirect3DDevice9& device, HWND window, D3D9DeviceBackend* backend,
                               DWORD behavior, const D3DPRESENT_PARAMETERS& parameters);
+
+    /** Caches the DRI table after the backend accepts the selected adapter. */
+    public:static __attribute__((visibility("hidden")))
+        void setDriGeneration(IDirect3DDevice9& device, odx::dri::Generation generation);
+
+    public:odx::dri::Generation driGeneration{};
+    public:odx::dri::d3d9::generic::IDirect3DDevice9Contract* driDevice = nullptr;
 
     /** Fills the full color backbuffer with the supplied D3D color. */
     public:virtual HRESULT clear(DWORD flags, D3DCOLOR color, float depth) = 0;

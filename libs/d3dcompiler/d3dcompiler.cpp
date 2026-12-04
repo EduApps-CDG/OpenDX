@@ -1,3 +1,7 @@
+#include "../opendx/gpu/dri.hpp"
+#ifdef OPENDX_NATIVE_DRI
+#include "dri/dispatch.hpp"
+#endif
 #include <d3dcompiler.h>
 #include <vkd3d_shader.h>
 
@@ -21,37 +25,40 @@ bool matches(REFIID requested, const IID& candidate) {
 }
 
 class Blob final : public ID3DBlob {
+#ifdef OPENDX_NATIVE_DRI
+    private:odx::dri::d3dcompiler::generic::ID3D10BlobContract* const driOperations =
+        &odx::dri::d3dcompiler::Dispatch<ID3D10Blob>::get();
+#endif
+
     /** Creates an uninitialized byte buffer with one reference. */
     public:explicit Blob(SIZE_T bytes) : data(new unsigned char[bytes]), bytes(bytes) {}
 
+#include "dri/generic/native/Blob.inc"
+
     /** Exposes only IUnknown and ID3DBlob, retaining the new reference on success. */
     public:HRESULT WINAPI QueryInterface(REFIID iid, void** output) override {
-        // COM callers must supply the output storage before querying an IID.
-        if (!output) return E_POINTER;
-        *output = nullptr;
-        // Both supported interfaces share the same COM layout.
-        if (!matches(iid, unknownIid) && !matches(iid, blobIid)) return E_NOINTERFACE;
-        *output = static_cast<ID3DBlob*>(this);
-        AddRef();
-        return S_OK;
+        return ODX_DRI_CALL(*driOperations, QueryInterface, iid, output);
     }
 
     /** Increments the count atomically because blobs can cross compiler threads. */
-    public:ULONG WINAPI AddRef() override { return ++references; }
+    public:ULONG WINAPI AddRef() override {
+        return ODX_DRI_CALL(*driOperations, AddRef);
+    }
 
     /** Drops the reference and frees the blob on the final release. */
     public:ULONG WINAPI Release() override {
-        const auto remaining = --references;
-        // Reference zero has no remaining interface owner.
-        if (!remaining) delete this;
-        return remaining;
+        return ODX_DRI_CALL(*driOperations, Release);
     }
 
     /** Borrows the memory owned by this blob. */
-    public:LPVOID WINAPI GetBufferPointer() override { return data.get(); }
+    public:LPVOID WINAPI GetBufferPointer() override {
+        return ODX_DRI_CALL(*driOperations, GetBufferPointer);
+    }
 
     /** Gives the number of bytes in the buffer. */
-    public:SIZE_T WINAPI GetBufferSize() override { return bytes; }
+    public:SIZE_T WINAPI GetBufferSize() override {
+        return ODX_DRI_CALL(*driOperations, GetBufferSize);
+    }
 
     private:std::unique_ptr<unsigned char[]> data;
     private:SIZE_T bytes;
@@ -88,90 +95,18 @@ void closeInclude(const vkd3d_shader_code* code, void* context) {
 } // namespace
 
 /** Allocates an independent COM blob for either shader bytecode or diagnostic text. */
+#include "dri/generic/native/D3DCreateBlob.inc"
+
 extern "C" HRESULT WINAPI D3DCreateBlob(SIZE_T size, ID3DBlob** output) {
-    // No output slot was supplied.
-    if (!output) return E_POINTER;
-    *output = nullptr;
-    try {
-        *output = new Blob(size);
-        return S_OK;
-    } catch (const std::bad_alloc&) {
-        return E_OUTOFMEMORY;
-    }
+    return ODX_DRI_EXPORT(d3dcompiler, D3DCreateBlob, size, output);
 }
 
 /** Compiles SM4/SM5 HLSL to DXBC using the standalone shader compiler. */
+#include "dri/generic/native/D3DCompile.inc"
+
 extern "C" HRESULT WINAPI D3DCompile(const void* source, SIZE_T size, LPCSTR filename,
                                      const D3D_SHADER_MACRO* defines, ID3DInclude* includes,
                                      LPCSTR entry, LPCSTR target, UINT flags, UINT effectFlags,
                                      ID3DBlob** code, ID3DBlob** diagnostics) {
-    // Clear both outputs before validation or compilation.
-    if (code) *code = nullptr;
-    // The second output is optional.
-    if (diagnostics) *diagnostics = nullptr;
-    // The compiled code slot and source parameters are required.
-    if (!code || !source || !size || !entry || !target) return E_INVALIDARG;
-    constexpr UINT supported = D3DCOMPILE_DEBUG | D3DCOMPILE_OPTIMIZATION_LEVEL2 |
-                               D3DCOMPILE_WARNINGS_ARE_ERRORS;
-    // The standalone compiler uses its own optimizer and this wrapper does not compile effects.
-    if ((flags & ~supported) || effectFlags || reinterpret_cast<uintptr_t>(includes) == 1) return E_NOTIMPL;
-    try {
-        std::vector<vkd3d_shader_macro> macros;
-        // Copy the macro descriptors until the application's sentinel.
-        for (auto* macro = defines; macro && macro->Name; ++macro) {
-            macros.push_back({macro->Name, macro->Definition});
-        }
-
-        vkd3d_shader_preprocess_info preprocess{};
-        preprocess.type = VKD3D_SHADER_STRUCTURE_TYPE_PREPROCESS_INFO;
-        preprocess.macros = macros.data();
-        preprocess.macro_count = static_cast<unsigned>(macros.size());
-        preprocess.pfn_open_include = openInclude;
-        preprocess.pfn_close_include = closeInclude;
-        preprocess.include_context = includes;
-
-        vkd3d_shader_hlsl_source_info hlsl{};
-        hlsl.type = VKD3D_SHADER_STRUCTURE_TYPE_HLSL_SOURCE_INFO;
-        hlsl.next = &preprocess;
-        hlsl.entry_point = entry;
-        hlsl.profile = target;
-        const vkd3d_shader_compile_option options[]{
-            {VKD3D_SHADER_COMPILE_OPTION_API_VERSION, VKD3D_SHADER_API_VERSION_1_11},
-            {VKD3D_SHADER_COMPILE_OPTION_STRIP_DEBUG, !(flags & D3DCOMPILE_DEBUG)},
-        };
-
-        vkd3d_shader_compile_info info{};
-        info.type = VKD3D_SHADER_STRUCTURE_TYPE_COMPILE_INFO;
-        info.next = &hlsl;
-        info.source = {source, size};
-        info.source_type = VKD3D_SHADER_SOURCE_HLSL;
-        info.target_type = VKD3D_SHADER_TARGET_DXBC_TPF;
-        info.options = options;
-        info.option_count = sizeof(options) / sizeof(options[0]);
-        info.log_level = VKD3D_SHADER_LOG_WARNING;
-        info.source_name = filename;
-
-        char* messages = nullptr;
-        vkd3d_shader_code compiled{};
-        const int status = vkd3d_shader_compile(&info, &compiled, &messages);
-        std::unique_ptr<char, decltype(&vkd3d_shader_free_messages)> text(messages, vkd3d_shader_free_messages);
-        std::unique_ptr<vkd3d_shader_code, decltype(&vkd3d_shader_free_shader_code)> shader(
-            &compiled, vkd3d_shader_free_shader_code);
-        HRESULT result = S_OK;
-#ifdef DEBUG
-        // The caller prints or inspects the diagnostic blob only in a Debug build.
-        if (diagnostics && messages && *messages) {
-            result = copyBlob(messages, std::strlen(messages) + 1, diagnostics);
-        }
-#endif
-        // If a requested diagnostic could not be copied, report the allocation failure first.
-        if (FAILED(result)) return result;
-        // Warnings requested as errors must not expose shader bytecode.
-        if (status < 0 || ((flags & D3DCOMPILE_WARNINGS_ARE_ERRORS) && messages && *messages)) {
-            return status == VKD3D_ERROR_OUT_OF_MEMORY ? E_OUTOFMEMORY : E_FAIL;
-        }
-        return copyBlob(compiled.code, compiled.size, code);
-    } catch (const std::bad_alloc&) {
-        return E_OUTOFMEMORY;
-    }
+    return ODX_DRI_EXPORT(d3dcompiler, D3DCompile, source, size, filename, defines, includes, entry, target, flags, effectFlags, code, diagnostics);
 }

@@ -45,6 +45,7 @@ include_directories(${GTK4_INCLUDE_DIRS})
 include_directories(${LIBDRM_INCLUDE_DIRS})
 
 include(cmake/PublicHeaders.cmake)
+include(cmake/Dri.cmake)
 
 install(FILES build/opendx/usr/share/icons/opendx.png DESTINATION usr/share/icons)
 
@@ -69,6 +70,7 @@ file(GLOB D3D9_SOURCES RELATIVE ${CMAKE_SOURCE_DIR} "libs/d3d9/*.cpp")
 add_library(d3d9 SHARED ${D3D9_SOURCES})
 target_link_libraries(d3d9 ${LIBDRM_LIBRARIES} opendx opendx_sdk)
 target_include_directories(d3d9 PRIVATE ${GTK4_INCLUDE_DIRS})
+opendx_add_dri(d3d9 "${CMAKE_CURRENT_SOURCE_DIR}/libs/d3d9")
 install(TARGETS d3d9 DESTINATION usr/lib)
 
 # Native Intel backends use the same Xe-LP packet encoder.

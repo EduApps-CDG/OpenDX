@@ -3,6 +3,7 @@
 #include <dxgi1_4.h>
 #include <algorithm>
 #include "surface.hpp"
+#include "dri.hpp"
 
 namespace odx::gpu {
 
@@ -26,6 +27,8 @@ class SwapQueue : public OpenDXUnknown {
     /** Creates one logical render-target resource for a physical surface. */
     public:virtual HRESULT backBuffer(const std::shared_ptr<Surface>&, UINT width, UINT height,
                                       const std::shared_ptr<FlipSelection>&, UINT index, OpenDXUnknown** output) = 0;
+    /** Reports the device generation for the internal DXGI presentation path. */
+    public:virtual dri::Generation driGeneration() const { return {}; }
 };
 
 } // namespace odx::gpu

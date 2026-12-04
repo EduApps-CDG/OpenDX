@@ -1,3 +1,7 @@
+#include "../opendx/gpu/dri.hpp"
+#ifdef OPENDX_NATIVE_DRI
+#include "dri/dispatch.hpp"
+#endif
 #include "device_backend.hpp"
 #include "../opendx/gpu/clip.hpp"
 
@@ -94,6 +98,15 @@ void D3D9DeviceBackend::attach(IDirect3DDevice9& device, HWND window, D3D9Device
                             parameters.EnableAutoDepthStencil);
 }
 
+#ifdef OPENDX_NATIVE_DRI
+void D3D9DeviceBackend::setDriGeneration(IDirect3DDevice9& device, odx::dri::Generation generation) {
+    // The legacy backends can provide a device without the shared native backend.
+    if (!device.backend) return;
+    device.backend->driGeneration = generation;
+    device.backend->driDevice = &odx::dri::d3d9::Dispatch<IDirect3DDevice9>::get(generation);
+}
+#endif
+
 /** Restores identity matrices and the D3D9 defaults used by the fixed-function path. */
 void IDirect3DDevice9::resetRenderState(UINT width, UINT height, bool depth) {
     viewportWidth = width;
@@ -116,221 +129,98 @@ void IDirect3DDevice9::resetRenderState(UINT width, UINT height, bool depth) {
 
 /** Increments the number of references to the device. */
 ULONG WINAPI IDirect3DDevice9::AddRef() {
-    return __atomic_add_fetch(&references, 1, __ATOMIC_RELAXED);
+    const auto nativeAddRef = [&](auto&&...) -> ULONG {
+#include "dri/generic/native/IDirect3DDevice9/AddRef.inc"
+    };
+    return ODX_DRI_CALL((backend && backend->driDevice ? *backend->driDevice : odx::dri::d3d9::Dispatch<IDirect3DDevice9>::get()), AddRef);
 }
 
 /** Frees the device and its native resources when the last reference is released. */
 ULONG WINAPI IDirect3DDevice9::Release() {
-    const ULONG remaining = __atomic_sub_fetch(&references, 1, __ATOMIC_ACQ_REL);
-    if (!remaining) {
-        delete this;
-    }
-    return remaining;
+    const auto nativeRelease = [&](auto&&...) -> ULONG {
+#include "dri/generic/native/IDirect3DDevice9/Release.inc"
+    };
+    return ODX_DRI_CALL((backend && backend->driDevice ? *backend->driDevice : odx::dri::d3d9::Dispatch<IDirect3DDevice9>::get()), Release);
 }
 
 /** Reports whether the device can be used or reset on the current thread. */
 HRESULT WINAPI IDirect3DDevice9::TestCooperativeLevel() {
-    return owner == std::this_thread::get_id() ?
-        (backend ? backend->cooperativeLevel() : D3D_OK) : D3DERR_INVALIDCALL;
+    const auto nativeTestCooperativeLevel = [&](auto&&...) -> HRESULT {
+#include "dri/generic/native/IDirect3DDevice9/TestCooperativeLevel.inc"
+    };
+    return ODX_DRI_CALL((backend && backend->driDevice ? *backend->driDevice : odx::dri::d3d9::Dispatch<IDirect3DDevice9>::get()), TestCooperativeLevel);
 }
 
 /** Changes the backbuffer and clears the device state on a successful reset. */
 HRESULT WINAPI IDirect3DDevice9::Reset(D3DPRESENT_PARAMETERS* parameters) {
-    if (!parameters || inScene || owner != std::this_thread::get_id()) {
-        return D3DERR_INVALIDCALL;
-    }
-    if (!backend) {
-        return E_NOTIMPL;
-    }
-    UINT width = 0;
-    UINT height = 0;
-    const HRESULT result = backend->reset(hFocusWindow, *parameters, width, height);
-    if (SUCCEEDED(result)) {
-        resetRenderState(width, height, parameters->EnableAutoDepthStencil);
-        parameters->BackBufferWidth = 0;
-        parameters->BackBufferHeight = 0;
-        parameters->BackBufferCount = 0;
-        if (parameters->Windowed) {
-            parameters->BackBufferFormat = D3DFMT_UNKNOWN;
-        }
-    }
-    return result;
+    const auto nativeReset = [&](auto&&...) -> HRESULT {
+#include "dri/generic/native/IDirect3DDevice9/Reset.inc"
+    };
+    return ODX_DRI_CALL((backend && backend->driDevice ? *backend->driDevice : odx::dri::d3d9::Dispatch<IDirect3DDevice9>::get()), Reset, parameters);
 }
 
 /** Opens a scene, rejecting an attempt to nest scenes. */
 HRESULT WINAPI IDirect3DDevice9::BeginScene() {
-    if (inScene) {
-        return D3DERR_INVALIDCALL;
-    }
-    inScene = true;
-    return D3D_OK;
+    const auto nativeBeginScene = [&](auto&&...) -> HRESULT {
+#include "dri/generic/native/IDirect3DDevice9/BeginScene.inc"
+    };
+    return ODX_DRI_CALL((backend && backend->driDevice ? *backend->driDevice : odx::dri::d3d9::Dispatch<IDirect3DDevice9>::get()), BeginScene);
 }
 
 /** Closes the current scene and rejects a call without a preceding BeginScene. */
 HRESULT WINAPI IDirect3DDevice9::EndScene() {
-    if (!inScene) {
-        return D3DERR_INVALIDCALL;
-    }
-    inScene = false;
-    return D3D_OK;
+    const auto nativeEndScene = [&](auto&&...) -> HRESULT {
+#include "dri/generic/native/IDirect3DDevice9/EndScene.inc"
+    };
+    return ODX_DRI_CALL((backend && backend->driDevice ? *backend->driDevice : odx::dri::d3d9::Dispatch<IDirect3DDevice9>::get()), EndScene);
 }
 
 /** Configures the supported position and diffuse-color vertex declaration. */
 HRESULT WINAPI IDirect3DDevice9::SetFVF(DWORD format) {
-    // The software vertex path consumes object-space positions without normals.
-    if (format != (D3DFVF_XYZRHW | D3DFVF_DIFFUSE) &&
-        !(softwareVertexProcessing &&
-          (format == (D3DFVF_XYZ | D3DFVF_DIFFUSE) || format == (D3DFVF_XYZ | D3DFVF_TEX1)))) {
-        return D3DERR_INVALIDCALL;
-    }
-    vertexFormat = format;
-    return D3D_OK;
+    const auto nativeSetFVF = [&](auto&&...) -> HRESULT {
+#include "dri/generic/native/IDirect3DDevice9/SetFVF.inc"
+    };
+    return ODX_DRI_CALL((backend && backend->driDevice ? *backend->driDevice : odx::dri::d3d9::Dispatch<IDirect3DDevice9>::get()), SetFVF, format);
 }
 
 /** Updates one fixed-function matrix without changing the other transforms. */
 HRESULT WINAPI IDirect3DDevice9::SetTransform(D3DTRANSFORMSTATETYPE state, const D3DMATRIX* matrix) {
-    // Reject a missing matrix before selecting the state.
-    if (!matrix) {
-        return D3DERR_INVALIDCALL;
-    }
-    switch (state) {
-        case D3DTS_WORLD: transforms[0] = *matrix; break;
-        case D3DTS_VIEW: transforms[1] = *matrix; break;
-        case D3DTS_PROJECTION: transforms[2] = *matrix; break;
-        default: return D3DERR_INVALIDCALL;
-    }
-    return D3D_OK;
+    const auto nativeSetTransform = [&](auto&&...) -> HRESULT {
+#include "dri/generic/native/IDirect3DDevice9/SetTransform.inc"
+    };
+    return ODX_DRI_CALL((backend && backend->driDevice ? *backend->driDevice : odx::dri::d3d9::Dispatch<IDirect3DDevice9>::get()), SetTransform, state, matrix);
 }
 
 /** Updates supported render state, rejecting values the device cannot use. */
 HRESULT WINAPI IDirect3DDevice9::SetRenderState(D3DRENDERSTATETYPE state, DWORD value) {
-    switch (state) {
-        case D3DRS_LIGHTING:
-            lighting = value != 0;
-            return D3D_OK;
-        case D3DRS_CULLMODE:
-            // Direct3D specifies which winding is discarded.
-            if (value < D3DCULL_NONE || value > D3DCULL_CCW) {
-                return D3DERR_INVALIDCALL;
-            }
-            cullMode = static_cast<D3DCULL>(value);
-            return D3D_OK;
-        case D3DRS_ZENABLE:
-            // Only the standard Z mode is supported with the managed depth surface.
-            if (value > 1 || (value != 0 && !hasDepth)) {
-                return D3DERR_INVALIDCALL;
-            }
-            depthEnabled = value != 0;
-            return D3D_OK;
-        default:
-            return E_NOTIMPL;
-    }
+    const auto nativeSetRenderState = [&](auto&&...) -> HRESULT {
+#include "dri/generic/native/IDirect3DDevice9/SetRenderState.inc"
+    };
+    return ODX_DRI_CALL((backend && backend->driDevice ? *backend->driDevice : odx::dri::d3d9::Dispatch<IDirect3DDevice9>::get()), SetRenderState, state, value);
 }
 
 /** Validates and records a triangle list while the caller's vertices are valid. */
 HRESULT WINAPI IDirect3DDevice9::DrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT primitiveCount,
                                                 const void* vertices, UINT stride) {
-    const bool transformed = (vertexFormat & D3DFVF_XYZRHW) != 0;
-    const bool textured = (vertexFormat & D3DFVF_TEX1) != 0;
-    const UINT vertexBytes = (transformed ? 4 : 3) * sizeof(float) +
-        (textured ? 2 * sizeof(float) : sizeof(D3DCOLOR));
-    if (!inScene || !vertexFormat || type != D3DPT_TRIANGLELIST || stride < vertexBytes ||
-        primitiveCount > std::numeric_limits<UINT>::max() / 3) {
-        return D3DERR_INVALIDCALL;
-    }
-    if (!primitiveCount) {
-        return D3D_OK;
-    }
-    const UINT vertexCount = primitiveCount * 3;
-    if (!vertices || (std::numeric_limits<size_t>::max() - vertexBytes) /
-                    (vertexCount - 1) < stride) {
-        return D3DERR_INVALIDCALL;
-    }
-    // Pretransformed vertices keep the original direct staging path.
-    if (!backend || transformed) {
-        return backend ? backend->drawTriangles(vertices, vertexCount, stride, cullMode, depthEnabled) : E_NOTIMPL;
-    }
-    // This layout only supports unlit diffuse vertices.
-    if (lighting) {
-        return E_NOTIMPL;
-    }
-    const auto* image = textured && texture ? texture->data : nullptr;
-    // Sampling a managed texture while the application writes it is unsupported.
-    if (image && image->locked) {
-        return D3DERR_INVALIDCALL;
-    }
-
-    const auto matrix = multiply(multiply(transforms[0], transforms[1]), transforms[2]);
-    const auto* source = static_cast<const unsigned char*>(vertices);
-    std::array<ScreenVertex, 252> staged;
-    UINT stagedCount = 0;
-    // Clip in bounded chunks so arbitrarily large UP draws need no extra heap storage.
-    for (UINT triangle = 0; triangle < vertexCount; triangle += 3) {
-        std::array<ClipVertex, 9> polygon{};
-        bool valid = true;
-        // Drop non-finite inputs before they can enter the GPU packet stream.
-        for (unsigned i = 0; i < 3; ++i) {
-            polygon[i] = transformVertex(source + size_t(triangle + i) * stride, matrix, textured);
-            valid &= std::all_of(polygon[i].position.begin(), polygon[i].position.end(),
-                                 static_cast<bool (*)(float)>(std::isfinite));
-            valid &= std::isfinite(polygon[i].uv[0]) && std::isfinite(polygon[i].uv[1]);
-        }
-        const unsigned count = valid ? odx::gpu::clipTriangle(polygon) : 0;
-        // Triangulate the clipped polygon as a fan, ignoring singular projections.
-        for (unsigned i = 1; i + 1 < count; ++i) {
-            const auto& a = polygon[0];
-            const auto& b = polygon[i];
-            const auto& c = polygon[i + 1];
-            const auto minW = std::numeric_limits<float>::min();
-            // W=0 is the frustum apex and cannot be divided into screen coordinates.
-            if (a.position[3] < minW || b.position[3] < minW || c.position[3] < minW) {
-                continue;
-            }
-            staged[stagedCount++] = toScreen(a, viewportWidth, viewportHeight);
-            staged[stagedCount++] = toScreen(b, viewportWidth, viewportHeight);
-            staged[stagedCount++] = toScreen(c, viewportWidth, viewportHeight);
-            // Submit full chunks before using the stack storage again.
-            if (stagedCount == staged.size()) {
-                const HRESULT result = backend->drawTriangles(staged.data(), stagedCount, sizeof(ScreenVertex),
-                                                              cullMode, depthEnabled, image, samplerFlags);
-                // Preserve the first backend failure.
-                if (FAILED(result)) {
-                    return result;
-                }
-                stagedCount = 0;
-            }
-        }
-    }
-    return stagedCount ? backend->drawTriangles(staged.data(), stagedCount, sizeof(ScreenVertex),
-                                                cullMode, depthEnabled, image, samplerFlags) : D3D_OK;
+    const auto nativeDrawPrimitiveUP = [&](auto&&...) -> HRESULT {
+#include "dri/generic/native/IDirect3DDevice9/DrawPrimitiveUP.inc"
+    };
+    return ODX_DRI_CALL((backend && backend->driDevice ? *backend->driDevice : odx::dri::d3d9::Dispatch<IDirect3DDevice9>::get()), DrawPrimitiveUP, type, primitiveCount, vertices, stride);
 }
 
 /** Clears the requested full color or depth attachments on the selected backend. */
-HRESULT WINAPI IDirect3DDevice9::Clear(DWORD Count, const D3DRECT* pRects, DWORD Flags,
-                                       D3DCOLOR Color, float Z, DWORD) {
-    // Only full clears of the supported attachments can be recorded.
-    if (Count != 0 || pRects != nullptr || !Flags || (Flags & ~(D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER))) {
-        return E_NOTIMPL;
-    }
-    // Reject invalid depth requests before queuing any part of a combined clear.
-    if ((Flags & D3DCLEAR_ZBUFFER) && (!hasDepth || !(Z >= 0 && Z <= 1))) {
-        return D3DERR_INVALIDCALL;
-    }
-    return backend ? backend->clear(Flags, Color, Z) : E_NOTIMPL;
+HRESULT WINAPI IDirect3DDevice9::Clear(DWORD Count, const D3DRECT* pRects, DWORD Flags, D3DCOLOR Color, float Z, DWORD argument5) {
+    const auto nativeClear = [&](auto&&...) -> HRESULT {
+#include "dri/generic/native/IDirect3DDevice9/Clear.inc"
+    };
+    return ODX_DRI_CALL((backend && backend->driDevice ? *backend->driDevice : odx::dri::d3d9::Dispatch<IDirect3DDevice9>::get()), Clear, Count, pRects, Flags, Color, Z, argument5);
 }
 
 /** Submits the recorded frame to the device's window outside an active scene. */
 HRESULT WINAPI IDirect3DDevice9::Present(const RECT* pSourceRect, const RECT* pDestRect,
                                          HWND hDestWindowOverride, const void* pDirtyRegion) {
-    if (inScene) {
-        return D3DERR_INVALIDCALL;
-    }
-    HWND window = hDestWindowOverride ? hDestWindowOverride : hFocusWindow;
-    if (!backend) {
-        return window ? S_OK : E_FAIL;
-    }
-    if (pSourceRect || pDestRect || pDirtyRegion) {
-        return E_NOTIMPL;
-    }
-    return backend->present(window);
+    const auto nativePresent = [&](auto&&...) -> HRESULT {
+#include "dri/generic/native/IDirect3DDevice9/Present.inc"
+    };
+    return ODX_DRI_CALL((backend && backend->driDevice ? *backend->driDevice : odx::dri::d3d9::Dispatch<IDirect3DDevice9>::get()), Present, pSourceRect, pDestRect, hDestWindowOverride, pDirtyRegion);
 }

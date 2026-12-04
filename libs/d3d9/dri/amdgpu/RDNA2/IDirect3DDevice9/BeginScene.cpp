@@ -1,0 +1,14 @@
+#include "../declarations.hpp"
+#include <cstdio>
+
+namespace odx::dri::d3d9::amdgpu::RDNA2 {
+
+/** Implements IDirect3DDevice9::BeginScene through the shared native operation. */
+HRESULT WINAPI IDirect3DDevice9Stub::BeginScene(::odx::dri::NativeCall<HRESULT> native) {
+    // Use the supported native implementation without duplicating object state.
+    if (native) return native();
+    std::fputs("Method IDirect3DDevice9::BeginScene not implemented\n", stderr);
+    return E_NOTIMPL;
+}
+
+} // namespace odx::dri::d3d9::amdgpu::RDNA2
