@@ -46,7 +46,11 @@ bool detectIntelAdapter(int fd, Adapter& adapter) {
 HRESULT createSurface(const Adapter& adapter, HWND window, unsigned width, unsigned height,
                       std::shared_ptr<Surface>& output) {
     // Software is selected once, before creating a GPU surface or submitting commands.
+#ifdef OPENDX_WINE
+    if (adapter.encoder == Encoder::cpu) return E_NOTIMPL;
+#else
     if (adapter.encoder == Encoder::cpu) return createCpuSurface(window, width, height, output);
+#endif
 #ifdef OPENDX_HAS_XE_ENCODER
     // The Xe kernel uses a different submission transport from i915.
     if (adapter.driver == Driver::xe) return createXeSurface(adapter.fd, window, width, height, output);

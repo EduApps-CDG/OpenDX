@@ -51,6 +51,11 @@ class D3D9DeviceBackend {
     /** Presents the completed backbuffer to its window. */
     public:virtual HRESULT present(HWND window) = 0;
 
+#ifdef OPENDX_WINE
+    /** Waits for the Wine event query to observe the last submitted frame. */
+    public:virtual HRESULT waitForWine() { return E_NOTIMPL; }
+#endif
+
     /** Returns the status of the native device. */
     public:virtual HRESULT cooperativeLevel() const = 0;
 

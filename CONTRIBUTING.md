@@ -78,3 +78,46 @@ local Wine prefix. Regeneration preserves edited method files. Run
 
 See the [benchmark guide](./BENCHMARKING.md) for hardware selection, scene
 validation, OpenDX, Wine (DXVK) and Windows DirectX measurements, and reports.
+
+## Run a Windows executable with OpenDX
+
+The optional Wine build provides PE DLLs for x64 and x86 via WoW64. It uses
+the installed Wine 11.0 runtime, Clang, LLD, Python 3, MinGW-w64 headers, and
+Wine's PE import libraries for both architectures. D3D12, DXGI and D3DCompiler
+also require the native shader compiler dependency.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOPENDX_BUILD_WINE=ON
+cmake --build build --target opendx_wine
+./odx-wine.sh /path/to/program.exe
+./odx-wine.sh --default-prefix /path/to/program.exe
+```
+
+Set `ODX_WINE_BUILD_DIR` to the CMake build directory when it differs from
+`build`. CMake accepts `ODX_WINE_LIBDIR` for a custom Wine library directory
+and `ODX_WINE_MINGW_INCLUDE` for a custom MinGW header directory. At runtime
+`ODX_WINE_EXECUTABLE` selects a Wine binary.
+
+The launcher uses `build/wine/prefix` by default. The second invocation uses the
+existing default Wine prefix. The launcher stages PE DLLs beside a temporary
+link to the executable and sets overrides for that launch. It leaves the
+application directory, `system32` and `syswow64` untouched. Executables that
+derive write paths from their module location see the staging directory for
+those paths. DLL locations selected explicitly by an application itself follow
+Wine's normal loader rules.
+
+The overrides cover the existing subset of D3D9, DXGI, D3D12 and D3DCompiler
+47 plus the current DSetup version stub. For GPU rendering, the Wine bundle
+uses the Intel Xe and supported i915 encoders. The application owns the
+Win32 window through Wine. OpenDX renders through DRM. With Winex11 and XCB
+DRI3, Present, and Shape development libraries available at build time
+(`xcb-present` 1.17 or newer), it presents DMA-BUFs asynchronously through
+X11 or XWayland. Run Wine with `DISPLAY` pointing at the X server to use
+that path. Native Wayland Wine windows and incompatible X servers use the
+GDI copy path.
+
+Use `OPENDX_DRM_STATS=1` to log GPU submissions and completions. X Present
+feedback also reports queued pixmaps, completed presentations and flips.
+The counters measure different stages. The render thread can produce more
+frames than the compositor displays. The native Linux build keeps its
+existing Wayland presentation path.

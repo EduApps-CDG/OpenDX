@@ -414,6 +414,10 @@ struct IDirect3DDevice9 : IUnknown {
     /** Returns the status of the graphics device and whether it can be reset. */
     public:HRESULT WINAPI TestCooperativeLevel();
 
+#ifdef OPENDX_WINE
+    /** Drains previously submitted batches for the Windows event query. */
+    public:HRESULT waitForWine();
+#endif
 
     /** Recreates the backbuffer and restores the default state on the creation thread. */
     public:HRESULT WINAPI Reset(D3DPRESENT_PARAMETERS* parameters);

@@ -1,5 +1,12 @@
 #pragma once
 
+#ifdef OPENDX_WINE
+#include "../../wine/frame.hpp"
+#ifdef OPENDX_WINE_X11
+#include "../../wine/x11_present.hpp"
+#endif
+#endif
+
 #include "../device_backend.hpp"
 #include "../native/present.hpp"
 #include "../../opendx/win32_window.hpp"
@@ -308,6 +315,14 @@ class IntelSwapchain {
 
     /** Releases the queue and VM before dropping the slots' GEM handles. */
     public:~IntelSwapchain() {
+#ifdef OPENDX_WINE_X11
+        if (x11) {
+            const auto count = x11->stop();
+            stats.published += count;
+            stats.dmabuf += count;
+            if (tiled) stats.tiled += count;
+        }
+#endif
         transport.shutdown();
         // The first revision remains immutable for all frames recorded on this queue.
         if (sharedTexturePixels) {
@@ -545,9 +560,75 @@ class IntelSwapchain {
         if (current->fence >= 0 || !submit(*current, true)) {
             return D3DERR_DEVICELOST;
         }
+#ifdef OPENDX_WINE_X11
+        if (x11) lastSubmission = current;
+#endif
         current = nullptr;
         return D3D_OK;
     }
+
+#ifdef OPENDX_WINE_X11
+    /** Imports all render slots before publishing the replacement swap chain. */
+    public:bool attachX11(std::unique_ptr<odx::wine::X11Present> presenter) {
+        const uint64_t modifier = tiled ? I915_FORMAT_MOD_Y_TILED : DRM_FORMAT_MOD_LINEAR;
+        // Keep the mode entirely asynchronous once setup has succeeded.
+        for (auto& slot : slots) {
+            if (!presenter->import(slot.image->dmaBuf, pitch, modifier)) return false;
+        }
+        if (!presenter->start()) return false;
+        x11 = std::move(presenter);
+        return true;
+    }
+#endif
+
+#ifdef OPENDX_WINE
+    /** Publishes through X Present or performs GDI readback for a Wine-owned drawable. */
+    public:HRESULT presentToWine(const odx::wine::Frame& target) {
+#ifdef OPENDX_WINE_X11
+        // X Present can retain the GPU image for the compositor without copying scanlines.
+        if (x11) {
+            if (!x11->healthy() || !lastSubmission) return D3DERR_DEVICELOST;
+            x11->offer(lastSubmission->frame, lastSubmission - slots.data(), lastSubmission->image, lastSubmission->fence);
+            return D3D_OK;
+        }
+#endif
+        return copyToWine(target);
+    }
+
+    /** Returns the final GPU fence status without waiting on presentation. */
+    public:HRESULT finishWine() {
+        // GPU completion must still be real for the Win32 D3D9 event used by the benchmark.
+        if (!drain()) return D3DERR_DEVICELOST;
+        return D3D_OK;
+    }
+#endif
+
+#ifdef OPENDX_WINE
+    /** Waits for the submitted frame and copies only its active linear scanlines. */
+    public:HRESULT copyToWine(const odx::wine::Frame& target) {
+        // PE supplies a tightly packed DIB of exactly the swap chain's dimensions.
+        if (!target.pixels || target.width != width || target.height != height || tiled) {
+            return D3DERR_INVALIDCALL;
+        }
+        FrameSlot* latest = nullptr;
+        // This presenter consumes the newest frame just submitted by Present.
+        for (auto& slot : slots) {
+            // Slots stay resident until the next render call can acquire one.
+            if (!latest || slot.frame > latest->frame) latest = &slot;
+        }
+        // Check the GPU result before reading mapped storage.
+        if (!latest || !latest->frame || !wait(*latest, false)) return D3DERR_DEVICELOST;
+        const auto rowBytes = width * sizeof(uint32_t);
+        auto* output = static_cast<unsigned char*>(target.pixels);
+        // The DRM mapping may have padded rows.
+        for (unsigned y = 0; y < height; ++y) {
+            std::memcpy(output + y * rowBytes, latest->image->pixels + size_t(y) * pitch, rowBytes);
+        }
+        finishPublication(*latest);
+        ++stats.copied;
+        return D3D_OK;
+    }
+#endif
 
     /** Checks pending GPU fences without blocking and records successful frame completions once. */
     public:bool collect() {
@@ -648,6 +729,10 @@ class IntelSwapchain {
             return false;
         }
         if (info.status > 0) {
+#ifdef OPENDX_WINE_X11
+            // Clear the mailbox's borrowed fd before a new DRM sync file can reuse it.
+            if (x11 && slot.frame) x11->completed(slot.frame, &slot - slots.data(), slot.image, slot.fence);
+#endif
             close(slot.fence);
             slot.fence = -1;
             stats.completed += slot.frame != 0;
@@ -724,6 +809,15 @@ class IntelSwapchain {
                     oldest = &slot;
                 }
             }
+#ifdef OPENDX_WINE_X11
+            // Retire any completed mailbox image if it is the last available render slot.
+            if (!oldest && x11) {
+                x11->discardWaitingImage();
+                for (auto& slot : slots) {
+                    if (slot.image.use_count() == 1 && (!oldest || slot.submission < oldest->submission)) oldest = &slot;
+                }
+            }
+#endif
             if (!oldest || !wait(*oldest, true)) {
                 return false;
             }
@@ -1265,15 +1359,53 @@ class IntelSwapchain {
     private:unsigned usedVertices = 0;
     private:uint64_t submissions = 0;
     private:uint64_t published = 0;
+#ifdef OPENDX_WINE_X11
+    private:std::unique_ptr<odx::wine::X11Present> x11;
+    private:FrameSlot* lastSubmission = nullptr;
+#endif
     private:GtkPicture* requestedPicture = nullptr;
     private:bool* enableDmabuf = nullptr;
 };
+
+#ifdef OPENDX_WINE
+/** Chooses a zero-copy X11 swap chain when Wine exposes a usable native window. */
+template<class Transport, class Encoder>
+std::unique_ptr<IntelSwapchain<Transport, Encoder>> makeWineSwapchain(int fd,
+    const typename Transport::Adapter& adapter, unsigned width, unsigned height, FrameStats& stats, bool depth,
+    odx::wine::Frame& window) {
+    using Chain = IntelSwapchain<Transport, Encoder>;
+#ifdef OPENDX_WINE_X11
+    if (window.x11.xid) {
+        auto presenter = odx::wine::X11Present::open(window.x11, width, height);
+        // Prefer the same Intel layout used by the native Wayland path.
+        if (presenter) {
+            const bool tiled = Transport::supportsTiling && adapter.renderTriangles &&
+                presenter->supports(I915_FORMAT_MOD_Y_TILED);
+            auto chain = std::make_unique<Chain>(fd, adapter, width, height, stats, tiled, depth);
+            // An incompatible server or import leaves the fallback available.
+            if (chain->initialize() && chain->attachX11(std::move(presenter))) {
+                window.direct = true;
+                return chain;
+            }
+        }
+    }
+#endif
+    auto chain = std::make_unique<Chain>(fd, adapter, width, height, stats, false, depth);
+    if (!chain->initialize()) return {};
+    window.direct = false;
+    return chain;
+}
+#endif
 
 /** Resolves the drawable dimensions and checks the implemented swap-chain settings. */
 HRESULT getBackbufferSize(HWND window, const D3DPRESENT_PARAMETERS& parameters,
                           unsigned& width, unsigned& height) {
     RECT client{};
+#ifdef OPENDX_WINE
+    if (!window || !parameters.BackBufferWidth || !parameters.BackBufferHeight || !parameters.Windowed ||
+#else
     if (!GetClientRect(window, &client) || !parameters.Windowed ||
+#endif
         (parameters.hDeviceWindow && parameters.hDeviceWindow != window) ||
         parameters.SwapEffect != D3DSWAPEFFECT_DISCARD ||
         parameters.BackBufferCount > 1 ||
@@ -1309,11 +1441,15 @@ class IntelDevice final : public D3D9DeviceBackend {
             return result;
         }
 
+#ifdef OPENDX_WINE
+        this->window = window;
+#else
         this->window = GTK_WIDGET(g_object_ref(window));
         picture = GTK_PICTURE(g_object_ref_sink(gtk_picture_new()));
         gtk_picture_set_can_shrink(picture, TRUE);
         opendx_set_window_presenter(window, GTK_WIDGET(picture));
         tick = gtk_widget_add_tick_callback(GTK_WIDGET(picture), onTick, this, nullptr);
+#endif
         parameters.hDeviceWindow = window;
         parameters.BackBufferWidth = swapchain->width;
         parameters.BackBufferHeight = swapchain->height;
@@ -1350,6 +1486,16 @@ class IntelDevice final : public D3D9DeviceBackend {
         }
     }
 
+#ifdef OPENDX_WINE
+    /** Verifies completion of all Wine D3D9 work already submitted to the render queue. */
+    public:HRESULT waitForWine() override {
+        if (!healthy || !swapchain) return D3DERR_DEVICELOST;
+        const auto result = swapchain->finishWine();
+        healthy = SUCCEEDED(result);
+        return result;
+    }
+#endif
+
     /** Reports GPU fence failures as recoverable device loss. */
     public:HRESULT cooperativeLevel() const override {
         healthy = healthy && swapchain->collect();
@@ -1375,10 +1521,16 @@ class IntelDevice final : public D3D9DeviceBackend {
             return D3DERR_INVALIDCALL;
         }
         try {
+#ifdef OPENDX_WINE
+            auto replacement = makeWineSwapchain<Transport, Encoder>(fd, adapter, width, height, stats, depth,
+                *reinterpret_cast<odx::wine::Frame*>(window));
+            if (!replacement) {
+#else
             auto replacement = std::make_unique<IntelSwapchain<Transport, Encoder>>(fd, adapter, width, height, stats,
                 Transport::supportsTiling && adapter.renderTriangles && dmaBufEnabled &&
                     supportsTiledTarget(GTK_WIDGET(window)), depth);
             if (!replacement->initialize()) {
+#endif
                 healthy = false;
                 return E_FAIL;
             }
@@ -1426,10 +1578,20 @@ class IntelDevice final : public D3D9DeviceBackend {
         if (destination != window) {
             return E_NOTIMPL;
         }
+#ifdef OPENDX_WINE
+        if (!healthy) {
+#else
         if (!healthy || !gtk_widget_get_parent(GTK_WIDGET(picture))) {
+#endif
             return D3DERR_DEVICELOST;
         }
+#ifdef OPENDX_WINE
+        HRESULT result = swapchain->present();
+        // Only a submitted frame has a completed pixel image to hand back to PE.
+        if (result == D3D_OK) result = swapchain->presentToWine(*reinterpret_cast<const odx::wine::Frame*>(window));
+#else
         const HRESULT result = swapchain->present();
+#endif
         healthy = SUCCEEDED(result);
         // Only a real frame contributes to the HUD frame timing.
         if (result == D3D_OK) swapchain->hudPresented();

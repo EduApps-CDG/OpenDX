@@ -193,3 +193,9 @@ set(CPACK_DEBIAN_PACKAGE_SECTION "devel")
 set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
 set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${CMAKE_CURRENT_SOURCE_DIR}/build/postinst")
 include(CPack)
+
+# Build the Wine helpers only when explicitly requested.
+option(OPENDX_BUILD_WINE "Build the isolated OpenDX Wine bundle" OFF)
+if(OPENDX_BUILD_WINE)
+    add_subdirectory(libs/wine)
+endif()

@@ -4,6 +4,9 @@
 #ifdef OPENDX_NATIVE_DRI
 #include "../../../dispatch.hpp"
 #endif
+#ifdef OPENDX_WINE
+#include <sys/mman.h>
+#endif
 #include "../../../../../d3dcompiler/generic/program.hpp"
 #include "../../../../../opendx/gpu/clip.hpp"
 #include "../../../../../opendx/gpu/dxgi_bridge.hpp"
@@ -192,7 +195,11 @@ class Resource final : public Object<ID3D12Resource, Resource> {
     public:const std::shared_ptr<Surface> target;
     private:const std::shared_ptr<gpu::FlipSelection> selection;
     private:const UINT index;
+#ifdef OPENDX_WINE
+    public:std::span<unsigned char> bytes;
+#else
     public:std::vector<unsigned char> bytes;
+#endif
     public:gpu::Texture texture{};
     public:UINT64 address = 0;
 };

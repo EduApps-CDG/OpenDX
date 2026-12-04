@@ -16,14 +16,20 @@ class IntelSurface final : public Surface {
         const auto result = Transport::queryAdapter(fd, adapter);
         // The cube needs both sampling and depth capabilities.
         if (FAILED(result) || !adapter.renderTriangles) return E_NOTIMPL;
+#ifdef OPENDX_WINE
+        window = target;
+#else
         window = GTK_WIDGET(g_object_ref(target));
+#endif
         const auto setup = resize(width, height);
         // A failed allocation must not attach a presenter to the window.
         if (FAILED(setup)) return setup;
+#ifndef OPENDX_WINE
         picture = GTK_PICTURE(g_object_ref_sink(gtk_picture_new()));
         gtk_picture_set_can_shrink(picture, TRUE);
         opendx_set_window_presenter(window, GTK_WIDGET(picture));
         tick = gtk_widget_add_tick_callback(GTK_WIDGET(picture), onTick, this, nullptr);
+#endif
         return S_OK;
     }
 
@@ -38,7 +44,9 @@ class IntelSurface final : public Surface {
             g_object_unref(picture);
         }
         // The rendering owner retains the HWND independently of the window lifetime.
+#ifndef OPENDX_WINE
         if (window) g_object_unref(window);
+#endif
         // GPU allocations are released only after their jobs have completed.
         if (chain && healthy) drain();
         chain.reset();
@@ -84,7 +92,14 @@ class IntelSurface final : public Surface {
     /** Allows the GTK tick to publish the most recently presented frame. */
     public:HRESULT present() override {
         // Present is valid only once for each new submission.
+#ifdef OPENDX_WINE
+        if (!healthy || stats.submitted <= presented) return E_FAIL;
+        const auto result = chain->presentToWine(*reinterpret_cast<const odx::wine::Frame*>(window));
+        // A failed readback leaves the serial available for a subsequent attempt.
+        if (FAILED(result)) return result;
+#else
         if (!healthy || stats.submitted <= presented || !gtk_widget_get_parent(GTK_WIDGET(picture))) return E_FAIL;
+#endif
         presented = stats.submitted;
         chain->hudPresented();
         return S_OK;
@@ -117,10 +132,16 @@ class IntelSurface final : public Surface {
         if (!width || !height || width > Encoder::dimensionLimit || height > Encoder::dimensionLimit) return E_INVALIDARG;
         // Drain before replacing buffers or restoring the presentation dimensions.
         if (chain && FAILED(drain())) return E_FAIL;
+#ifdef OPENDX_WINE
+        auto replacement = intel::makeWineSwapchain<Transport, Encoder>(fd, adapter, width, height, stats, true,
+            *reinterpret_cast<odx::wine::Frame*>(window));
+        if (!replacement) return E_FAIL;
+#else
         auto replacement = std::make_unique<intel::IntelSwapchain<Transport, Encoder>>(
             fd, adapter, width, height, stats, Transport::supportsTiling && dmabuf && intel::supportsTiledTarget(window), true);
         // The replacement is committed only after every attachment is allocated.
         if (!replacement->initialize()) return E_FAIL;
+#endif
         replacement->enableHud(12, chain.get());
         chain = std::move(replacement);
         presented = stats.submitted;

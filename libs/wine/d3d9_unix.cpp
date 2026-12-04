@@ -1,0 +1,247 @@
+#include "protocol.h"
+
+#if defined(OPENDX_WINE) && defined(OPENDX_WINE_D3D9)
+
+#include "frame.hpp"
+#include <d3d9.h>
+#include <opendx.h>
+
+#include <cstring>
+#include <memory>
+#include <new>
+#include <string_view>
+#include <xf86drm.h>
+
+using DeviceFactory = HRESULT (*)(int, D3DDEVTYPE, HWND, DWORD, D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
+extern "C" HRESULT odx_create_xe_device(int, D3DDEVTYPE, HWND, DWORD, D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
+#ifdef OPENDX_WINE_I915
+extern "C" HRESULT odx_create_i915_device(int, D3DDEVTYPE, HWND, DWORD, D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
+#endif
+
+/** Initializes the DRM inventory once without creating a GTK application. */
+OpenDX& wineRuntime() {
+    static OpenDX instance;
+    return instance;
+}
+
+namespace {
+
+struct Device {
+    odx::wine::Frame frame;
+    IDirect3DDevice9* native = nullptr;
+};
+
+struct Texture {
+    IDirect3DTexture9* native = nullptr;
+    uint32_t width{}, height{};
+    D3DLOCKED_RECT locked{};
+    uint32_t rows{}, rowBytes{};
+    bool readOnly{};
+};
+
+/** Decodes an address shared by Wine's PE and Unix halves. */
+template<typename T>
+T* decode(uint64_t value) {
+    return reinterpret_cast<T*>(static_cast<uintptr_t>(value));
+}
+
+/** Resolves a physical DRM backend for a D3D9 adapter. */
+DeviceFactory resolve(int fd) {
+    if (fd < 0) return nullptr;
+    auto* description = drmGetVersion(fd);
+    // A removed device no longer has a usable DRM driver.
+    if (!description) return nullptr;
+    const std::string_view name(description->name, description->name_len);
+    DeviceFactory factory = nullptr;
+    // Match the already opened render node to its actual command encoder.
+    if (name == "xe") factory = odx_create_xe_device;
+#ifdef OPENDX_WINE_I915
+    if (name == "i915") factory = odx_create_i915_device;
+#endif
+    drmFreeVersion(description);
+    return factory;
+}
+
+/** Converts window parameters without passing a Windows HWND to native GTK code. */
+D3DPRESENT_PARAMETERS convert(const odx_wine_present_parameters& p, odx::wine::Frame& frame) {
+    return {p.width, p.height, D3DFORMAT(p.format), p.count, D3DMULTISAMPLE_TYPE(p.multisample),
+        p.quality, D3DSWAPEFFECT(p.swap_effect), reinterpret_cast<HWND>(&frame), BOOL(p.windowed),
+        BOOL(p.depth), D3DFORMAT(p.depth_format), p.flags, p.refresh, p.interval};
+}
+
+/** Creates a D3D9 device using the retained frame target as its native window identity. */
+HRESULT create(odx_wine_d3d9& call) {
+    const auto adapter = wineRuntime().getDevice(call.argument[0]);
+    const auto factory = resolve(adapter.fd);
+    // The Wine build currently exposes the Intel DRM encoders.
+    if (!factory) return D3DERR_NOTAVAILABLE;
+    auto device = std::make_unique<Device>();
+    auto& input = *decode<odx_wine_present_parameters>(call.pointer);
+    device->frame.x11 = {input.x11.xid, input.x11.x, input.x11.y};
+    auto parameters = convert(input, device->frame);
+    const auto result = factory(adapter.fd, D3DDEVTYPE(call.argument[1]), parameters.hDeviceWindow,
+                                call.argument[2], &parameters, &device->native);
+    // Return the negotiated backbuffer fields to the PE side.
+    if (SUCCEEDED(result)) {
+        input.width = parameters.BackBufferWidth;
+        input.height = parameters.BackBufferHeight;
+        input.count = parameters.BackBufferCount;
+        input.format = parameters.BackBufferFormat;
+        input.direct = device->frame.direct;
+        call.returned = reinterpret_cast<uintptr_t>(device.release());
+    }
+    return result;
+}
+
+/** Applies the front end's new client size through the standard D3D9 Reset path. */
+HRESULT reset(Device& device, odx_wine_present_parameters& input) {
+    const auto previousWindow = device.frame.x11;
+    device.frame.x11 = {input.x11.xid, input.x11.x, input.x11.y};
+    auto parameters = convert(input, device.frame);
+    const auto result = device.native->Reset(&parameters);
+    // Reset publishes the Windows-visible zero/unknown values on success.
+    if (SUCCEEDED(result)) {
+        input.width = parameters.BackBufferWidth;
+        input.height = parameters.BackBufferHeight;
+        input.count = parameters.BackBufferCount;
+        input.format = parameters.BackBufferFormat;
+        input.direct = device.frame.direct;
+    } else {
+        device.frame.x11 = previousWindow;
+    }
+    return result;
+}
+
+/** Copies the completed D3D9 frame into PE memory and clears the borrowed attachment. */
+HRESULT present(Device& device, odx_wine_d3d9& call) {
+    device.frame.pixels = decode<void>(call.pointer);
+    device.frame.width = call.argument[0];
+    device.frame.height = call.argument[1];
+    const auto result = device.native->Present(nullptr, nullptr, nullptr, nullptr);
+    device.frame.pixels = nullptr;
+    return result;
+}
+
+/** Creates a native texture and stores the dimensions used when copying lock data. */
+HRESULT allocateTexture(Device& device, odx_wine_d3d9& call) {
+    auto texture = std::make_unique<Texture>();
+    const auto* args = call.argument;
+    const auto result = device.native->CreateTexture(args[0], args[1], args[2], args[3], D3DFORMAT(args[4]),
+        D3DPOOL(args[5]), &texture->native, call.pointer ? reinterpret_cast<HANDLE*>(&call.returned) : nullptr);
+    // Only a successful creation transfers ownership.
+    if (SUCCEEDED(result)) {
+        texture->width = args[0];
+        texture->height = args[1];
+        call.returned = reinterpret_cast<uintptr_t>(texture.release());
+    }
+    return result;
+}
+
+/** Locks native storage and copies the selected rectangle into the PE shadow buffer. */
+HRESULT readTexture(Texture& texture, odx_wine_d3d9& call) {
+    const auto* bounds = decode<const int32_t>(call.returned);
+    RECT converted{};
+    // Windows RECT members are 32-bit. OpenDX's native LONG follows Linux.
+    if (bounds) converted = {bounds[0], bounds[1], bounds[2], bounds[3]};
+    const auto* rect = bounds ? &converted : nullptr;
+    D3DLOCKED_RECT locked{};
+    const auto result = texture.native->LockRect(call.argument[0], &locked, rect, call.argument[1]);
+    // The OpenDX texture validates level, flags and rectangle before returning storage.
+    if (FAILED(result)) return result;
+    texture.locked = locked;
+    texture.rows = rect ? rect->bottom - rect->top : texture.height;
+    texture.rowBytes = (rect ? rect->right - rect->left : texture.width) * sizeof(D3DCOLOR);
+    texture.readOnly = (call.argument[1] & D3DLOCK_READONLY) != 0;
+    auto* pixels = decode<unsigned char>(call.pointer);
+    const auto* storage = static_cast<const unsigned char*>(locked.pBits);
+    // Copy only the active part of each row to preserve pixels outside a partial lock.
+    for (uint32_t row = 0; row < texture.rows; ++row) {
+        std::memcpy(pixels + size_t(row) * locked.Pitch, storage + size_t(row) * locked.Pitch, texture.rowBytes);
+    }
+    return result;
+}
+
+/** Copies dirty PE storage back before the native texture advances its revision. */
+HRESULT writeTexture(Texture& texture, odx_wine_d3d9& call) {
+    // An invalid unlock must leave the native lock and its pixels untouched.
+    if (call.argument[0] || !texture.locked.pBits) return D3DERR_INVALIDCALL;
+    // Read-only locks keep the native texture unchanged.
+    if (!texture.readOnly) {
+        const auto* pixels = decode<const unsigned char>(call.pointer);
+        auto* storage = static_cast<unsigned char*>(texture.locked.pBits);
+        // Pitch is the full texture width even for a rectangular lock.
+        for (uint32_t row = 0; row < texture.rows; ++row) {
+            std::memcpy(storage + size_t(row) * texture.locked.Pitch,
+                pixels + size_t(row) * texture.locked.Pitch, texture.rowBytes);
+        }
+    }
+    texture.locked = {};
+    return texture.native->UnlockRect(0);
+}
+
+/** Dispatches device and texture operations using the native typed interfaces. */
+HRESULT dispatch(odx_wine_d3d9& call) {
+    const auto* args = call.argument;
+    auto* device = decode<Device>(call.object);
+    auto* texture = decode<Texture>(call.object);
+
+    switch (call.operation) {
+        case ODX_D3D9_ADAPTER_COUNT:
+            // The OpenDX inventory has no holes. Keep the ordinal consistent with getDevice.
+            while (wineRuntime().getDevice(static_cast<int>(call.returned)).fd >= 0) ++call.returned;
+            return D3D_OK;
+        case ODX_D3D9_CREATE: return create(call);
+        case ODX_D3D9_RELEASE:
+            device->native->Release();
+            delete device;
+            return D3D_OK;
+        case ODX_D3D9_RESET: return reset(*device, *decode<odx_wine_present_parameters>(call.pointer));
+        case ODX_D3D9_SYNC: return device->native->waitForWine();
+        case ODX_D3D9_TEST: return device->native->TestCooperativeLevel();
+        case ODX_D3D9_BEGIN: return device->native->BeginScene();
+        case ODX_D3D9_END: return device->native->EndScene();
+        case ODX_D3D9_PRESENT: return present(*device, call);
+        case ODX_D3D9_CLEAR: {
+            float depth;
+            std::memcpy(&depth, args + 3, sizeof(depth));
+            return device->native->Clear(args[0], decode<const D3DRECT>(call.pointer), args[1], args[2], depth, args[4]);
+        }
+        case ODX_D3D9_DRAW:
+            return device->native->DrawPrimitiveUP(D3DPRIMITIVETYPE(args[0]), args[1], decode<const void>(call.pointer), args[2]);
+        case ODX_D3D9_FVF: return device->native->SetFVF(args[0]);
+        case ODX_D3D9_TRANSFORM:
+            return device->native->SetTransform(D3DTRANSFORMSTATETYPE(args[0]), decode<const D3DMATRIX>(call.pointer));
+        case ODX_D3D9_RENDER_STATE: return device->native->SetRenderState(D3DRENDERSTATETYPE(args[0]), args[1]);
+        case ODX_D3D9_SAMPLER_STATE: return device->native->SetSamplerState(args[0], D3DSAMPLERSTATETYPE(args[1]), args[2]);
+        case ODX_D3D9_TEXTURE_STATE: return device->native->SetTextureStageState(args[0], D3DTEXTURESTAGESTATETYPE(args[1]), args[2]);
+        case ODX_D3D9_TEXTURE_CREATE: return allocateTexture(*device, call);
+        case ODX_D3D9_TEXTURE_SET: {
+            auto* input = decode<Texture>(call.pointer);
+            return device->native->SetTexture(args[0], input ? input->native : nullptr);
+        }
+        case ODX_D3D9_TEXTURE_RELEASE:
+            texture->native->Release();
+            delete texture;
+            return D3D_OK;
+        case ODX_D3D9_TEXTURE_READ: return readTexture(*texture, call);
+        case ODX_D3D9_TEXTURE_WRITE: return writeTexture(*texture, call);
+        default: return E_NOTIMPL;
+    }
+}
+
+}
+
+/** Preserves native HRESULTs without allowing C++ exceptions to cross Wine's dispatch boundary. */
+int32_t wineD3D9(void* arguments) {
+    auto& call = *static_cast<odx_wine_d3d9*>(arguments);
+    try {
+        call.result = dispatch(call);
+    } catch (const std::bad_alloc&) {
+        call.result = E_OUTOFMEMORY;
+    } catch (...) {
+        call.result = E_FAIL;
+    }
+    return 0;
+}
+
+#endif
