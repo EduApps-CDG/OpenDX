@@ -23,19 +23,22 @@ bool detectIntelAdapter(int fd, Adapter& adapter) {
     if (!xe && !i915) return false;
 
     adapter = {fd, xe ? Driver::xe : Driver::i915, 0, Encoder::cpu};
+#ifdef OPENDX_HAS_XE_ENCODER
+    // A successful Xe query already identifies the graphics IP and render engine.
+    if (xe && probeXe(fd, adapter.graphicsIp)) {
+        adapter.encoder = Encoder::gen12;
+        return true;
+    }
+#endif
     drmDevicePtr device = nullptr;
-    // Some versions of the kernel UAPI report PCI identity only.
-    if (!drmGetDevice2(fd, 0, &device)) {
+    // Fall back to PCI only when the kernel query did not identify the graphics IP.
+    if (!adapter.graphicsIp && !drmGetDevice2(fd, 0, &device)) {
         // Use PCI as an architecture lookup, including for software fallback.
         if (device->bustype == DRM_BUS_PCI && device->deviceinfo.pci->vendor_id == 0x8086) {
             adapter.graphicsIp = intelGraphicsIp(device->deviceinfo.pci->device_id);
         }
         drmFreeDevice(&device);
     }
-#ifdef OPENDX_HAS_XE_ENCODER
-    // The Xe engine query overrides PCI-derived IP when it supplies the IP directly.
-    if (xe && probeXe(fd, adapter.graphicsIp)) adapter.encoder = Encoder::gen12;
-#endif
 #ifdef OPENDX_HAS_I915_ENCODER
     // Select a GEM encoder only when the necessary capability and format are available.
     if (i915) adapter.encoder = probeI915(fd, adapter.graphicsIp);

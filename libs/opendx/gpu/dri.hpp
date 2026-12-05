@@ -57,11 +57,14 @@ inline constexpr Generation intelGeneration(std::string_view driver, unsigned ip
     return {};
 }
 
+// Register destruction at module load so querying the table never needs a local static guard.
+template<class Implementation>
+[[gnu::visibility("hidden")]] inline constinit Implementation operationTable;
+
 /** Returns the stateless instance shared by all devices of this generation. */
 template<class Implementation>
 Implementation& instance() {
-    static Implementation operations;
-    return operations;
+    return operationTable<Implementation>;
 }
 
 template<class Contract>
