@@ -3,7 +3,8 @@
 
 #include "../../../device_backend.hpp"
 
-/** Initializes the Direct3D object. DRM is opened by OpenDX and selected at device creation. */
+/** Initializes the factory without opening or probing DRM. */
+[[gnu::section(".text.hot.opendx_d3d9_factory")]]
 export IDirect3D9::IDirect3D9(UINT) : IUnknown{}, m_cRef(1), m_device(nullptr), m_hFocusWindow(nullptr) {
 }
 

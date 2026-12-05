@@ -1,4 +1,4 @@
-// OpenDX DRI stub generator SHA-256: 8366af4b8d72bc051be17e1ebae990cc23fc12bdd50c2befe9b6cbc508fa1911
+// OpenDX DRI stub generator SHA-256: b129ad155b99f86c2ec47136f989e8d4e2f7edd5d07419c4346ad831333bb06e
 #pragma once
 #include "private.hpp"
 
@@ -19,6 +19,11 @@ class Access {
     /** Calls the existing native body for IDirect3D9::Release. */
     public:static unsigned long WINAPI IDirect3D9_Release(::IDirect3D9& receiver) {
         return static_cast<::IDirect3D9&>(receiver).nativeRelease();
+    }
+
+    /** Calls the existing native body for IDirect3D9::GetDeviceCaps. */
+    public:static HRESULT WINAPI IDirect3D9_GetDeviceCaps(::IDirect3D9& receiver, unsigned int adapter, D3DDEVTYPE type, D3DCAPS9 * caps) {
+        return static_cast<::IDirect3D9&>(receiver).nativeGetDeviceCaps(adapter, type, caps);
     }
 
     /** Calls the existing native body for IDirect3D9::CreateDevice. */
@@ -49,6 +54,11 @@ class Access {
     /** Calls the existing native body for IDirect3DDevice9::TestCooperativeLevel. */
     public:static HRESULT WINAPI IDirect3DDevice9_TestCooperativeLevel(::IDirect3DDevice9& receiver) {
         return static_cast<::IDirect3DDevice9&>(receiver).nativeTestCooperativeLevel();
+    }
+
+    /** Calls the existing native body for IDirect3DDevice9::GetDeviceCaps. */
+    public:static HRESULT WINAPI IDirect3DDevice9_GetDeviceCaps(::IDirect3DDevice9& receiver, D3DCAPS9 * caps) {
+        return static_cast<::IDirect3DDevice9&>(receiver).nativeGetDeviceCaps(caps);
     }
 
     /** Calls the existing native body for IDirect3DDevice9::Reset. */

@@ -39,6 +39,9 @@ constexpr unsigned hudShaderOffset = textureShaderOffset + 192;
 constexpr unsigned samplerOffset = hudShaderOffset + 576;
 constexpr unsigned samplerStride = 32;
 constexpr unsigned samplerVariants = 16;
+constexpr unsigned colorStateOffset = 8192;
+constexpr unsigned colorStateStride = 192;
+static_assert(colorStateOffset + maxFrameSlots * targetStatesPerSlot * colorStateStride <= vertexOffset - stateOffset);
 constexpr unsigned stateSizeInPages = (vertexOffset - stateOffset) / 4096;
 
 constexpr uint32_t writeBackMocs = 2u << 1;
@@ -346,6 +349,39 @@ void writeTextureSurface(unsigned char* shared, unsigned slot, uint64_t address,
                          unsigned width, unsigned height, unsigned pitch, bool tiled) {
     writeSurface(shared + stateOffset, frameStateOffset + slot * frameStateSize + 64,
                  address, width, height, pitch, tiled);
+}
+
+/** Flushes color writes before a new attachment or sampled color image becomes active. */
+void bindColorImages(uint32_t*& next, unsigned char* shared, unsigned slot, unsigned entry,
+                     const ColorImage* target, const ColorImage* sample, unsigned width, unsigned height) {
+    auto* heap = shared + stateOffset;
+    const auto defaultOffset = frameStateOffset + slot * frameStateSize;
+    unsigned table = defaultOffset + bindingTableOffset;
+    // Each changed combination gets a table that earlier draw packets cannot overwrite.
+    if (target || sample) {
+        const auto offset = colorStateOffset + (slot * targetStatesPerSlot + entry) * colorStateStride;
+        table = offset + bindingTableOffset;
+        auto* bindings = reinterpret_cast<uint32_t*>(heap + table);
+        bindings[0] = defaultOffset;
+        bindings[1] = defaultOffset + 64;
+        // XRGB writes use the same opaque BGRA encoder as the implicit backbuffer.
+        if (target) {
+            writeSurface(heap, offset, target->address, target->width, target->height, target->pitch, false);
+            bindings[0] = offset;
+        }
+        // The sampler can read the BO that an earlier pass rendered into.
+        if (sample) {
+            writeSurface(heap, offset + 64, sample->address, sample->width, sample->height, sample->pitch, false);
+            bindings[1] = offset + 64;
+        }
+    }
+
+    Batch batch(reinterpret_cast<unsigned char*>(next));
+    batch.emit(0x7a000004, 6, {commandStreamerStall | renderTargetFlush | dataCacheFlush});
+    batch.emit(0x7a000004, 6, {commandStreamerStall | textureAndStateInvalidate});
+    batch.emit(0x782a0000, 2, {table});
+    next = batch.cursor();
+    clipHud(next, 0, 0, width, height);
 }
 
 /** Binds the per-slot HUD atlas without changing application texture descriptors. */

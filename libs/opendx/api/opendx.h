@@ -31,6 +31,7 @@ struct OpenDX_Device {
     drmModeRes* resources;
 };
 
+
 class OpenDX {
     /** Initializes OpenDX and runs WinMain if supplied. */
     public:OpenDX(int argc, char* argv[], int (*WinMain)(HINSTANCE, HINSTANCE, LPSTR, int) = nullptr,
@@ -88,6 +89,9 @@ class OpenDX {
 
     private:OpenDX_Device* devices = nullptr;
     private:int device_count = 0;
+
+    /** Records the D3D9 profile alongside each opened adapter. */
+    private:void initializeD3D9Caps();
 };
 
 /*

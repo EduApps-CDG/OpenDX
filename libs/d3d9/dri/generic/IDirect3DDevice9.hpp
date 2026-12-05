@@ -1,4 +1,4 @@
-// OpenDX DRI stub generator SHA-256: 4e98134ed64f54c182bd30000c68b294ae8585b54f416dbc16cd90ff57237c08
+// OpenDX DRI stub generator SHA-256: de7f6d557b40f42eeeba1627d441c30e868dded0d0298d3e093855b6a97aed82
 #pragma once
 #include "../../../opendx/gpu/dri.hpp"
 #include <d3d9.h>
@@ -17,6 +17,8 @@ class IDirect3DDevice9Contract {
     public:virtual unsigned long WINAPI Release(::IDirect3DDevice9& receiver) = 0;
     /** Defines the IDirect3DDevice9::TestCooperativeLevel operation for the backend. */
     public:virtual HRESULT WINAPI TestCooperativeLevel(::IDirect3DDevice9& receiver) = 0;
+    /** Defines the IDirect3DDevice9::GetDeviceCaps operation for the backend. */
+    public:virtual HRESULT WINAPI GetDeviceCaps(::IDirect3DDevice9& receiver, D3DCAPS9 * caps) = 0;
     /** Defines the IDirect3DDevice9::Reset operation for the backend. */
     public:virtual HRESULT WINAPI Reset(::IDirect3DDevice9& receiver, D3DPRESENT_PARAMETERS * parameters) = 0;
     /** Defines the IDirect3DDevice9::BeginScene operation for the backend. */

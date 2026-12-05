@@ -1,6 +1,7 @@
 #include "../private.hpp"
 #include <config.hpp>
 #include "../../../../device_backend.hpp"
+#include "../../../../native/capabilities.hpp"
 #ifdef OPENDX_NATIVE_DRI
 #include "../../../dispatch.hpp"
 #endif
@@ -175,11 +176,17 @@ export HRESULT WINAPI IDirect3D9::CreateDevice(
     };
 
     const auto result = ODX_DRI_CALL(odx::dri::d3d9::Dispatch<IDirect3D9>::get(generation), CreateDevice, selection, Adapter, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters, ppReturnedDeviceInterface);
-#ifdef OPENDX_NATIVE_DRI
-    // Cache DRI operations only after the current backend has accepted the adapter.
+    // Publish the selected adapter and DRI table only after successful creation.
     if (SUCCEEDED(result) && *ppReturnedDeviceInterface) {
-        D3D9DeviceBackend::setDriGeneration(**ppReturnedDeviceInterface, generation);
-    }
+        auto& device = **ppReturnedDeviceInterface;
+        // Legacy factories can reuse the original device and its adapter identity.
+        if (!device.deviceType) {
+            device.adapterOrdinal = Adapter;
+            device.deviceType = DeviceType;
+        }
+#ifdef OPENDX_NATIVE_DRI
+        D3D9DeviceBackend::setDriGeneration(device, generation);
 #endif
+    }
     return result;
 }

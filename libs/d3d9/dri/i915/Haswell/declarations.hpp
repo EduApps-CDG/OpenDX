@@ -1,4 +1,4 @@
-// OpenDX DRI stub generator SHA-256: 2008ebaa625b8d76c457a312ba667526b72c971baa408d292a9b31f826da03c3
+// OpenDX DRI stub generator SHA-256: 929bdcd0b69925c8a193cda9bab9b0686f1a2a3b8bf8076d21c0c1ce579f0879
 #pragma once
 #include "../IvyBridge/declarations.hpp"
 
@@ -12,6 +12,8 @@ class IDirect3D9Stub : public ::odx::dri::d3d9::i915::IvyBridge::IDirect3D9Stub 
     public:unsigned long WINAPI AddRef(::IDirect3D9& receiver) override;
     /** Dispatches IDirect3D9::Release for this generation. */
     public:unsigned long WINAPI Release(::IDirect3D9& receiver) override;
+    /** Dispatches IDirect3D9::GetDeviceCaps for this generation. */
+    public:HRESULT WINAPI GetDeviceCaps(::IDirect3D9& receiver, unsigned int adapter, D3DDEVTYPE type, D3DCAPS9 * caps) override;
     /** Dispatches IDirect3D9::CreateDevice for this generation. */
     public:HRESULT WINAPI CreateDevice(::IDirect3D9& receiver, const ::odx::dri::d3d9::native::AdapterSelection& selection, unsigned int Adapter, D3DDEVTYPE DeviceType, GtkWidget * hFocusWindow, unsigned long BehaviorFlags, D3DPRESENT_PARAMETERS * pPresentationParameters, IDirect3DDevice9 ** ppReturnedDeviceInterface) override;
 };
@@ -36,6 +38,8 @@ class IDirect3DDevice9Stub : public ::odx::dri::d3d9::i915::IvyBridge::IDirect3D
     public:unsigned long WINAPI Release(::IDirect3DDevice9& receiver) override;
     /** Dispatches IDirect3DDevice9::TestCooperativeLevel for this generation. */
     public:HRESULT WINAPI TestCooperativeLevel(::IDirect3DDevice9& receiver) override;
+    /** Dispatches IDirect3DDevice9::GetDeviceCaps for this generation. */
+    public:HRESULT WINAPI GetDeviceCaps(::IDirect3DDevice9& receiver, D3DCAPS9 * caps) override;
     /** Dispatches IDirect3DDevice9::Reset for this generation. */
     public:HRESULT WINAPI Reset(::IDirect3DDevice9& receiver, D3DPRESENT_PARAMETERS * parameters) override;
     /** Dispatches IDirect3DDevice9::BeginScene for this generation. */

@@ -1,6 +1,8 @@
 #include "software.hpp"
 #include "../native/raster_device.hpp"
+#define OPENDX_I915_SOFTWARE_RASTER
 #include "../native/shaders/raster.c"
+#undef OPENDX_I915_SOFTWARE_RASTER
 
 #include <algorithm>
 #include <new>

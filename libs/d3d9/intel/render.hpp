@@ -8,13 +8,15 @@ namespace intel {
 constexpr unsigned stateOffset = 64 * 1024;
 constexpr unsigned frameBatchOffset = 4096;
 constexpr unsigned maxFrameSlots = 6;
-constexpr unsigned vertexOffset = stateOffset + 8192;
+constexpr unsigned targetStatesPerSlot = 12;
+constexpr unsigned vertexOffset = stateOffset + 24 * 1024;
 constexpr unsigned batchSize = 256 * 1024;
 constexpr unsigned drawDwords = 7;
 constexpr unsigned rasterDwords = 5;
 constexpr unsigned depthStateDwords = 6;
 constexpr unsigned textureStateDwords = 14;
 constexpr unsigned textureInvalidateDwords = 6;
+constexpr unsigned targetStateDwords = 18;
 constexpr unsigned hudCacheClearDwords = 56;
 constexpr unsigned hudCacheComposeDwords = 88;
 
@@ -47,6 +49,15 @@ uint32_t* prepareFrame(unsigned char* mapping, unsigned char* shared, unsigned s
 /** Writes the sampler's texture surface for a retired frame slot. */
 void writeTextureSurface(unsigned char* shared, unsigned slot, uint64_t address,
                          unsigned width, unsigned height, unsigned pitch, bool tiled);
+
+struct ColorImage {
+    uint64_t address;
+    unsigned width, height, pitch;
+};
+
+/** Appends a render/sample binding using descriptors private to the current batch. */
+void bindColorImages(uint32_t*& next, unsigned char* shared, unsigned slot, unsigned entry,
+                     const ColorImage* target, const ColorImage* sample, unsigned width, unsigned height);
 
 /** Adds a separate font atlas to the specified frame slot's binding table. */
 void writeHudSurface(unsigned char* shared, unsigned slot, uint64_t address,

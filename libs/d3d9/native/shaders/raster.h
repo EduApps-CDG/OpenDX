@@ -15,6 +15,7 @@ enum {
     rasterClearDepth = 2,
     rasterDraw = 4,
     rasterDepthTest = 8,
+    rasterClearViewport = 16,
 };
 
 typedef struct RasterVertex {

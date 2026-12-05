@@ -8,7 +8,7 @@
 /** Implements the shared native IDirect3DTexture9::LockRect operation. */
 [[gnu::visibility("hidden")]] HRESULT WINAPI IDirect3DTexture9::nativeLockRect(UINT level, D3DLOCKED_RECT* locked, const RECT* rect, DWORD flags) {
     // Keep only the supported level and access modes.
-    if (!locked || level != 0 || data->locked || (flags & ~D3DLOCK_READONLY)) {
+    if (!locked || level != 0 || data->renderTarget || data->locked || (flags & ~D3DLOCK_READONLY)) {
         return D3DERR_INVALIDCALL;
     }
     const auto width = static_cast<LONG>(data->width);

@@ -97,15 +97,20 @@ class I915Transport {
         }
     }
 
-    /** Allocates a system-memory GEM buffer with an LLC-coherent CPU mapping. */
-    public:unsigned char* allocate(const Adapter&, uint32_t& handle, size_t size, bool) const {
+    /** Allocates system-memory GEM storage without mapping it to the CPU. */
+    public:bool allocateBuffer(const Adapter&, uint32_t& handle, size_t size, bool) const {
         drm_i915_gem_create create{};
         create.size = size;
         if (!callI915(fd, DRM_IOCTL_I915_GEM_CREATE, &create, "GEM_CREATE")) {
-            return nullptr;
+            return false;
         }
         handle = create.handle;
+        return true;
+    }
 
+    /** Allocates and maps GEM storage used by CPU staging and readback. */
+    public:unsigned char* allocate(const Adapter& adapter, uint32_t& handle, size_t size, bool exportable) const {
+        if (!allocateBuffer(adapter, handle, size, exportable)) return nullptr;
         drm_i915_gem_mmap_offset offset{};
         offset.handle = handle;
         offset.flags = I915_MMAP_OFFSET_WB;
@@ -150,7 +155,7 @@ class I915Transport {
 
     /** Submits on the render engine and takes ownership of the returned sync-file fence. */
     public:bool execute(intel::FrameSlot& slot, const intel::FrameSlot& shared, uint64_t address) const {
-        std::array<drm_i915_gem_exec_object2, 6> objects{};
+        std::array<drm_i915_gem_exec_object2, 6 + (Gen6 ? 0 : 2 * intel::targetStatesPerSlot)> objects{};
         unsigned count = 0;
         if (&slot != &shared) {
             setObject(objects[count++], shared.commandsHandle, shared.address, false);
@@ -173,6 +178,13 @@ class I915Transport {
         // Dynamic uploads are kept in the recording slot's own mapping.
         if (slot.textureHandle && slot.textureAddress) {
             setObject(objects[count++], slot.textureHandle, slot.textureAddress, false);
+        }
+        // Pin every renderable texture used by the batch, declaring ordered writes.
+        if constexpr (!Gen6) {
+            for (unsigned i = 0; i < slot.colorImageCount; ++i) {
+                const auto& use = slot.colorImages[i];
+                setObject(objects[count++], use.storage->handle, use.storage->image.address, use.write);
+            }
         }
         setObject(objects[count++], slot.commandsHandle, slot.address, false);
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <d3d9.h>
+#include <memory>
 #include <vector>
 #include "../opendx/gpu/dri.hpp"
 
@@ -16,6 +17,9 @@ constexpr unsigned d3d9MagLinear = 1u << 1;
 constexpr unsigned d3d9ClampU = 1u << 2;
 constexpr unsigned d3d9ClampV = 1u << 3;
 
+/** Carries the backend-specific storage reference for a GPU-only texture. */
+struct D3D9RenderTarget {};
+
 struct D3D9TextureData {
     UINT width, height;
     std::uint64_t owner, identity;
@@ -23,6 +27,7 @@ struct D3D9TextureData {
     bool locked = false;
     bool readOnly = false;
     std::vector<D3DCOLOR> pixels;
+    std::shared_ptr<const D3D9RenderTarget> renderTarget;
     odx::dri::d3d9::generic::IDirect3DBaseTexture9Contract* driBaseTexture = nullptr;
     odx::dri::d3d9::generic::IDirect3DTexture9Contract* driTexture = nullptr;
 };
@@ -38,6 +43,9 @@ class D3D9DeviceBackend {
     public:static void attach(IDirect3DDevice9& device, HWND window, D3D9DeviceBackend* backend,
                               DWORD behavior, const D3DPRESENT_PARAMETERS& parameters);
 
+    /** Transfers ownership and records whether the backend renders triangles on the GPU. */
+    public:static void attach(IDirect3DDevice9& device, HWND window, D3D9DeviceBackend* backend,
+                              DWORD behavior, const D3DPRESENT_PARAMETERS& parameters, bool hardwareRaster);
     /** Caches the DRI table after the backend accepts the selected adapter. */
     public:static __attribute__((visibility("hidden")))
         void setDriGeneration(IDirect3DDevice9& device, odx::dri::Generation generation);
@@ -47,6 +55,9 @@ class D3D9DeviceBackend {
 
     /** Fills the full color backbuffer with the supplied D3D color. */
     public:virtual HRESULT clear(DWORD flags, D3DCOLOR color, float depth) = 0;
+
+    /** Clears supported attachments within a viewport smaller than the render target. */
+    public:virtual HRESULT clearViewport(DWORD, D3DCOLOR, float, const D3DVIEWPORT9&) { return E_NOTIMPL; }
 
     /** Presents the completed backbuffer to its window. */
     public:virtual HRESULT present(HWND window) = 0;
@@ -65,6 +76,12 @@ class D3D9DeviceBackend {
 
     /** Reports whether the native pipeline can sample a managed 2D texture. */
     public:virtual bool supportsTextures() const = 0;
+
+    /** Allocates backend storage for a default-pool color texture. */
+    public:virtual HRESULT createRenderTarget(D3D9TextureData&) { return D3DERR_NOTAVAILABLE; }
+
+    /** Selects a color texture or restores the backbuffer for the next draw. */
+    public:virtual void setRenderTarget(const D3D9TextureData*) {}
 
     /** Renders a list of screen-space XYZRHW vertices with packed diffuse color. */
     public:virtual HRESULT drawTriangles(const void* vertices, UINT count, UINT stride,

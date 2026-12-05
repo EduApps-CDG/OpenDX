@@ -165,6 +165,22 @@ class RasterDevice final : public D3D9DeviceBackend {
         return D3D_OK;
     }
 
+    /** Records a bounded clear for the host-compiled i915 software rasterizer. */
+    public:HRESULT clearViewport(DWORD flags, D3DCOLOR color, float depth, const D3DVIEWPORT9& region) override {
+        // The bundled GPU shaders do not decode the bounded-clear operation.
+        if (queue->gpuAccelerated()) return E_NOTIMPL;
+        const auto result = clear(flags, color, depth);
+        if (FAILED(result)) return result;
+        auto& op = input->ops[input->opCount - 1];
+        // Clears have no texture, so their unused texture fields carry the rectangle.
+        op.flags |= rasterClearViewport;
+        op.textureOffset = region.X;
+        op.textureWidth = region.Y;
+        op.textureHeight = region.X + region.Width;
+        op.sampler = region.Y + region.Height;
+        return D3D_OK;
+    }
+
     /** Reports texture support through the native GPU compute kernel. */
     public:bool supportsTextures() const override { return true; }
 

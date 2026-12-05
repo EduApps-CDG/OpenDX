@@ -30,12 +30,12 @@ const nativeBindings: Record<string, Record<string, Binding>> = {
         exports: { methods: ["D3D12CreateDevice", "D3D12SerializeRootSignature"] },
     },
     d3d9: {
-        IDirect3D9: { receiver: "::IDirect3D9", methods: ["AddRef", "CreateDevice", "QueryInterface", "Release"] },
+        IDirect3D9: { receiver: "::IDirect3D9", methods: ["AddRef", "CreateDevice", "GetDeviceCaps", "QueryInterface", "Release"] },
         IDirect3DBaseTexture9: { receiver: "::IDirect3DBaseTexture9", methods: ["AddRef", "Release"] },
         IDirect3DDevice9: { receiver: "::IDirect3DDevice9", methods: [
             "AddRef", "BeginScene", "Clear", "CreateTexture", "DrawPrimitiveUP", "EndScene", "Present", "Release",
             "Reset", "SetFVF", "SetRenderState", "SetSamplerState", "SetTexture", "SetTextureStageState",
-            "SetTransform", "TestCooperativeLevel",
+            "SetTransform", "TestCooperativeLevel", "GetDeviceCaps",
         ] },
         IDirect3DTexture9: { receiver: "::IDirect3DTexture9", methods: ["AddRef", "LockRect", "Release", "UnlockRect"] },
         exports: { methods: ["Direct3DCreate9"] },

@@ -8,6 +8,7 @@
 #endif
 
 #include "../device_backend.hpp"
+#include "../native/device_type.h"
 #include "../native/present.hpp"
 #include "../../opendx/win32_window.hpp"
 #include "../../opendx/gpu/mangohud.hpp"
@@ -56,6 +57,8 @@ constexpr unsigned tileWidth = 128;
 constexpr unsigned tileHeight = 32;
 constexpr size_t expandedQueueImageLimit = 16 * 1024 * 1024;
 constexpr uint64_t textureBaseAddress = 1ull << 34;
+constexpr uint64_t renderTargetBaseAddress = 1ull << 36;
+constexpr size_t renderTargetAddressStride = size_t(d3d9MaxTextureDimension) * d3d9MaxTextureDimension * sizeof(D3DCOLOR);
 constexpr size_t textureBytes = size_t(d3d9MaxTextureDimension) * d3d9MaxTextureDimension * sizeof(D3DCOLOR);
 constexpr size_t hudAtlasBytes = size_t(d3d9MaxTextureDimension) * d3d9MaxTextureDimension;
 constexpr size_t hudStorageBytes = hudAtlasBytes + intel::batchSize;
@@ -108,6 +111,17 @@ struct Damage {
     }
 };
 
+struct RenderTarget : D3D9RenderTarget {
+    ColorImage image{};
+    uint32_t handle = 0;
+    size_t capacity = 0;
+};
+
+struct RenderTargetUse {
+    std::shared_ptr<const RenderTarget> storage;
+    bool write{};
+};
+
 struct FrameSlot {
     uint64_t address = 0;
     uint32_t commandsHandle = 0;
@@ -119,6 +133,10 @@ struct FrameSlot {
     uint64_t textureAddress = 0;
     uint64_t textureIdentity = 0;
     uint64_t textureRevision = 0;
+    std::array<RenderTargetUse, 2 * targetStatesPerSlot> colorImages{};
+    unsigned colorImageCount = 0;
+    unsigned colorStateCount = 0;
+    bool colorImagesSubmitted = false;
     unsigned char* hudPixels = nullptr;
     uint32_t hudHandle = 0;
     bool hudReady = false;
@@ -327,6 +345,8 @@ class IntelSwapchain {
         }
 #endif
         transport.shutdown();
+        // Only the swap chain owns DRM handles, even if a texture outlives its device.
+        for (const auto& image : renderTargets) drmCloseBufferHandle(fd, image->handle);
         // The first revision remains immutable for all frames recorded on this queue.
         if (sharedTexturePixels) {
             munmap(sharedTexturePixels, textureBytes);
@@ -421,8 +441,63 @@ class IntelSwapchain {
         return true;
     }
 
+    /** Allocates or reuses linear GPU storage that can be sampled after rendering. */
+    public:HRESULT createRenderTarget(D3D9TextureData& texture) {
+        const unsigned rowPitch = renderPitch(texture.width, false);
+        const size_t bytes = size_t(rowPitch) * texture.height;
+        const size_t capacity = (bytes + adapter.pageSize - 1) / adapter.pageSize * adapter.pageSize;
+        // Reuse requires the API owner and every recording or in-flight batch to have released the BO.
+        if (!collect()) return D3DERR_DEVICELOST;
+        auto best = renderTargets.end();
+        for (auto it = renderTargets.begin(); it != renderTargets.end(); ++it) {
+            if (it->use_count() == 1 && (*it)->capacity >= capacity &&
+                (best == renderTargets.end() || (*it)->capacity < (*best)->capacity)) best = it;
+        }
+        if (best != renderTargets.end()) {
+            auto& image = **best;
+            image.image = {image.image.address, texture.width, texture.height, rowPitch};
+            texture.renderTarget = *best;
+            return D3D_OK;
+        }
+
+        auto storage = std::make_shared<RenderTarget>();
+        storage->image = {renderTargetBaseAddress + renderTargets.size() * renderTargetAddressStride,
+                          texture.width, texture.height, rowPitch};
+        storage->capacity = capacity;
+        // Reserve the owning vector before a GPU allocation can escape on an exception.
+        renderTargets.push_back(storage);
+        const HRESULT result = allocateRenderTarget(*storage);
+        // An allocation failure transfers no reference to the texture.
+        if (FAILED(result)) {
+            if (storage->handle) drmCloseBufferHandle(fd, storage->handle);
+            renderTargets.pop_back();
+            return result;
+        }
+        texture.renderTarget = std::move(storage);
+        return D3D_OK;
+    }
+
+    /** Changes the selected attachment without submitting work or waiting on the GPU. */
+    public:void setRenderTarget(const D3D9TextureData* texture) {
+        colorTarget = texture ? std::static_pointer_cast<const RenderTarget>(texture->renderTarget) : nullptr;
+    }
+
+    /** Reports outstanding default-pool resources, excluding references owned by GPU batches. */
+    public:bool hasLiveRenderTargets() const {
+        for (const auto& image : renderTargets) {
+            long internal = 1;
+            for (const auto& slot : slots) {
+                for (unsigned i = 0; i < slot.colorImageCount; ++i) {
+                    internal += slot.colorImages[i].storage == image;
+                }
+            }
+            if (image.use_count() > internal) return true;
+        }
+        return false;
+    }
+
     /** Records color and depth clears on the same queue as subsequent triangles. */
-    public:bool clear(DWORD flags, D3DCOLOR color, float z) {
+    public:bool clear(DWORD flags, D3DCOLOR color, float z, const D3DVIEWPORT9* region = nullptr) {
         if (!adapter.renderTriangles) {
             const auto& format = adapter.blitter;
             if (!reserve(0, format.commandLength)) {
@@ -432,7 +507,10 @@ class IntelSwapchain {
             std::fill(next, next + format.commandLength, 0u);
             next[0] = xyFastColorBlt | (format.commandLength - 2);
             next[1] = format.mocs | (pitch - 1);
-            next[3] = (height << 16) | width;
+            // Fast color BLT takes exclusive lower-right coordinates.
+            next[2] = region ? (region->Y << 16) | region->X : 0;
+            next[3] = region ? ((region->Y + region->Height) << 16) | (region->X + region->Width)
+                             : (height << 16) | width;
             next[4] = uint32_t(framebuffer);
             next[5] = uint32_t(framebuffer >> 32);
             next[6] = format.commandLength == 16 ? systemMemory : 0;
@@ -445,13 +523,27 @@ class IntelSwapchain {
         const bool clearColor = (flags & D3DCLEAR_TARGET) != 0;
         const auto stateDwords = drawStateDwords(D3DCULL_CCW, false, 0);
         // Acquire the slot and guarantee space for the original single-rectangle clear.
-        if (!reserve(6, Encoder::drawDwords + stateDwords)) return false;
+        if (!reserve(6, Encoder::drawDwords + stateDwords + targetStateDwords)) return false;
+        if constexpr (!Encoder::legacy) {
+            // Offscreen clears do not modify the backbuffer's damage or whole-depth clear history.
+            if (!selectColorImages(colorTarget, {})) return false;
+            if (colorTarget) {
+                const auto& image = colorTarget->image;
+                const Damage area = region ? Damage{region->X, region->Y, region->X + region->Width,
+                    region->Y + region->Height} : Damage{0, 0, image.width, image.height};
+                drawState(D3DCULL_CCW, clearDepth, true, clearColor, false, 0);
+                drawClearRectangle(area, 0xff000000u | color, clearDepth ? z : 0.0f);
+                if (clearDepth) depthDirty.unite(area);
+                return true;
+            }
+        }
 
         color = 0xff000000u | (color & 0x00ffffffu);
-        Damage area{0, 0, width, height};
+        Damage area = region ? Damage{region->X, region->Y, region->X + region->Width,
+                                      region->Y + region->Height} : Damage{0, 0, width, height};
         Damage second{};
         // The unmodified parts of both attachments still contain their previous clear values.
-        if ((!clearColor || (current->hasClearColor && current->clearColor == color)) &&
+        if (!region && (!clearColor || (current->hasClearColor && current->clearColor == color)) &&
             (!clearDepth || (hasClearDepth && clearDepthValue == z))) {
             Damage scene = clearColor ? current->dirty : Damage{};
             // The shared depth attachment tracks its own writes across color slots.
@@ -476,6 +568,12 @@ class IntelSwapchain {
         drawClearRectangle(area, color, depth);
         // Both rectangles share the same clear value, including where they intersect.
         if (second.right) drawClearRectangle(second, color, depth);
+        // A partial clear can change pixels relative to the last whole-attachment clear.
+        if (region) {
+            if (clearColor) current->dirty.unite(area);
+            if (clearDepth) depthDirty.unite(area);
+            return true;
+        }
         // A depth-only clear keeps the existing color and its damage bounds.
         if (clearColor) {
             current->clearColor = color;
@@ -500,12 +598,17 @@ class IntelSwapchain {
         }
 
         const auto* source = static_cast<const unsigned char*>(data);
+        const auto sample = texture ? std::static_pointer_cast<const RenderTarget>(texture->renderTarget) : nullptr;
         while (count) {
             const unsigned state = drawStateDwords(cull, texture != nullptr, sampler);
             // Reserve room for a possible texture upload's cache invalidate.
-            if (!reserve(3, Encoder::drawDwords + state + (texture ? Encoder::textureInvalidateDwords : 0)) ||
-                (texture && !prepareTexture(*texture))) {
+            if (!reserve(3, Encoder::drawDwords + state + targetStateDwords +
+                (texture ? Encoder::textureInvalidateDwords : 0)) ||
+                (texture && !sample && !prepareTexture(*texture))) {
                 return D3DERR_DEVICELOST;
+            }
+            if constexpr (!Encoder::legacy) {
+                if (!selectColorImages(colorTarget, sample)) return D3DERR_DEVICELOST;
             }
             const unsigned chunk = std::min(count, intel::vertexCapacity - usedVertices);
             auto* destination = vertices() + usedVertices;
@@ -539,7 +642,8 @@ class IntelSwapchain {
                     accountForDraw(drawDamage, x, y, position[2], Encoder::legacy ? 1.0f / w : w);
                 }
             }
-            current->dirty.unite(drawDamage);
+            // Color damage belongs to the backbuffer only when it is the active target.
+            if (!colorTarget) current->dirty.unite(drawDamage);
             // Depth-disabled draws can only affect the color attachment.
             if (depth && hasClearDepth) {
                 depthDirty.unite(drawDamage);
@@ -561,6 +665,12 @@ class IntelSwapchain {
             if (!copyBackbuffer) return S_FALSE;
             // Start an empty batch so the presenter receives a newly ordered frame.
             if (!acquire()) return D3DERR_DEVICELOST;
+        }
+        // Presentation and the overlay always use the implicit backbuffer.
+        if constexpr (!Encoder::legacy) {
+            if (colorBindingsChanged && (!reserve(0, targetStateDwords) || !selectColorImages({}, {}))) {
+                return D3DERR_DEVICELOST;
+            }
         }
         // Each application Present still has one final GPU submission and completion fence.
         if (hud && !copyBackbuffer) drawHud();
@@ -752,6 +862,12 @@ class IntelSwapchain {
             close(slot.fence);
             slot.fence = -1;
             stats.completed += slot.frame != 0;
+            // A sampler BO bind can also signal this fence while draw commands are still being recorded.
+            if (slot.colorImagesSubmitted) {
+                for (unsigned i = 0; i < slot.colorImageCount; ++i) slot.colorImages[i] = {};
+                slot.colorImageCount = 0;
+                slot.colorImagesSubmitted = false;
+            }
         }
         return true;
     }
@@ -844,8 +960,7 @@ class IntelSwapchain {
             if (oldest->image.use_count() == 1) {
                 current = oldest;
                 current->frame = 0;
-                next = current->firstPacket;
-                usedVertices = 0;
+                restartBatch(*current);
                 return true;
             }
         }
@@ -861,8 +976,64 @@ class IntelSwapchain {
         if (!submit(*current, false) || !wait(*current, true)) {
             return false;
         }
-        next = current->firstPacket;
+        restartBatch(*current);
+        return true;
+    }
+
+    /** Starts recording in retired storage while retaining the queue's last drawing rectangle. */
+    private:void restartBatch(FrameSlot& slot) {
+        next = slot.firstPacket;
         usedVertices = 0;
+        slot.colorStateCount = 0;
+        boundTarget = nullptr;
+        boundSample = nullptr;
+    }
+
+    /** Makes a new BO visible to the selected DRM transport before the first draw. */
+    private:HRESULT allocateRenderTarget(RenderTarget& storage) {
+        // The texture stays GPU-only throughout its public lifetime.
+        if (!transport.allocateBuffer(adapter, storage.handle, storage.capacity, false)) return E_OUTOFMEMORY;
+        if constexpr (requires { transport.bindRenderTarget(adapter, storage); }) {
+            if (!transport.bindRenderTarget(adapter, storage)) return D3DERR_DEVICELOST;
+        }
+        return D3D_OK;
+    }
+
+    /** Adds one resident BO to a batch, merging read and write uses of the same allocation. */
+    private:void retainColorImage(const std::shared_ptr<const RenderTarget>& image, bool write) {
+        if (!image) return;
+        auto& slot = *current;
+        for (unsigned i = 0; i < slot.colorImageCount; ++i) {
+            auto& use = slot.colorImages[i];
+            if (use.storage == image) {
+                use.write |= write;
+                return;
+            }
+        }
+        slot.colorImages[slot.colorImageCount++] = {image, write};
+    }
+
+    /** Selects immutable batch-local descriptors and orders render-to-sample cache visibility. */
+    private:bool selectColorImages(const std::shared_ptr<const RenderTarget>& target,
+                                   const std::shared_ptr<const RenderTarget>& sample) {
+        // Skip the common backbuffer path and repeated draws with the same descriptors.
+        if (target.get() == boundTarget && sample.get() == boundSample &&
+            (target || sample || !colorBindingsChanged)) return true;
+        // Retire the descriptors before reusing their bounded per-slot heap range.
+        if ((target || sample) && current->colorStateCount == targetStatesPerSlot) {
+            if (!submit(*current, false) || !wait(*current, true)) return false;
+            restartBatch(*current);
+        }
+        const auto index = static_cast<unsigned>(current - slots.data());
+        bindColorImages(next, slots.front().commands, index, current->colorStateCount,
+                        target ? &target->image : nullptr, sample ? &sample->image : nullptr,
+                        target ? target->image.width : width, target ? target->image.height : height);
+        if (target || sample) ++current->colorStateCount;
+        retainColorImage(target, true);
+        retainColorImage(sample, false);
+        boundTarget = target.get();
+        boundSample = sample.get();
+        colorBindingsChanged = target || sample;
         return true;
     }
 
@@ -921,8 +1092,7 @@ class IntelSwapchain {
                 if (!submit(slot, false) || !wait(slot, true)) {
                     return false;
                 }
-                next = slot.firstPacket;
-                usedVertices = 0;
+                restartBatch(slot);
             }
             const auto index = static_cast<unsigned>(&slot - slots.data());
             // Share the first immutable revision. Later revisions use writable per-slot storage.
@@ -1298,6 +1468,7 @@ class IntelSwapchain {
         if (!execute(slot, slot.address + (adapter.renderTriangles ? intel::frameBatchOffset : 0))) {
             return false;
         }
+        slot.colorImagesSubmitted = slot.colorImageCount != 0;
         slot.submission = ++submissions;
         if (final) {
             slot.frame = ++stats.submitted;
@@ -1366,6 +1537,11 @@ class IntelSwapchain {
     private:unsigned queuedSampler = 0;
     private:Transport transport;
     private:std::vector<FrameSlot> slots;
+    private:std::vector<std::shared_ptr<RenderTarget>> renderTargets;
+    private:std::shared_ptr<const RenderTarget> colorTarget;
+    private:const RenderTarget* boundTarget = nullptr;
+    private:const RenderTarget* boundSample = nullptr;
+    private:bool colorBindingsChanged = false;
     private:FrameSlot* current = nullptr;
     private:uint32_t* next = nullptr;
     private:std::unique_ptr<odx::gpu::MangoHud> hud;
@@ -1430,8 +1606,7 @@ HRESULT getBackbufferSize(HWND window, const D3DPRESENT_PARAMETERS& parameters,
          parameters.SwapEffect != D3DSWAPEFFECT_COPY) ||
         parameters.BackBufferCount > 1 ||
         parameters.MultiSampleType != D3DMULTISAMPLE_NONE ||
-        (parameters.BackBufferFormat != D3DFMT_UNKNOWN &&
-         parameters.BackBufferFormat != D3DFMT_X8R8G8B8)) {
+        !odx_d3d9_windowed_backbuffer(parameters.BackBufferFormat)) {
         return D3DERR_INVALIDCALL;
     }
 
@@ -1525,6 +1700,8 @@ class IntelDevice final : public D3D9DeviceBackend {
     /** Builds a complete replacement before releasing the previous swap chain. */
     public:HRESULT reset(HWND window, const D3DPRESENT_PARAMETERS& parameters,
                          UINT& width, UINT& height) override {
+        // Default-pool renderable textures must be released before replacing their VM.
+        if (swapchain && swapchain->hasLiveRenderTargets()) return D3DERR_INVALIDCALL;
         const HRESULT result = getBackbufferSize(window, parameters, width, height);
         if (FAILED(result)) {
             return result;
@@ -1577,9 +1754,31 @@ class IntelDevice final : public D3D9DeviceBackend {
         return healthy ? D3D_OK : D3DERR_DEVICELOST;
     }
 
+    /** Records a clear limited to the current viewport, preserving the surrounding pixels. */
+    public:HRESULT clearViewport(DWORD flags, D3DCOLOR color, float depth, const D3DVIEWPORT9& region) override {
+        healthy = healthy && swapchain->clear(flags, color, depth, &region);
+        return healthy ? D3D_OK : D3DERR_DEVICELOST;
+    }
+
     /** Reports whether this adapter has the supported native sampler pipeline. */
     public:bool supportsTextures() const override {
         return Transport::supportsTextures && adapter.renderTriangles;
+    }
+
+    /** Allocates GPU-only color texture storage on the Gen12 encoder. */
+    public:HRESULT createRenderTarget(D3D9TextureData& texture) override {
+        if constexpr (Encoder::legacy) return D3DERR_NOTAVAILABLE;
+        // Copy-only adapters lack the render pipeline required by the texture.
+        if (!supportsTextures()) return D3DERR_NOTAVAILABLE;
+        if (!healthy) return D3DERR_DEVICELOST;
+        const HRESULT result = swapchain->createRenderTarget(texture);
+        healthy = result != D3DERR_DEVICELOST;
+        return result;
+    }
+
+    /** Records which texture the next GPU color operations should use. */
+    public:void setRenderTarget(const D3D9TextureData* texture) override {
+        if constexpr (!Encoder::legacy) swapchain->setRenderTarget(texture);
     }
 
     /** Records a triangle list while the caller's UP storage is valid. */
@@ -1664,7 +1863,9 @@ HRESULT createDevice(int adapterFd, D3DDEVTYPE type, HWND focusWindow, DWORD beh
         return result;
     }
 
-    D3D9DeviceBackend::attach(*device, window, backend.release(), behavior, *parameters);
+    // Intel sampling is available only on the hardware triangle path.
+    const bool hardwareRaster = backend->supportsTextures();
+    D3D9DeviceBackend::attach(*device, window, backend.release(), behavior, *parameters, hardwareRaster);
     *output = device.release();
     return D3D_OK;
 }

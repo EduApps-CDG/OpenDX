@@ -111,6 +111,11 @@ static DEVICE void renderPixel(const RasterCommands* input, RasterWord* pixels, 
     // Each invocation owns both attachments at this pixel for the whole command list.
     for (unsigned i = 0; i < input->opCount; ++i) {
         const RasterOp op = input->ops[i];
+#ifdef OPENDX_I915_SOFTWARE_RASTER
+        // A bounded clear stores the half-open pixel rectangle in the unused texture fields.
+        if ((op.flags & rasterClearViewport) &&
+            (x < op.textureOffset || y < op.textureWidth || x >= op.textureHeight || y >= op.sampler)) continue;
+#endif
         // Preserve the application order of draws and clears, including combined clears.
         if (op.flags & rasterClearColor) pixel = op.color | 0xff000000u;
         // D24X8 discards the low byte on every depth write.

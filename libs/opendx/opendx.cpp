@@ -5,6 +5,9 @@
 #include <gtk/gtk.h>
 #include <winuser.h>
 #include "win32_window.hpp"
+#include "gpu/adapter.hpp"
+#include "../d3d9/native/adapter_display_mode.hpp"
+#include "../d3d9/native/capabilities.hpp"
 #include <iostream>
 #include <string>
 #include <drm/drm.h>
@@ -20,6 +23,10 @@
 using namespace std;
 
 static OpenDX* LPDX = nullptr;
+
+#ifndef OPENDX_WINE
+constinit odx::d3d9::FactoryCapsInventory odx::d3d9::factoryCaps;
+#endif
 
 /** Reports whether the experimental DRM master mode disables window creation. */
 bool opendx_has_windowed_mode() {
@@ -40,6 +47,87 @@ export VOID WINAPI RtlZeroMemory(LPVOID dest, SIZE_T size) {
 }
 
 namespace {
+
+#ifndef OPENDX_WINE
+/** Selects the desktop output at the origin, or the first output if no monitor is at the origin. */
+GdkMonitor* desktopMonitor(GListModel* monitors) {
+    if (!monitors) return nullptr;
+    auto* first = GDK_MONITOR(g_list_model_get_item(monitors, 0));
+    // The returned monitor is owned by the caller.
+    for (guint index = 0; index < g_list_model_get_n_items(monitors); ++index) {
+        auto* monitor = GDK_MONITOR(g_list_model_get_item(monitors, index));
+        GdkRectangle geometry{};
+        gdk_monitor_get_geometry(monitor, &geometry);
+        if (geometry.x == 0 && geometry.y == 0) {
+            g_clear_object(&first);
+            return monitor;
+        }
+        g_object_unref(monitor);
+    }
+    return first;
+}
+
+/** Uses the Wayland desktop mode when KMS exposes no scanout for the default adapter. */
+D3DDISPLAYMODE desktopDisplayMode(GdkMonitor* monitor) {
+    GdkRectangle geometry{};
+    gdk_monitor_get_geometry(monitor, &geometry);
+    const int scale = gdk_monitor_get_scale_factor(monitor);
+    const int refresh = gdk_monitor_get_refresh_rate(monitor);
+    return {static_cast<UINT>(geometry.width * scale), static_cast<UINT>(geometry.height * scale),
+            static_cast<UINT>((refresh + 500) / 1000), D3DFMT_X8R8G8B8};
+}
+
+/** Updates the cached physical modes after a desktop output change. */
+void refreshDisplayModes(GListModel* monitors) {
+    if (!LPDX) return;
+    auto& inventory = odx::d3d9::factoryCaps;
+    auto* monitor = desktopMonitor(monitors);
+    const char* connector = monitor ? gdk_monitor_get_connector(monitor) : nullptr;
+    // The DRM fd map remains fixed for the lifetime of the OpenDX runtime.
+    for (UINT ordinal = 0; ordinal < inventory.count; ++ordinal) {
+        auto mode = odx::d3d9::readAdapterDisplayMode(LPDX->getDevice(ordinal),
+            ordinal == 0 && connector ? connector : "");
+        if (!mode.Width && ordinal == 0 && monitor) mode = desktopDisplayMode(monitor);
+        inventory.displayModes[ordinal].store(odx::d3d9::packDisplayMode(mode), std::memory_order_relaxed);
+    }
+    g_clear_object(&monitor);
+}
+
+/** Refreshes the KMS snapshot when GDK publishes new monitor timing or geometry. */
+void monitorModeChanged(GdkMonitor*, GParamSpec*, GdkDisplay* display) {
+    refreshDisplayModes(gdk_display_get_monitors(display));
+}
+
+/** Observes new outputs and refreshes the cache when a monitor is added or removed. */
+void desktopMonitorsChanged(GListModel* monitors, guint position, guint, guint added,
+                            GdkDisplay* display) {
+    for (guint index = position; index < position + added; ++index) {
+        auto* monitor = GDK_MONITOR(g_list_model_get_item(monitors, index));
+        g_signal_handlers_disconnect_by_func(monitor, reinterpret_cast<gpointer>(monitorModeChanged), display);
+        g_signal_connect_object(monitor, "notify", G_CALLBACK(monitorModeChanged), display, G_CONNECT_DEFAULT);
+        g_object_unref(monitor);
+    }
+    refreshDisplayModes(monitors);
+}
+
+/** Enables the cache only when the runtime can observe changes to the desktop's outputs. */
+void observeDisplayModes() {
+    if (auto* display = gdk_display_get_default()) {
+        auto* monitors = gdk_display_get_monitors(display);
+        desktopMonitorsChanged(monitors, 0, 0, g_list_model_get_n_items(monitors), display);
+        g_signal_handlers_disconnect_by_func(monitors, reinterpret_cast<gpointer>(desktopMonitorsChanged), display);
+        g_signal_connect_object(monitors, "items-changed", G_CALLBACK(desktopMonitorsChanged),
+                                display, G_CONNECT_DEFAULT);
+        return;
+    }
+
+    auto& inventory = odx::d3d9::factoryCaps;
+    // Clients with no desktop event source query the adapter directly on demand.
+    for (UINT ordinal = 0; ordinal < inventory.count; ++ordinal) {
+        inventory.displayModes[ordinal].store(odx::d3d9::uncachedDisplayMode, std::memory_order_relaxed);
+    }
+}
+#endif
 
 struct WinMainInvocation {
     int (*entry)(HINSTANCE, HINSTANCE, LPSTR, int);
@@ -87,6 +175,10 @@ void runWinMain(GApplication* application, gpointer data) {
     auto& invocation = *static_cast<WinMainInvocation*>(data);
     if (!invocation.invoked) {
         invocation.invoked = true;
+#ifndef OPENDX_WINE
+        // A live Wayland session keeps display mode queries independent of KMS round trips.
+        observeDisplayModes();
+#endif
         invocation.result = invocation.entry(invocation.instance, nullptr,
                                              invocation.commandLine.data(), SW_SHOWNORMAL);
         g_application_quit(application);
@@ -166,60 +258,63 @@ static OpenDX_Device openGraphicsDevice(const std::string& path) {
     return {-1, {}, nullptr};
 }
 
-/** Chooses the first accessible KMS adapter, falling back to a supported render node. */
-export std::string OpenDX::getPreferredGraphics() {
-    drmDevicePtr devices[32]{};
-    const int count = drmGetDevices2(0, devices, 32);
-    if (count <= 0) {
-        return {};
-    }
-
-    std::string path;
+/** Reuses the enumeration and returns the preferred adapter with its descriptor open. */
+static OpenDX_Device openPreferredGraphics(drmDevicePtr const* devices, int count) {
+    // Prefer KMS on any adapter before trying render-only nodes.
     for (int type : {DRM_NODE_PRIMARY, DRM_NODE_RENDER}) {
+        // Keep DRM's enumeration order within each node type.
         for (int i = 0; i < count; ++i) {
             const auto* adapter = devices[i];
-            if (!(adapter->available_nodes & (1 << type))) {
-                continue;
-            }
-
+            // Some adapters expose only one of the two node types.
+            if (!(adapter->available_nodes & (1 << type))) continue;
             auto device = openGraphicsDevice(adapter->nodes[type]);
-            if (device.fd >= 0) {
-                path = std::move(device.path);
-                if (device.resources) {
-                    drmModeFreeResources(device.resources);
-                }
-                close(device.fd);
-                break;
-            }
-        }
-        if (!path.empty()) {
-            break;
+            // Transfer the descriptor to the caller instead of reopening it.
+            if (device.fd >= 0) return device;
         }
     }
+    return {-1, {}, nullptr};
+}
 
+/** Chooses the first accessible KMS adapter, falling back to a supported render node. */
+export std::string OpenDX::getPreferredGraphics() {
+    drmDevicePtr devices[odx::d3d9::maxEnumeratedDrmAdapters]{};
+    const int count = drmGetDevices2(0, devices, std::size(devices));
+    // The public query owns its enumeration and any temporary descriptor.
+    if (count <= 0) return {};
+    auto device = openPreferredGraphics(devices, count);
     drmFreeDevices(devices, count);
-    return path;
+    // This query returns a path, so the caller does not take over KMS resources.
+    if (device.resources) drmModeFreeResources(device.resources);
+    // No descriptor was opened when no usable device was found.
+    if (device.fd >= 0) close(device.fd);
+    return std::move(device.path);
 }
 
 /** Opens an explicit DRM device or enumerates the detected adapters with the preferred one first. */
 void OpenDX::initializeFds() {
-    drmDevicePtr drmDevices[32]{};
+    drmDevicePtr drmDevices[odx::d3d9::maxEnumeratedDrmAdapters]{};
     if (const char* path = std::getenv("OPENDX_DRM_DEVICE"); path && *path) {
         auto device = openGraphicsDevice(path);
         devices = new OpenDX_Device[1];
         if (device.fd >= 0) {
             devices[device_count++] = std::move(device);
+            initializeD3D9Caps();
         } else {
             std::cerr << "ODX ERROR: Could not open requested DRM device " << path << std::endl;
         }
         return;
     }
 
-    const int count = drmGetDevices2(0, drmDevices, 32);
+    const int count = drmGetDevices2(0, drmDevices, std::size(drmDevices));
     devices = new OpenDX_Device[std::max(count, 0) + 1];
 
-    auto preferred = openGraphicsDevice(OpenDX_Config.preferred_card.value);
+    auto& configuredPath = OpenDX_Config.preferred_card.value;
+    // Auto selection consumes the enumerated list instead of scanning and opening twice.
+    auto preferred = configuredPath.empty() ? openPreferredGraphics(drmDevices, count)
+                                            : openGraphicsDevice(configuredPath);
     const std::string preferredPath = preferred.path;
+    // Keep the chosen path visible to code that reads the resolved configuration.
+    if (configuredPath.empty()) configuredPath = preferredPath;
     if (preferred.fd >= 0) {
         devices[device_count++] = std::move(preferred);
     }
@@ -245,11 +340,43 @@ void OpenDX::initializeFds() {
     if (count > 0) {
         drmFreeDevices(drmDevices, count);
     }
+    initializeD3D9Caps();
 }
 
 /** Returns the active OpenDX instance. */
 OpenDX* OpenDX::getInstance() {
     return LPDX;
+}
+
+/** Records immutable native D3D9 capabilities from the DRM inventory. */
+void OpenDX::initializeD3D9Caps() {
+#ifndef OPENDX_WINE
+    using odx::d3d9::CapabilityProfile;
+    auto& inventory = odx::d3d9::factoryCaps;
+    std::uint64_t acceleratedAdapters = 0;
+    std::uint64_t renderTargetAdapters = 0;
+    // Keep capability ordinals identical to the descriptors used by CreateDevice.
+    for (int ordinal = 0; ordinal < device_count; ++ordinal) {
+        auto& caps = inventory.profiles[ordinal];
+        caps.DeviceType = {};
+        odx::gpu::Adapter adapter{};
+        // Only the supported Intel renderers have a native factory profile.
+        if (!odx::gpu::detectIntelAdapter(devices[ordinal].fd, adapter)) continue;
+        const bool hasEncoder = adapter.encoder != odx::gpu::Encoder::cpu;
+        // The Xe copy-only path does not expose a fixed-function rendering profile.
+        if (!hasEncoder && adapter.driver != odx::gpu::Driver::i915) continue;
+        // Keep the hardware HAL test in one machine word, as for the Wine factory.
+        if (hasEncoder) acceleratedAdapters |= std::uint64_t{1} << ordinal;
+        // The Gen12 pipeline can render to independently allocated textures.
+        if (adapter.encoder == odx::gpu::Encoder::gen12) renderTargetAdapters |= std::uint64_t{1} << ordinal;
+        const auto profile = hasEncoder ? CapabilityProfile::hardware : CapabilityProfile::software;
+        odx::d3d9::writeCapabilities(profile, ordinal, D3DDEVTYPE_HAL, caps);
+    }
+    inventory.acceleratedAdapters = acceleratedAdapters;
+    inventory.renderTargetAdapters = renderTargetAdapters;
+    inventory.count = static_cast<UINT>(device_count);
+    observeDisplayModes();
+#endif
 }
 
 /** Frees KMS resources and closes each successfully opened adapter. */
@@ -291,6 +418,9 @@ OpenDX::~OpenDX() {
     }
     deinitializeFds();
     if (LPDX == this) {
+#ifndef OPENDX_WINE
+        odx::d3d9::factoryCaps.count = 0;
+#endif
         LPDX = nullptr;
     }
 }
@@ -307,10 +437,13 @@ export void OpenDX::loadConfig() {
             << "\033[0;0m" << std::endl;
     }
     LPDX = this;
+#ifndef OPENDX_WINE
+    odx::d3d9::factoryCaps.count = 0;
+#endif
     OpenDX_Config = {};
     OpenDX_Config.preferred_card = {
         .name = "preferred_card",
-        .value = OpenDX::getPreferredGraphics()
+        .value = {}
     };
     OpenDX_Config.experimental_force_master = {
         .name = "experimental_force_master",

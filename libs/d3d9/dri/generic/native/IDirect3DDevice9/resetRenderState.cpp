@@ -7,8 +7,8 @@
 
 /** Restores identity matrices and the D3D9 defaults used by the fixed-function path. */
 void IDirect3DDevice9::resetRenderState(UINT width, UINT height, bool depth) {
-    viewportWidth = width;
-    viewportHeight = height;
+    backbufferSize = renderTarget = {width, height};
+    viewport = {0, 0, width, height, 0.0f, 1.0f};
     hasDepth = depthEnabled = depth;
     cullMode = D3DCULL_CCW;
     lighting = true;

@@ -7,7 +7,8 @@
 
 /** Implements the shared native IDirect3DDevice9::Reset operation. */
 [[gnu::visibility("hidden")]] HRESULT WINAPI IDirect3DDevice9::nativeReset(D3DPRESENT_PARAMETERS* parameters) {
-    if (!parameters || inScene || owner != std::this_thread::get_id()) {
+    if (!parameters || inScene || __atomic_load_n(&backbufferReferences, __ATOMIC_RELAXED) ||
+        owner != std::this_thread::get_id()) {
         return D3DERR_INVALIDCALL;
     }
     if (!backend) {

@@ -1,6 +1,7 @@
 #include "../private.hpp"
 #include <config.hpp>
 #include "../../../../device_backend.hpp"
+#include "../../../../native/device_format.h"
 #ifdef OPENDX_NATIVE_DRI
 #include "../../../dispatch.hpp"
 #endif
@@ -14,10 +15,13 @@
         return D3DERR_INVALIDCALL;
     }
     *output = nullptr;
-    // The current fixed-function sampler handles single-level, lockable 2D color surfaces.
+    const bool renderable = usage == D3DUSAGE_RENDERTARGET;
+    const bool validLayout = renderable
+        ? pool == D3DPOOL_DEFAULT && odx_d3d9_render_target_texture_format(format)
+        : !usage && pool == D3DPOOL_MANAGED && odx_d3d9_texture2d_format(format);
+    // Keep single-level managed textures and GPU-only renderable textures distinct.
     if (!width || !height || width > d3d9MaxTextureDimension || height > d3d9MaxTextureDimension ||
-        levels != 1 || usage || pool != D3DPOOL_MANAGED || sharedHandle ||
-        (format != D3DFMT_A8R8G8B8 && format != D3DFMT_X8R8G8B8)) {
+        levels != 1 || !validLayout || sharedHandle) {
         return D3DERR_INVALIDCALL;
     }
     // Unsupported native adapters do not allocate bindable texture handles.
@@ -34,8 +38,14 @@
         storage->driBaseTexture = &odx::dri::d3d9::Dispatch<IDirect3DBaseTexture9>::get(backend->driGeneration);
         storage->driTexture = &odx::dri::d3d9::Dispatch<IDirect3DTexture9>::get(backend->driGeneration);
 #endif
-        storage->pixels.resize(size_t(width) * height);
-        auto* created = new IDirect3DTexture9(storage.get());
+        // A renderable texture is rendered and sampled directly from its GPU BO.
+        if (renderable) {
+            const HRESULT result = backend->createRenderTarget(*storage);
+            if (FAILED(result)) return result;
+        } else {
+            storage->pixels.resize(size_t(width) * height);
+        }
+        auto* created = new IDirect3DTexture9(storage.get(), format, usage, pool);
         storage.release();
         *output = created;
         return D3D_OK;

@@ -210,18 +210,23 @@ class XeTransport {
         }
     }
 
-    /** Allocates a mapped BO. Exportable images must be created without a VM attachment. */
-    public:unsigned char* allocate(const Adapter& adapter, uint32_t& handle, size_t size, bool exportable) const {
+    /** Allocates a BO, omitting the private VM attachment for exportable images. */
+    public:bool allocateBuffer(const Adapter& adapter, uint32_t& handle, size_t size, bool exportable) const {
         drm_xe_gem_create create{};
         create.size = size;
         create.placement = adapter.placement;
         create.vm_id = exportable ? 0 : vmId;
         create.cpu_caching = DRM_XE_GEM_CPU_CACHING_WB;
         if (!callXe(fd, DRM_IOCTL_XE_GEM_CREATE, &create, "GEM_CREATE")) {
-            return nullptr;
+            return false;
         }
         handle = create.handle;
+        return true;
+    }
 
+    /** Maps a newly allocated BO for buffers accessed by the CPU. */
+    public:unsigned char* allocate(const Adapter& adapter, uint32_t& handle, size_t size, bool exportable) const {
+        if (!allocateBuffer(adapter, handle, size, exportable)) return nullptr;
         drm_xe_gem_mmap_offset offset{};
         offset.handle = handle;
         if (!callXe(fd, DRM_IOCTL_XE_GEM_MMAP_OFFSET, &offset, "GEM_MMAP_OFFSET")) {
@@ -290,6 +295,22 @@ class XeTransport {
         bind.num_syncs = 1;
         bind.syncs = reinterpret_cast<uintptr_t>(&signal);
         return callXe(fd, DRM_IOCTL_XE_VM_BIND, &bind, "VM_BIND texture") && exportFence(slot);
+    }
+
+    /** Maps a persistent color BO without replacing any frame slot's completion fence. */
+    public:bool bindRenderTarget(const Adapter& adapter, const intel::RenderTarget& target) {
+        FrameSlot binding{};
+        // The bind sync belongs to this allocation alone.
+        if (drmSyncobjCreate(fd, 0, &binding.sync)) return false;
+        const bool bound = bindTexture(adapter, binding, target.handle, target.image.address, target.capacity);
+        // A failed or stalled VM update cannot leave texture creation waiting indefinitely.
+        pollfd event{binding.fence, POLLIN, 0};
+        sync_file_info info{};
+        const bool complete = bound && poll(&event, 1, 5000) > 0 &&
+            !ioctl(binding.fence, SYNC_IOC_FILE_INFO, &info) && info.status > 0;
+        if (binding.fence >= 0) close(binding.fence);
+        drmSyncobjDestroy(fd, binding.sync);
+        return complete;
     }
 
     /** Submits one batch to this queue and retains its completion fence. */

@@ -7,15 +7,21 @@
 
 /** Implements the shared native IDirect3DDevice9::Clear operation. */
 [[gnu::visibility("hidden")]] HRESULT WINAPI IDirect3DDevice9::nativeClear(DWORD Count, const D3DRECT* pRects, DWORD Flags, D3DCOLOR Color, float Z, DWORD argument5) {
-    // Only full clears of the supported attachments can be recorded.
+    // Explicit region lists and stencil clears are outside the supported subset.
     if (Count != 0 || pRects != nullptr || !Flags || (Flags & ~(D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER))) {
         return E_NOTIMPL;
     }
     // Reject invalid depth requests before queuing any part of a combined clear.
-    if ((Flags & D3DCLEAR_ZBUFFER) && (!hasDepth || !(Z >= 0 && Z <= 1))) {
+    if ((Flags & D3DCLEAR_ZBUFFER) && (!hasDepth || !(Z >= 0 && Z <= 1) ||
+        renderTarget.width > backbufferSize.width || renderTarget.height > backbufferSize.height)) {
         return D3DERR_INVALIDCALL;
     }
-    return backend ? backend->clear(Flags, Color, Z) : E_NOTIMPL;
+    if (!backend) return E_NOTIMPL;
+    // The common full-target call retains the optimized attachment clear.
+    if (viewport.Width == renderTarget.width && viewport.Height == renderTarget.height) {
+        return backend->clear(Flags, Color, Z);
+    }
+    return backend->clearViewport(Flags, Color, Z, viewport);
 }
 
 /** Clears the requested full color or depth attachments on the selected backend. */

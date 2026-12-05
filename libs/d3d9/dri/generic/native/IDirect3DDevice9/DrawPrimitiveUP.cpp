@@ -63,8 +63,8 @@ ClipVertex transformVertex(const unsigned char* data, const D3DMATRIX& matrix, b
     return vertex;
 }
 
-/** Maps a clipped vertex onto the full D3D backbuffer viewport. */
-ScreenVertex toScreen(const ClipVertex& vertex, UINT width, UINT height) {
+/** Maps a clipped homogeneous vertex into the active viewport and its depth range. */
+ScreenVertex toScreen(const ClipVertex& vertex, const D3DVIEWPORT9& viewport) {
     const auto& p = vertex.position;
     const float rhw = 1.0f / p[3];
     D3DCOLOR color = 0;
@@ -72,8 +72,10 @@ ScreenVertex toScreen(const ClipVertex& vertex, UINT width, UINT height) {
     for (unsigned i = 0; i < 4; ++i) {
         color |= D3DCOLOR(std::lround(vertex.color[i])) << (i * 8);
     }
-    return {(p[0] * rhw + 1) * (width * 0.5f), (1 - p[1] * rhw) * (height * 0.5f),
-            std::clamp(p[2] * rhw, 0.0f, 1.0f), rhw, color, vertex.uv[0], vertex.uv[1]};
+    const float depth = std::clamp(p[2] * rhw, 0.0f, 1.0f);
+    return {viewport.X + (p[0] * rhw + 1) * (viewport.Width * 0.5f),
+            viewport.Y + (1 - p[1] * rhw) * (viewport.Height * 0.5f),
+            viewport.MinZ + depth * (viewport.MaxZ - viewport.MinZ), rhw, color, vertex.uv[0], vertex.uv[1]};
 }
 
 } // namespace
@@ -96,6 +98,10 @@ ScreenVertex toScreen(const ClipVertex& vertex, UINT width, UINT height) {
                     (vertexCount - 1) < stride) {
         return D3DERR_INVALIDCALL;
     }
+    // The implicit depth attachment must cover the selected color target.
+    if (depthEnabled && (renderTarget.width > backbufferSize.width || renderTarget.height > backbufferSize.height)) {
+        return D3DERR_INVALIDCALL;
+    }
     // Pretransformed vertices keep the original direct staging path.
     if (!backend || transformed) {
         return backend ? backend->drawTriangles(vertices, vertexCount, stride, cullMode, depthEnabled) : E_NOTIMPL;
@@ -106,7 +112,7 @@ ScreenVertex toScreen(const ClipVertex& vertex, UINT width, UINT height) {
     }
     const auto* image = textured && texture ? texture->data : nullptr;
     // Sampling a managed texture while the application writes it is unsupported.
-    if (image && image->locked) {
+    if (image && (image->locked || texture == colorTexture)) {
         return D3DERR_INVALIDCALL;
     }
 
@@ -136,9 +142,9 @@ ScreenVertex toScreen(const ClipVertex& vertex, UINT width, UINT height) {
             if (a.position[3] < minW || b.position[3] < minW || c.position[3] < minW) {
                 continue;
             }
-            staged[stagedCount++] = toScreen(a, viewportWidth, viewportHeight);
-            staged[stagedCount++] = toScreen(b, viewportWidth, viewportHeight);
-            staged[stagedCount++] = toScreen(c, viewportWidth, viewportHeight);
+            staged[stagedCount++] = toScreen(a, viewport);
+            staged[stagedCount++] = toScreen(b, viewport);
+            staged[stagedCount++] = toScreen(c, viewport);
             // Submit full chunks before using the stack storage again.
             if (stagedCount == staged.size()) {
                 const HRESULT result = backend->drawTriangles(staged.data(), stagedCount, sizeof(ScreenVertex),

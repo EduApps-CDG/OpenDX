@@ -196,6 +196,83 @@ typedef enum D3DDEVTYPE {
     D3DDEVTYPE_FORCE_DWORD  = 0xffffffff
 } D3DDEVTYPE, *LPD3DDEVTYPE;
 
+/** Describes the current adapter display mode using the Windows D3D9 layout. */
+struct D3DDISPLAYMODE {
+    UINT Width;
+    UINT Height;
+    UINT RefreshRate;
+    D3DFORMAT Format;
+};
+using LPD3DDISPLAYMODE = D3DDISPLAYMODE*;
+static_assert(sizeof(D3DDISPLAYMODE) == 16);
+
+// D3D9 capability fields use 32-bit storage on every platform.
+struct D3DVSHADERCAPS2_0 {
+    std::uint32_t Caps;
+    std::int32_t DynamicFlowControlDepth, NumTemps, StaticFlowControlDepth;
+};
+
+struct D3DPSHADERCAPS2_0 {
+    std::uint32_t Caps;
+    std::int32_t DynamicFlowControlDepth, NumTemps, StaticFlowControlDepth, NumInstructionSlots;
+};
+
+/** Describes the limits and features exposed by a D3D9 adapter or device. */
+struct D3DCAPS9 {
+    D3DDEVTYPE DeviceType;
+    std::uint32_t AdapterOrdinal;
+    std::uint32_t Caps, Caps2, Caps3, PresentationIntervals, CursorCaps, DevCaps;
+    std::uint32_t PrimitiveMiscCaps, RasterCaps, ZCmpCaps, SrcBlendCaps, DestBlendCaps, AlphaCmpCaps;
+    std::uint32_t ShadeCaps, TextureCaps, TextureFilterCaps, CubeTextureFilterCaps, VolumeTextureFilterCaps;
+    std::uint32_t TextureAddressCaps, VolumeTextureAddressCaps, LineCaps;
+    std::uint32_t MaxTextureWidth, MaxTextureHeight, MaxVolumeExtent;
+    std::uint32_t MaxTextureRepeat, MaxTextureAspectRatio, MaxAnisotropy;
+    float MaxVertexW, GuardBandLeft, GuardBandTop, GuardBandRight, GuardBandBottom, ExtentsAdjust;
+    std::uint32_t StencilCaps, FVFCaps, TextureOpCaps, MaxTextureBlendStages, MaxSimultaneousTextures;
+    std::uint32_t VertexProcessingCaps, MaxActiveLights, MaxUserClipPlanes, MaxVertexBlendMatrices;
+    std::uint32_t MaxVertexBlendMatrixIndex;
+    float MaxPointSize;
+    std::uint32_t MaxPrimitiveCount, MaxVertexIndex, MaxStreams, MaxStreamStride;
+    std::uint32_t VertexShaderVersion, MaxVertexShaderConst, PixelShaderVersion;
+    float PixelShader1xMaxValue;
+    std::uint32_t DevCaps2;
+    float MaxNpatchTessellationLevel;
+    std::uint32_t Reserved5, MasterAdapterOrdinal, AdapterOrdinalInGroup, NumberOfAdaptersInGroup;
+    std::uint32_t DeclTypes, NumSimultaneousRTs, StretchRectFilterCaps;
+    D3DVSHADERCAPS2_0 VS20Caps;
+    D3DPSHADERCAPS2_0 PS20Caps;
+    std::uint32_t VertexTextureFilterCaps, MaxVShaderInstructionsExecuted, MaxPShaderInstructionsExecuted;
+    std::uint32_t MaxVertexShader30InstructionSlots, MaxPixelShader30InstructionSlots;
+};
+using LPD3DCAPS9 = D3DCAPS9*;
+static_assert(sizeof(D3DCAPS9) == 304);
+
+// Capability bits used by the fixed-function renderer.
+constexpr std::uint32_t D3DDEVCAPS_HWRASTERIZATION = 0x0080000u;
+constexpr std::uint32_t D3DDEVCAPS_DRAWPRIMTLVERTEX = 0x0000400u;
+constexpr std::uint32_t D3DPMISCCAPS_CULLNONE = 0x00000010u;
+constexpr std::uint32_t D3DPMISCCAPS_CULLCW = 0x00000020u;
+constexpr std::uint32_t D3DPMISCCAPS_CULLCCW = 0x00000040u;
+constexpr std::uint32_t D3DPRASTERCAPS_ZTEST = 0x00000010u;
+constexpr std::uint32_t D3DPCMPCAPS_LESSEQUAL = 0x08u;
+constexpr std::uint32_t D3DPSHADECAPS_COLORGOURAUDRGB = 0x00008u;
+constexpr std::uint32_t D3DPTEXTURECAPS_PERSPECTIVE = 0x00000001u;
+constexpr std::uint32_t D3DPTEXTURECAPS_ALPHA = 0x00000004u;
+constexpr std::uint32_t D3DPTFILTERCAPS_MINFPOINT = 0x00000100u;
+constexpr std::uint32_t D3DPTFILTERCAPS_MINFLINEAR = 0x00000200u;
+constexpr std::uint32_t D3DPTFILTERCAPS_MAGFPOINT = 0x01000000u;
+constexpr std::uint32_t D3DPTFILTERCAPS_MAGFLINEAR = 0x02000000u;
+constexpr std::uint32_t D3DPTADDRESSCAPS_WRAP = 0x01u;
+constexpr std::uint32_t D3DPTADDRESSCAPS_CLAMP = 0x04u;
+constexpr std::uint32_t D3DPTADDRESSCAPS_INDEPENDENTUV = 0x10u;
+constexpr std::uint32_t D3DTEXOPCAPS_SELECTARG1 = 0x0000002u;
+constexpr std::uint32_t D3DTEXOPCAPS_MODULATE = 0x0000008u;
+
+namespace odx::d3d9 {
+enum class CapabilityProfile : std::uint8_t;
+}
+
+
 class D3D9DeviceBackend;
 
 using D3DCOLOR = std::uint32_t;
@@ -245,6 +322,13 @@ typedef enum _D3DTRANSFORMSTATETYPE {
     D3DTS_PROJECTION = 3,
     D3DTS_FORCE_DWORD = 0x7fffffff
 } D3DTRANSFORMSTATETYPE;
+
+/** Describes a render-target rectangle and its mapped depth range. */
+typedef struct _D3DVIEWPORT9 {
+    std::uint32_t X, Y, Width, Height;
+    float MinZ, MaxZ;
+} D3DVIEWPORT9, *LPD3DVIEWPORT9;
+static_assert(sizeof(D3DVIEWPORT9) == 24);
 constexpr D3DTRANSFORMSTATETYPE D3DTS_WORLD = static_cast<D3DTRANSFORMSTATETYPE>(256);
 
 typedef enum _D3DRENDERSTATETYPE {
@@ -268,6 +352,42 @@ typedef enum _D3DPOOL {
     D3DPOOL_SCRATCH = 3,
     D3DPOOL_FORCE_DWORD = 0x7fffffff
 } D3DPOOL;
+
+/** Identifies the Direct3D 9 resource whose format is queried. */
+typedef enum _D3DRESOURCETYPE {
+    D3DRTYPE_SURFACE = 1,
+    D3DRTYPE_VOLUME = 2,
+    D3DRTYPE_TEXTURE = 3,
+    D3DRTYPE_VOLUMETEXTURE = 4,
+    D3DRTYPE_CUBETEXTURE = 5,
+    D3DRTYPE_VERTEXBUFFER = 6,
+    D3DRTYPE_INDEXBUFFER = 7,
+    D3DRTYPE_FORCE_DWORD = 0x7fffffff
+} D3DRESOURCETYPE;
+
+constexpr DWORD D3DUSAGE_RENDERTARGET = 0x00000001;
+constexpr DWORD D3DUSAGE_DEPTHSTENCIL = 0x00000002;
+constexpr DWORD D3DUSAGE_QUERY_FILTER = 0x00020000;
+
+/** Describes the format and dimensions of a D3D9 surface or texture level. */
+struct D3DSURFACE_DESC {
+    D3DFORMAT Format;
+    D3DRESOURCETYPE Type;
+    std::uint32_t Usage;
+    D3DPOOL Pool;
+    D3DMULTISAMPLE_TYPE MultiSampleType;
+    std::uint32_t MultiSampleQuality;
+    UINT Width;
+    UINT Height;
+};
+static_assert(sizeof(D3DSURFACE_DESC) == 32);
+
+typedef enum _D3DBACKBUFFER_TYPE {
+    D3DBACKBUFFER_TYPE_MONO = 0,
+    D3DBACKBUFFER_TYPE_LEFT = 1,
+    D3DBACKBUFFER_TYPE_RIGHT = 2,
+    D3DBACKBUFFER_TYPE_FORCE_DWORD = 0x7fffffff
+} D3DBACKBUFFER_TYPE;
 
 typedef enum _D3DSAMPLERSTATETYPE {
     D3DSAMP_ADDRESSU = 1,
@@ -317,6 +437,33 @@ struct AdapterSelection;
 
 struct D3D9TextureData;
 struct IDirect3DTexture9;
+struct IDirect3DDevice9;
+
+struct IDirect3DSurface9 {
+    friend struct IDirect3DTexture9;
+    friend struct IDirect3DDevice9;
+
+    /** Retains the texture storage and returns the new reference count. */
+    public:ULONG WINAPI AddRef();
+    /** Releases a surface reference and returns the remaining count. */
+    public:ULONG WINAPI Release();
+    /** Copies the surface's immutable format, dimensions and usage. */
+    public:HRESULT WINAPI GetDesc(D3DSURFACE_DESC* description);
+    /** Locks a region of the same level exposed by the containing texture. */
+    public:HRESULT WINAPI LockRect(D3DLOCKED_RECT* locked, const RECT* rect, DWORD flags);
+    /** Ends the level lock and makes CPU writes visible to subsequent draws. */
+    public:HRESULT WINAPI UnlockRect();
+
+    /** Creates a view owned by the texture that provides its storage. */
+    private:explicit IDirect3DSurface9(IDirect3DTexture9* texture);
+    /** Creates the surface view owned by the device's implicit swap chain. */
+    private:explicit IDirect3DSurface9(IDirect3DDevice9* device);
+    private:IDirect3DSurface9(const IDirect3DSurface9&) = delete;
+    private:IDirect3DSurface9& operator=(const IDirect3DSurface9&) = delete;
+    private:~IDirect3DSurface9() = default;
+    private:IDirect3DTexture9* const texture;
+    private:IDirect3DDevice9* const device;
+};
 
 struct IDirect3DBaseTexture9 : IUnknown {
     friend class odx::dri::d3d9::native::Access;
@@ -353,19 +500,27 @@ struct IDirect3DTexture9 : IDirect3DBaseTexture9 {
     friend struct IDirect3DDevice9;
     friend struct IDirect3DBaseTexture9;
 
+    /** Returns the format, dimensions and usage of the specified texture level. */
+    public:[[gnu::noplt]] HRESULT WINAPI GetLevelDesc(UINT level, D3DSURFACE_DESC* description);
+    /** Returns an owned reference to the specified texture level's surface. */
+    public:[[gnu::noplt]] HRESULT WINAPI GetSurfaceLevel(UINT level, IDirect3DSurface9** surface);
+
     /** Exposes the requested region of the managed level until UnlockRect. */
     public:HRESULT WINAPI LockRect(UINT level, D3DLOCKED_RECT* locked, const RECT* rect, DWORD flags);
     /** Ends CPU access and marks writes for upload before the next draw. */
     public:HRESULT WINAPI UnlockRect(UINT level);
 
     /** Creates a 2D texture that owns the provided managed storage. */
-    private:explicit IDirect3DTexture9(D3D9TextureData* data);
+    private:IDirect3DTexture9(D3D9TextureData* data, D3DFORMAT format, DWORD usage, D3DPOOL pool);
+    private:D3DSURFACE_DESC levelDescription;
+    private:IDirect3DSurface9 levelSurface;
     /** Releases the concrete texture through its base reference count. */
     private:~IDirect3DTexture9() = default;
 };
 
 typedef IDirect3DBaseTexture9 *LPDIRECT3DBASETEXTURE9;
 typedef IDirect3DTexture9 *LPDIRECT3DTEXTURE9;
+typedef IDirect3DSurface9 *LPDIRECT3DSURFACE9;
 
 struct IDirect3DDevice9 : IUnknown {
     friend class odx::dri::d3d9::native::Access;
@@ -374,6 +529,7 @@ struct IDirect3DDevice9 : IUnknown {
     private:ULONG WINAPI nativeAddRef();
     private:ULONG WINAPI nativeRelease();
     private:HRESULT WINAPI nativeTestCooperativeLevel();
+    private:HRESULT WINAPI nativeGetDeviceCaps(D3DCAPS9* caps);
     private:HRESULT WINAPI nativeReset(D3DPRESENT_PARAMETERS* parameters);
     private:HRESULT WINAPI nativeBeginScene();
     private:HRESULT WINAPI nativeEndScene();
@@ -390,6 +546,7 @@ struct IDirect3DDevice9 : IUnknown {
 
     friend class IDirect3D9;
     friend class D3D9DeviceBackend;
+    friend struct IDirect3DSurface9;
     friend class IDirect3D9_vmwgfx;
     friend class IDirect3D9_bochs;
 
@@ -414,6 +571,12 @@ struct IDirect3DDevice9 : IUnknown {
     /** Returns the status of the graphics device and whether it can be reset. */
     public:HRESULT WINAPI TestCooperativeLevel();
 
+    /** Returns the capabilities of the selected rendering backend. */
+    public:HRESULT WINAPI GetDeviceCaps(D3DCAPS9* caps);
+
+    /** Returns the display mode of the adapter attached to the implicit swap chain. */
+    public:[[gnu::noplt]] HRESULT WINAPI GetDisplayMode(UINT swapChain, D3DDISPLAYMODE* mode);
+
 #ifdef OPENDX_WINE
     /** Drains previously submitted batches for the Windows event query. */
     public:HRESULT waitForWine();
@@ -421,6 +584,11 @@ struct IDirect3DDevice9 : IUnknown {
 
     /** Recreates the backbuffer and restores the default state on the creation thread. */
     public:HRESULT WINAPI Reset(D3DPRESENT_PARAMETERS* parameters);
+
+    /** Returns an owned reference to the single implicit mono backbuffer. */
+    public:HRESULT WINAPI GetBackBuffer(UINT chain, UINT index, D3DBACKBUFFER_TYPE type, IDirect3DSurface9** output);
+    /** Selects the color surface and resets the viewport to its dimensions. */
+    public:HRESULT WINAPI SetRenderTarget(DWORD index, IDirect3DSurface9* surface);
 
     /** Starts a scene on the device. */
     public:HRESULT WINAPI BeginScene();
@@ -433,6 +601,9 @@ struct IDirect3DDevice9 : IUnknown {
 
     /** Copies a world, view, or projection matrix into the fixed-function device state. */
     public:HRESULT WINAPI SetTransform(D3DTRANSFORMSTATETYPE state, const D3DMATRIX* matrix);
+
+    /** Sets the viewport used by subsequent draws and clears. */
+    public:[[gnu::noplt]] HRESULT WINAPI SetViewport(const D3DVIEWPORT9* viewport);
 
     /** Sets a supported fixed-function raster or vertex processing state. */
     public:HRESULT WINAPI SetRenderState(D3DRENDERSTATETYPE state, DWORD value);
@@ -466,8 +637,16 @@ struct IDirect3DDevice9 : IUnknown {
     private:ULONG references = 1;
     private:DWORD vertexFormat = 0;
     private:D3DMATRIX transforms[3]{};
-    private:UINT viewportWidth = 0;
-    private:UINT viewportHeight = 0;
+    private:struct RenderTargetSize {
+        UINT width;
+        UINT height;
+    };
+    private:RenderTargetSize renderTarget{};
+    private:RenderTargetSize backbufferSize{};
+    private:IDirect3DSurface9 backbuffer;
+    private:IDirect3DTexture9* colorTexture = nullptr;
+    private:ULONG backbufferReferences = 0;
+    private:D3DVIEWPORT9 viewport{};
     private:D3DCULL cullMode = D3DCULL_CCW;
     private:bool softwareVertexProcessing = false;
     private:bool hasDepth = false;
@@ -478,6 +657,9 @@ struct IDirect3DDevice9 : IUnknown {
     private:unsigned samplerFlags = 0;
     private:const std::uint64_t resourceOwner;
     private:const std::thread::id owner = std::this_thread::get_id();
+    private:odx::d3d9::CapabilityProfile capabilityProfile{};
+    private:UINT adapterOrdinal = 0;
+    private:D3DDEVTYPE deviceType{};
 
     /** Restores fixed-function defaults for a successfully created backbuffer. */
     private:void resetRenderState(UINT width, UINT height, bool depth);
@@ -490,6 +672,7 @@ struct IDirect3D9 : public IUnknown {
     // Native method bodies shared by the DRI generation roots.
     private:HRESULT WINAPI nativeCreateDevice(const odx::dri::d3d9::native::AdapterSelection& selection, UINT Adapter, D3DDEVTYPE DeviceType, HWND hFocusWindow, DWORD BehaviorFlags, D3DPRESENT_PARAMETERS *pPresentationParameters, IDirect3DDevice9 **ppReturnedDeviceInterface);
     private:HRESULT WINAPI nativeQueryInterface(REFIID riid, void ** ppvObj);
+    private:HRESULT WINAPI nativeGetDeviceCaps(UINT adapter, D3DDEVTYPE type, D3DCAPS9* caps);
     private:ULONG WINAPI nativeAddRef();
     private:ULONG WINAPI nativeRelease();
 
@@ -507,6 +690,20 @@ struct IDirect3D9 : public IUnknown {
 
     /** Releases a reference and destroys the Direct3D object at zero. */
     public:ULONG WINAPI Release();
+
+    /** Reports the capabilities of the selected DRM adapter and device type. */
+    public:[[gnu::noplt]] HRESULT WINAPI GetDeviceCaps(UINT adapter, D3DDEVTYPE type, D3DCAPS9* caps);
+
+    /** Returns the current output mode for the selected adapter. */
+    public:[[gnu::noplt]] HRESULT WINAPI GetAdapterDisplayMode(UINT adapter, D3DDISPLAYMODE* mode);
+
+    /** Checks whether the selected HAL can present the requested backbuffer format. */
+    public:[[gnu::noplt]] HRESULT WINAPI CheckDeviceType(UINT adapter, D3DDEVTYPE type, D3DFORMAT display,
+                                                        D3DFORMAT backbuffer, BOOL windowed);
+
+    /** Queries whether the selected adapter supports the requested format and resource usage. */
+    public:[[gnu::noplt]] HRESULT WINAPI CheckDeviceFormat(UINT adapter, D3DDEVTYPE type, D3DFORMAT display,
+                                                          DWORD usage, D3DRESOURCETYPE resource, D3DFORMAT format);
 
     /** Creates or retrieves the device for the supplied presentation parameters. */
     public:HRESULT WINAPI CreateDevice(
