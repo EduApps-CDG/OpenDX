@@ -50,10 +50,44 @@ pack_windows_tests() (
         sample.exe d3d9cube.exe benchmark.bat COMMIT.txt
 )
 
+# Build and stage the Wine DLLs, Unix companion and per-user installer.
+pack_wine() (
+    build_dir=${ODX_WINE_BUILD_DIR:-build/package-wine}
+    cmake -S . -B "$build_dir" -DCMAKE_BUILD_TYPE=Release -DOPENDX_BUILD_WINE=ON "$@"
+    cmake --build "$build_dir" --target opendx_wine --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
+    stage=$(mktemp -d)
+    trap 'rm -rf -- "$stage"' EXIT
+    package="$stage/opendx-wine"
+    cmake --install "$build_dir" --component wine_bundle --prefix "$package"
+    install -m 755 libs/wine/package/{install.sh,odx-wine.sh} "$package/"
+    install -m 644 libs/wine/package/README.md LICENSE "$package/"
+    install -m 644 "$build_dir/wine/modules.list" "$package/wine/"
+    printf '%s\n' "$revision" > "$package/COMMIT.txt"
+
+    # Copy manifest-listed DLLs only. Build directories can also contain prefixes and object files.
+    for arch in i386 x86_64; do
+        mkdir "$package/wine/$arch-windows"
+        while IFS= read -r module; do
+            install -m 644 "$build_dir/wine/$arch-windows/$module" "$package/wine/$arch-windows/"
+        done < "$package/wine/modules.list"
+    done
+
+    # The release build supplies the shared shader library and its matching source archive.
+    if [[ -n ${OPENDX_WINE_SHADER_LIBRARY:-} ]]; then
+        grep -Fxq d3dcompiler_47.dll "$package/wine/modules.list"
+        install -m 644 "$OPENDX_WINE_SHADER_LIBRARY" "$package/wine/x86_64-unix/libvkd3d-shader.so.1"
+        install -m 644 "${OPENDX_WINE_SHADER_SOURCE:?}" "$package/"
+    fi
+
+    cd "$stage"
+    cmake -E tar cf "$root/opendx-wine-linux-x86_64.zip" --format=zip -- opendx-wine
+)
+
 # Allow CI to run each package with only the required toolchain installed.
 case "${1:-all}" in
     --linux) pack_linux ;;
     --windows-tests) pack_windows_tests ;;
+    --wine) shift; pack_wine "$@" ;;
     all) pack_linux; pack_windows_tests ;;
-    *) printf 'Usage: %s [--linux | --windows-tests]\n' "$0" >&2; exit 2 ;;
+    *) printf 'Usage: %s [--linux | --windows-tests | --wine [CMake options]]\n' "$0" >&2; exit 2 ;;
 esac

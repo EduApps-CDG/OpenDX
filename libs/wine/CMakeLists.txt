@@ -176,3 +176,8 @@ endif()
 file(GENERATE OUTPUT "${bundle}/modules.list" CONTENT "${wine_modules}")
 
 add_custom_target(opendx_wine ALL DEPENDS opendx_wine_unix ${pe_outputs})
+
+# The release ZIP can place a private shader library beside the Unix companion.
+set_target_properties(opendx_wine_unix PROPERTIES INSTALL_RPATH "$ORIGIN")
+install(TARGETS opendx_wine_unix LIBRARY DESTINATION wine/x86_64-unix
+    COMPONENT wine_bundle EXCLUDE_FROM_ALL)

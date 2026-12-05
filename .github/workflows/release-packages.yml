@@ -48,6 +48,69 @@ jobs:
             opendx.rpm
           if-no-files-found: error
 
+  wine-package:
+    if: github.event_name != 'push' || !github.event.deleted
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Install Wine 11.0 with WoW64 and the PE build tools
+        run: |
+          set -euo pipefail
+          winehq=https://dl.winehq.org/wine-builds
+          sudo install -d -m 755 /etc/apt/keyrings
+          curl -fsSL --retry 3 "$winehq/winehq.key" | sudo tee /etc/apt/keyrings/winehq-archive.key >/dev/null
+          curl -fsSL --retry 3 "$winehq/ubuntu/dists/resolute/winehq-resolute.sources" |
+            sudo tee /etc/apt/sources.list.d/winehq-resolute.sources >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends winehq-stable=11.0.0.0~resolute-1 \
+            lld mingw-w64-x86-64-dev libxcb-dri3-dev libxcb-present-dev libxcb-shape0-dev xvfb xauth
+          echo "/opt/wine-stable/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/function-benchmark-deps
+        with:
+          shared-shader: 'true'
+      - name: Build the OpenDX Wine installer ZIP
+        run: ./pack.sh --wine
+      - name: Test the installed ZIP with 32-bit and 64-bit Wine programs
+        run: |
+          set -euo pipefail
+          qa=$(mktemp -d)
+          cmake -E chdir "$qa" cmake -E tar xf "$GITHUB_WORKSPACE/opendx-wine-linux-x86_64.zip"
+          mkdir "$qa/home" "$qa/programs"
+          export QA_DIR="$qa" HOME="$qa/home" WINEPREFIX="$qa/unused-prefix"
+          for arch in x86_64 i386; do
+            clang --target="$arch-pc-windows-msvc" -ffreestanding -fno-stack-protector \
+              -Wall -Wextra -Werror -c libs/wine/package/smoke.c -o "$qa/smoke.obj"
+            lld-link -entry:mainCRTStartup -subsystem:console -nodefaultlib -safeseh:no \
+              "-out:$qa/programs/smoke-$arch.exe" "$qa/smoke.obj" \
+              "/opt/wine-stable/lib/wine/$arch-windows/libkernel32.a"
+          done
+          xvfb-run -a bash -e <<'SMOKE'
+          prefix="$HOME/.wine"
+          package="$QA_DIR/opendx-wine"
+          WINEPREFIX="$prefix" WINEDLLOVERRIDES='winemenubuilder.exe=d;mscoree,mshtml=' wine wineboot --init
+          WINEPREFIX="$prefix" timeout 60s wineserver -w
+          if bash "$package/install.sh" --prefix "$prefix" </dev/null; then exit 1; fi
+          test ! -e "$prefix/opendx"
+          cp "$prefix/drive_c/windows/system32/d3d9.dll" "$QA_DIR/original-d3d9.dll"
+          bash "$package/install.sh" --prefix "$prefix" --yes
+          cmp "$QA_DIR/original-d3d9.dll" "$prefix/opendx/backup/system32/d3d9.dll"
+          cmp "$package/wine/x86_64-windows/d3d9.dll" "$prefix/drive_c/windows/system32/d3d9.dll"
+          cmp "$package/wine/i386-windows/d3d9.dll" "$prefix/drive_c/windows/syswow64/d3d9.dll"
+          "$prefix/opendx/odx-wine.sh" "$QA_DIR/programs/smoke-x86_64.exe"
+          "$prefix/opendx/odx-wine.sh" "$QA_DIR/programs/smoke-i386.exe"
+          WINEPREFIX="$prefix" timeout 60s wineserver -w
+          test ! -e "$WINEPREFIX"
+          SMOKE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wine-installer-zip
+          path: opendx-wine-linux-x86_64.zip
+          if-no-files-found: error
+
   mangohud-packages:
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
@@ -87,7 +150,7 @@ jobs:
           done
 
   attach:
-    needs: [windows-tests, linux-packages]
+    needs: [windows-tests, linux-packages, wine-package]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -98,6 +161,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: linux-release-packages
+      - uses: actions/download-artifact@v4
+        with:
+          name: wine-installer-zip
       - name: Attach the packages to the published release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -105,6 +171,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          packages=(opendx-tests-windows-x86_64.zip opendx.tar opendx.deb opendx.rpm opendx-wine-linux-x86_64.zip)
           if [[ "$EVENT_NAME" == push ]]; then
             # A tag can be created before its release exists. The published event handles the first upload.
             if ! gh release view --repo "$GITHUB_REPOSITORY" -- "$RELEASE_TAG" >/dev/null; then
@@ -116,15 +183,14 @@ jobs:
               exit 0
             fi
             # Re-publishing a revision replaces the assets with packages built from its new commit.
-            for package in opendx-tests-windows-x86_64.zip opendx.tar opendx.deb opendx.rpm; do
+            for package in "${packages[@]}"; do
               test -s "$package"
             done
-            gh release upload --repo "$GITHUB_REPOSITORY" --clobber -- "$RELEASE_TAG" \
-              opendx-tests-windows-x86_64.zip opendx.tar opendx.deb opendx.rpm
+            gh release upload --repo "$GITHUB_REPOSITORY" --clobber -- "$RELEASE_TAG" "${packages[@]}"
             exit 0
           fi
           assets=$(gh release view --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' -- "$RELEASE_TAG")
-          for package in opendx-tests-windows-x86_64.zip opendx.tar opendx.deb opendx.rpm; do
+          for package in "${packages[@]}"; do
             test -s "$package"
             # Leave an uploaded asset in place when retrying a partial publication.
             if ! printf '%s\n' "$assets" | grep -Fxq "$package"; then

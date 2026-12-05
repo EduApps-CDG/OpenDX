@@ -7,18 +7,21 @@ inputs:
   wayland:
     description: Install Weston for the native GPU scenarios
     default: "false"
+  shared-shader:
+    description: Build a redistributable shared shader library with its source archive
+    default: "false"
 runs:
   using: composite
   steps:
     - id: platform
-      if: inputs.cache == 'true'
+      if: inputs.cache == 'true' && inputs.shared-shader != 'true'
       shell: bash
       run: |
         # Keep native shader archives separate across Ubuntu releases.
         source /etc/os-release
         echo "id=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
     - name: Cache the CPU shader library
-      if: inputs.cache == 'true'
+      if: inputs.cache == 'true' && inputs.shared-shader != 'true'
       uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
       with:
         path: ${{ runner.temp }}/opendx-vkd3d-shader
@@ -27,6 +30,7 @@ runs:
       env:
         CACHE_BUILD: ${{ inputs.cache }}
         WITH_WAYLAND: ${{ inputs.wayland }}
+        SHARED_SHADER: ${{ inputs.shared-shader }}
       run: |
         set -euo pipefail
 
@@ -54,7 +58,7 @@ runs:
         install_missing "${tools[@]}"
 
         # Ubuntu's packaged shader library can be older than OpenDX's required ABI.
-        if pkg-config --exists 'libvkd3d-shader >= 1.11'; then
+        if [[ "$SHARED_SHADER" != true ]] && pkg-config --exists 'libvkd3d-shader >= 1.11'; then
           exit 0
         fi
         prefix="$RUNNER_TEMP/opendx-vkd3d-shader"
@@ -64,13 +68,16 @@ runs:
           echo "OPENDX_SHADER_ARCHIVE=$prefix/lib/libvkd3d-shader.a" >> "$GITHUB_ENV"
         }
         # A compatible cached archive avoids installing the shader's build dependencies.
-        if [[ -s "$prefix/lib/libvkd3d-shader.a" && -s "$prefix/include/vkd3d/vkd3d_shader.h" ]] &&
+        if [[ "$SHARED_SHADER" != true && -s "$prefix/lib/libvkd3d-shader.a" && -s "$prefix/include/vkd3d/vkd3d_shader.h" ]] &&
           [[ "$(PKG_CONFIG_PATH="$shader_pkgconfig" pkg-config --variable=prefix libvkd3d-shader)" == "$prefix" ]]; then
           echo "Using cached vkd3d-shader"
           use_shader_archive
           exit 0
         fi
-        install_missing bison flex libjson-perl libvulkan-dev spirv-headers wine64-tools
+        install_missing bison flex libjson-perl libvulkan-dev spirv-headers
+        if [[ "$SHARED_SHADER" != true ]]; then
+          install_missing wine64-tools
+        fi
 
         deps="$(mktemp -d "$RUNNER_TEMP/opendx-benchmark-deps.XXXXXX")"
         archive="$deps/vkd3d-2.0.tar.xz"
@@ -79,13 +86,24 @@ runs:
         echo "9ad29bb236808186a47ec66e853b21e6fca59b9dc62a9474b05d5e3eda2710ef  $archive" | sha256sum -c -
         tar -xJf "$archive" -C "$deps"
         cd "$deps/vkd3d-2.0"
-        # Only the position-independent CPU shader archive is linked into OpenDX.
+        # Choose the shader linkage required by the benchmark or release package.
+        linkage=(--disable-shared --enable-static)
+        if [[ "$SHARED_SHADER" == true ]]; then
+          linkage=(--enable-shared --disable-static)
+        fi
         ./configure --prefix="$prefix" --libdir="$prefix/lib" --disable-tests \
-          --disable-demos --disable-shared --enable-static --with-pic --without-opengl --without-spirv-tools \
+          --disable-demos "${linkage[@]}" --with-pic --without-opengl --without-spirv-tools \
           CFLAGS="-O2 -fPIC"
         make include/private/vkd3d_version.h
         make -j"$(nproc)" libvkd3d-shader.la
         make install-libLTLIBRARIES lib_LTLIBRARIES=libvkd3d-shader.la
         make install-nodist_pkgconfigDATA install-pkgincludeHEADERS
         PKG_CONFIG_PATH="$shader_pkgconfig" pkg-config --atleast-version=1.11 libvkd3d-shader
-        use_shader_archive
+        if [[ "$SHARED_SHADER" == true ]]; then
+          test -s "$prefix/lib/libvkd3d-shader.so.1"
+          echo "PKG_CONFIG_PATH=$shader_pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
+          echo "OPENDX_WINE_SHADER_LIBRARY=$prefix/lib/libvkd3d-shader.so.1" >> "$GITHUB_ENV"
+          echo "OPENDX_WINE_SHADER_SOURCE=$archive" >> "$GITHUB_ENV"
+        else
+          use_shader_archive
+        fi

@@ -40,6 +40,10 @@ Fixed-pose captures of `d3d12cube` at 640 × 480 on Intel UHD Graphics 770. The 
 
 [D3D12Cube results](./tests/d3d12cube/README.md#benchmark-results) · [D3D9 sample results](./tests/d3d9cube/README.md#colored-square-sample-results) · [Benchmark tutorial](./BENCHMARKING.md)
 
+## OpenDX for Wine
+
+Download the Wine ZIP from [Releases](https://github.com/EduApps-CDG/OpenDX/releases) and follow the [installation guide](./libs/wine/package/README.md).
+
 ## [Join the OpenDX Community](https://github.com/EduApps-CDG/OpenDX/discussions)
 If you are interested in contributing to OpenDX or just want to stay up-to-date on the project, please join the community and share your toughts.
 
