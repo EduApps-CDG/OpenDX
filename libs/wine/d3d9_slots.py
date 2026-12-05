@@ -8,7 +8,7 @@ from pathlib import Path
 
 def generate(sdk, implementation):
     """Keep unsupported slots callable using their Windows return and argument types."""
-    prefixes = "factory|device|texture|backbuffer"
+    prefixes = "factory|device|texture_surface|texture|backbuffer"
     implemented = set(re.findall(rf"\b({prefixes})_(\w+)\s*\(", implementation))
     implemented.update(re.findall(rf"DEFINE_METHOD\(\s*({prefixes})\s*,\s*(\w+)", implementation))
     for interface, prefix in (
@@ -16,6 +16,7 @@ def generate(sdk, implementation):
         ("IDirect3DDevice9", "device"),
         ("IDirect3DTexture9", "texture"),
         ("IDirect3DSurface9", "backbuffer"),
+        ("IDirect3DSurface9", "texture_surface"),
     ):
         declaration = re.search(rf"DECLARE_INTERFACE_IID_\({interface},.*?\{{(.*?)\}};", sdk, re.S)
         if not declaration:

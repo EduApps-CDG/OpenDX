@@ -32,15 +32,14 @@ struct odx_wine_x11_window {
 
 #ifdef OPENDX_WINE_D3D9
 
-#define ODX_D3D9_MAX_TEXTURE_DIMENSION 1024u
-
 enum odx_wine_d3d9_operation {
     ODX_D3D9_ADAPTERS, ODX_D3D9_CREATE, ODX_D3D9_RELEASE, ODX_D3D9_RESET,
     ODX_D3D9_TEST, ODX_D3D9_BEGIN, ODX_D3D9_END, ODX_D3D9_PRESENT,
     ODX_D3D9_CLEAR, ODX_D3D9_DRAW, ODX_D3D9_FVF, ODX_D3D9_TRANSFORM,
     ODX_D3D9_RENDER_STATE, ODX_D3D9_SAMPLER_STATE, ODX_D3D9_TEXTURE_STATE,
     ODX_D3D9_TEXTURE_CREATE, ODX_D3D9_TEXTURE_SET, ODX_D3D9_TEXTURE_RELEASE,
-    ODX_D3D9_TEXTURE_READ, ODX_D3D9_TEXTURE_WRITE, ODX_D3D9_SYNC
+    ODX_D3D9_TEXTURE_READ, ODX_D3D9_TEXTURE_WRITE, ODX_D3D9_SYNC,
+    ODX_D3D9_ADAPTER_DISPLAY_MODE, ODX_D3D9_RENDER_TARGET
 };
 
 struct odx_wine_present_parameters {
@@ -53,7 +52,11 @@ struct odx_wine_present_parameters {
 struct odx_wine_d3d9 {
     uint64_t object;
     uint64_t pointer;
-    uint64_t returned;
+    union {
+        uint64_t returned;
+        /** Optional input to Clear and Draw: the device viewport to apply before recording. */
+        uint64_t viewport;
+    };
     uint32_t operation;
     uint32_t argument[8];
     int32_t result;

@@ -4,6 +4,8 @@
 
 #include "frame.hpp"
 #include "../d3d9/device_backend.hpp"
+#include "../d3d9/native/adapter_display_mode.hpp"
+#include "../d3d9/native/render_caps.h"
 #include "../opendx/gpu/adapter.hpp"
 #include <d3d9.h>
 #include <opendx.h>
@@ -20,7 +22,7 @@ extern "C" HRESULT odx_create_xe_device(int, D3DDEVTYPE, HWND, DWORD, D3DPRESENT
 extern "C" HRESULT odx_create_i915_device(int, D3DDEVTYPE, HWND, DWORD, D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
 #endif
 
-static_assert(ODX_D3D9_MAX_TEXTURE_DIMENSION == d3d9MaxTextureDimension);
+static_assert(odx_d3d9_profile_texture_dimension == d3d9MaxTextureDimension);
 
 /** Initializes the DRM inventory once without creating a GTK application. */
 OpenDX& wineRuntime() {
@@ -32,6 +34,7 @@ namespace {
 
 struct AdapterInventory {
     uint64_t renderMask{};
+    uint64_t renderTargetMask{};
     uint32_t count{};
 };
 
@@ -45,9 +48,11 @@ AdapterInventory detectAdapters() {
         if (device.fd < 0) break;
         odx::gpu::Adapter adapter{};
         // A copy-only adapter cannot expose the triangle and sampler capabilities.
-        if (odx::gpu::detectIntelAdapter(device.fd, adapter) && adapter.encoder != odx::gpu::Encoder::cpu) {
-            inventory.renderMask |= UINT64_C(1) << inventory.count;
-        }
+        if (!odx::gpu::detectIntelAdapter(device.fd, adapter) || adapter.encoder == odx::gpu::Encoder::cpu) continue;
+        const uint64_t bit = UINT64_C(1) << inventory.count;
+        inventory.renderMask |= bit;
+        // Only the Gen12 renderer can bind and sample independent color targets.
+        if (adapter.encoder == odx::gpu::Encoder::gen12) inventory.renderTargetMask |= bit;
     }
     return inventory;
 }
@@ -148,6 +153,19 @@ HRESULT present(Device& device, odx_wine_d3d9& call) {
     return result;
 }
 
+/** Obtains the native surface corresponding to a PE token and updates the color attachment. */
+HRESULT setRenderTarget(Device& device, const odx_wine_d3d9& call) {
+    auto* texture = decode<Texture>(call.pointer);
+    IDirect3DSurface9* surface = nullptr;
+    const HRESULT result = texture ? texture->native->GetSurfaceLevel(0, &surface) :
+        device.native->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &surface);
+    // The native device retains the binding independently of this borrowed token.
+    if (FAILED(result)) return result;
+    const HRESULT bound = device.native->SetRenderTarget(call.argument[0], surface);
+    surface->Release();
+    return bound;
+}
+
 /** Creates a native texture and stores the dimensions used when copying lock data. */
 HRESULT allocateTexture(Device& device, odx_wine_d3d9& call) {
     auto texture = std::make_unique<Texture>();
@@ -218,6 +236,18 @@ HRESULT dispatch(odx_wine_d3d9& call) {
             call.returned = inventory.count;
             call.argument[0] = uint32_t(inventory.renderMask);
             call.argument[1] = uint32_t(inventory.renderMask >> 32);
+            call.argument[2] = uint32_t(inventory.renderTargetMask);
+            call.argument[3] = uint32_t(inventory.renderTargetMask >> 32);
+            return D3D_OK;
+        }
+        case ODX_D3D9_ADAPTER_DISPLAY_MODE: {
+            // Secondary adapters must use their own DRM output, rather than the Wine primary desktop.
+            const auto mode = odx::d3d9::readAdapterDisplayMode(wineRuntime().getDevice(args[0]));
+            if (!mode.Width) return D3DERR_NOTAVAILABLE;
+            call.argument[1] = mode.Width;
+            call.argument[2] = mode.Height;
+            call.argument[3] = mode.RefreshRate;
+            call.argument[4] = mode.Format;
             return D3D_OK;
         }
         case ODX_D3D9_CREATE: return create(call);
@@ -231,13 +261,21 @@ HRESULT dispatch(odx_wine_d3d9& call) {
         case ODX_D3D9_BEGIN: return device->native->BeginScene();
         case ODX_D3D9_END: return device->native->EndScene();
         case ODX_D3D9_PRESENT: return present(*device, call);
-        case ODX_D3D9_CLEAR: {
+        case ODX_D3D9_CLEAR:
+        case ODX_D3D9_DRAW: {
+            // Consume a viewport change on the same call that will use it.
+            if (call.viewport) {
+                const auto result = device->native->SetViewport(decode<const D3DVIEWPORT9>(call.viewport));
+                if (FAILED(result)) return result;
+            }
+            if (call.operation == ODX_D3D9_DRAW) {
+                return device->native->DrawPrimitiveUP(D3DPRIMITIVETYPE(args[0]), args[1],
+                    decode<const void>(call.pointer), args[2]);
+            }
             float depth;
             std::memcpy(&depth, args + 3, sizeof(depth));
             return device->native->Clear(args[0], decode<const D3DRECT>(call.pointer), args[1], args[2], depth, args[4]);
         }
-        case ODX_D3D9_DRAW:
-            return device->native->DrawPrimitiveUP(D3DPRIMITIVETYPE(args[0]), args[1], decode<const void>(call.pointer), args[2]);
         case ODX_D3D9_FVF: return device->native->SetFVF(args[0]);
         case ODX_D3D9_TRANSFORM:
             return device->native->SetTransform(D3DTRANSFORMSTATETYPE(args[0]), decode<const D3DMATRIX>(call.pointer));
@@ -245,6 +283,7 @@ HRESULT dispatch(odx_wine_d3d9& call) {
         case ODX_D3D9_SAMPLER_STATE: return device->native->SetSamplerState(args[0], D3DSAMPLERSTATETYPE(args[1]), args[2]);
         case ODX_D3D9_TEXTURE_STATE: return device->native->SetTextureStageState(args[0], D3DTEXTURESTAGESTATETYPE(args[1]), args[2]);
         case ODX_D3D9_TEXTURE_CREATE: return allocateTexture(*device, call);
+        case ODX_D3D9_RENDER_TARGET: return setRenderTarget(*device, call);
         case ODX_D3D9_TEXTURE_SET: {
             auto* input = decode<Texture>(call.pointer);
             return device->native->SetTexture(args[0], input ? input->native : nullptr);

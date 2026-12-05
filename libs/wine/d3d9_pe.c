@@ -7,6 +7,11 @@
 
 #include "protocol.h"
 #include "gdi_pe.h"
+#include "../d3d9/native/render_caps.h"
+#include "../d3d9/native/device_type.h"
+#include "../d3d9/native/device_format.h"
+#include "../d3d9/native/texture_description.h"
+#include "../d3d9/native/viewport.h"
 
 #if defined(OPENDX_WINE) && defined(OPENDX_WINE_D3D9)
 
@@ -16,6 +21,7 @@ struct factory {
     IDirect3D9 api;
     LONG refs;
     uint32_t render_adapters[2];
+    uint32_t render_target_adapters[2];
     UINT adapter_count;
 };
 
@@ -32,6 +38,9 @@ struct device {
     HWND window;
     void *pixels;
     UINT width, height;
+    UINT target_width, target_height;
+    D3DVIEWPORT9 viewport;
+    BOOL pending_viewport;
     BOOL pending_frame;
     BOOL direct;
 };
@@ -39,8 +48,10 @@ struct device {
 struct texture {
     IDirect3DTexture9 api;
     LONG refs;
+    IDirect3DSurface9 surface;
     uint64_t native;
-    UINT width, height;
+    D3DSURFACE_DESC description;
+    IDirect3DDevice9 *device;
     void *lock;
 };
 
@@ -48,6 +59,7 @@ static IDirect3D9Vtbl factory_vtable;
 static IDirect3DDevice9Vtbl device_vtable;
 static IDirect3DTexture9Vtbl texture_vtable;
 static IDirect3DSurface9Vtbl backbuffer_vtable;
+static IDirect3DSurface9Vtbl texture_surface_vtable;
 static const uint64_t backbuffer_ref = UINT64_C(1) << 32;
 
 /** Calls the D3D9 backend and preserves its HRESULT. */
@@ -115,6 +127,31 @@ static UINT WINAPI factory_GetAdapterCount(IDirect3D9 *self)
     return ((const struct factory *)self)->adapter_count;
 }
 
+/** Copies the current Wine desktop or a secondary DRM adapter's active mode. */
+static HRESULT WINAPI factory_GetAdapterDisplayMode(IDirect3D9 *self, UINT adapter, D3DDISPLAYMODE *output)
+{
+    // Match the factory's adapter count and preserve output on failure.
+    if (!output || adapter >= factory_GetAdapterCount(self)) return D3DERR_INVALIDCALL;
+    // The default adapter presents to Wine's primary desktop in windowed mode.
+    if (adapter == D3DADAPTER_DEFAULT) {
+        DEVMODEW mode = {.dmSize = sizeof(mode)};
+        if (EnumDisplaySettingsW(NULL, ENUM_CURRENT_SETTINGS, &mode) &&
+            mode.dmPelsWidth && mode.dmPelsHeight) {
+            *output = (D3DDISPLAYMODE){mode.dmPelsWidth, mode.dmPelsHeight,
+                mode.dmDisplayFrequency > 1 ? mode.dmDisplayFrequency : 0,
+                mode.dmBitsPerPel == 16 ? D3DFMT_R5G6B5 : D3DFMT_X8R8G8B8};
+            return D3D_OK;
+        }
+    }
+
+    struct odx_wine_d3d9 call = {.operation = ODX_D3D9_ADAPTER_DISPLAY_MODE, .argument = {adapter}};
+    const HRESULT result = dispatch(&call);
+    if (FAILED(result)) return result;
+    *output = (D3DDISPLAYMODE){call.argument[1], call.argument[2], call.argument[3],
+        (D3DFORMAT)call.argument[4]};
+    return D3D_OK;
+}
+
 /** Identifies adapters with the validated hardware triangle and sampler pipeline. */
 static BOOL has_render_caps(const struct factory *factory, UINT ordinal)
 {
@@ -124,32 +161,8 @@ static BOOL has_render_caps(const struct factory *factory, UINT ordinal)
 /** Copies the conservative capabilities of the fixed-function Intel render pipeline. */
 static void write_render_caps(UINT adapter, D3DCAPS9 *output)
 {
-    static const D3DCAPS9 caps = {
-        .DeviceType = D3DDEVTYPE_HAL,
-        .PresentationIntervals = D3DPRESENT_INTERVAL_IMMEDIATE,
-        .DevCaps = D3DDEVCAPS_HWRASTERIZATION | D3DDEVCAPS_DRAWPRIMTLVERTEX,
-        .PrimitiveMiscCaps = D3DPMISCCAPS_CULLNONE | D3DPMISCCAPS_CULLCW | D3DPMISCCAPS_CULLCCW,
-        .RasterCaps = D3DPRASTERCAPS_ZTEST,
-        .ZCmpCaps = D3DPCMPCAPS_LESSEQUAL,
-        .ShadeCaps = D3DPSHADECAPS_COLORGOURAUDRGB,
-        .TextureCaps = D3DPTEXTURECAPS_PERSPECTIVE | D3DPTEXTURECAPS_ALPHA,
-        .TextureFilterCaps = D3DPTFILTERCAPS_MINFPOINT | D3DPTFILTERCAPS_MINFLINEAR |
-                             D3DPTFILTERCAPS_MAGFPOINT | D3DPTFILTERCAPS_MAGFLINEAR,
-        .TextureAddressCaps = D3DPTADDRESSCAPS_WRAP | D3DPTADDRESSCAPS_CLAMP | D3DPTADDRESSCAPS_INDEPENDENTUV,
-        .MaxTextureWidth = ODX_D3D9_MAX_TEXTURE_DIMENSION,
-        .MaxTextureHeight = ODX_D3D9_MAX_TEXTURE_DIMENSION,
-        .MaxTextureAspectRatio = ODX_D3D9_MAX_TEXTURE_DIMENSION,
-        // The current pipeline uses one fixed-function stage with no application shaders.
-        .FVFCaps = 1,
-        .TextureOpCaps = D3DTEXOPCAPS_SELECTARG1 | D3DTEXOPCAPS_MODULATE,
-        .MaxTextureBlendStages = 1,
-        .MaxSimultaneousTextures = 1,
-        .MaxPrimitiveCount = UINT32_MAX / 3,
-        .NumberOfAdaptersInGroup = 1,
-        .NumSimultaneousRTs = 1,
-    };
     // Keep this fixed-size copy in the PE module on the first call as well.
-    __builtin_memcpy_inline(output, &caps, sizeof(caps));
+    __builtin_memcpy_inline(output, &odx_d3d9_render_caps, sizeof(*output));
     output->AdapterOrdinal = adapter;
     output->MasterAdapterOrdinal = adapter;
 }
@@ -164,6 +177,30 @@ static HRESULT WINAPI factory_GetDeviceCaps(IDirect3D9 *self, UINT adapter, D3DD
     if (type != D3DDEVTYPE_HAL || !has_render_caps(factory, adapter)) return D3DERR_NOTAVAILABLE;
     write_render_caps(adapter, output);
     return D3D_OK;
+}
+
+/** Checks the Intel hardware HAL and presentation formats without a Unix call. */
+static HRESULT WINAPI factory_CheckDeviceType(IDirect3D9 *self, UINT adapter, D3DDEVTYPE type,
+                                              D3DFORMAT display, D3DFORMAT backbuffer, BOOL windowed)
+{
+    const struct factory *factory = (const struct factory *)self;
+    // Check the ordinal before indexing the adapter mask.
+    if (adapter >= factory->adapter_count || type != D3DDEVTYPE_HAL) return D3DERR_INVALIDCALL;
+    // Only the Intel render encoders provide the accelerated HAL.
+    if (!has_render_caps(factory, adapter)) return D3DERR_NOTAVAILABLE;
+    return odx_d3d9_check_presentation(display, backbuffer, windowed);
+}
+
+/** Answers supported format queries from the PE factory's Intel adapter mask. */
+static HRESULT WINAPI factory_CheckDeviceFormat(IDirect3D9 *self, UINT adapter, D3DDEVTYPE type,
+    D3DFORMAT display, DWORD usage, D3DRESOURCETYPE resource, D3DFORMAT format)
+{
+    const struct factory *factory = (const struct factory *)self;
+    if (adapter >= factory->adapter_count || type != D3DDEVTYPE_HAL) return D3DERR_INVALIDCALL;
+    // Wine does not expose the native i915 software rasterizer.
+    if (!has_render_caps(factory, adapter)) return D3DERR_NOTAVAILABLE;
+    const BOOL render_target = (factory->render_target_adapters[adapter / 32] >> (adapter % 32)) & 1;
+    return odx_d3d9_check_device_format(display, usage, resource, format, TRUE, render_target);
 }
 
 /** Translates PE presentation parameters without exposing the Wine HWND to GTK. */
@@ -239,6 +276,8 @@ static HRESULT WINAPI factory_CreateDevice(IDirect3D9 *self, UINT adapter, D3DDE
     device->window = window;
     device->width = parameters.width;
     device->height = parameters.height;
+    device->target_width = parameters.width;
+    device->target_height = parameters.height;
     device->direct = parameters.direct;
     decode_parameters(p, &parameters);
     p->hDeviceWindow = window;
@@ -370,6 +409,15 @@ static HRESULT WINAPI device_GetDirect3D(IDirect3DDevice9 *self, IDirect3D9 **ou
     return D3D_OK;
 }
 
+/** Returns the current adapter mode for the device's implicit swap chain. */
+static HRESULT WINAPI device_GetDisplayMode(IDirect3DDevice9 *self, UINT swap_chain, D3DDISPLAYMODE *output)
+{
+    // Each device exposes one implicit swap chain, with ordinal zero.
+    if (swap_chain != 0) return D3DERR_INVALIDCALL;
+    const struct device *device = (const struct device *)self;
+    return factory_GetAdapterDisplayMode(device->parent, device->adapter, output);
+}
+
 /** Returns this device's capabilities without reprobing the GPU. */
 static HRESULT WINAPI device_GetDeviceCaps(IDirect3DDevice9 *self, D3DCAPS9 *output)
 {
@@ -416,6 +464,9 @@ static HRESULT WINAPI device_Reset(IDirect3DDevice9 *self, D3DPRESENT_PARAMETERS
     device->pixels = pixels;
     device->width = width;
     device->height = height;
+    device->target_width = width;
+    device->target_height = height;
+    device->pending_viewport = FALSE;
     device->direct = parameters.direct;
     decode_parameters(p, &parameters);
     device->pending_frame = FALSE;
@@ -461,12 +512,17 @@ DEFINE_METHOD(device, TestCooperativeLevel, ODX_D3D9_TEST)
 static HRESULT WINAPI device_Clear(IDirect3DDevice9 *self, DWORD count, const D3DRECT *rects,
                                    DWORD flags, D3DCOLOR color, float depth, DWORD stencil)
 {
-    struct odx_wine_d3d9 call = {.object = ((struct device *)self)->native, .operation = ODX_D3D9_CLEAR,
-        .pointer = (uintptr_t)rects, .argument = {count, flags, color, 0, stencil}};
+    struct device *device = (struct device *)self;
+    struct odx_wine_d3d9 call = {.object = device->native, .operation = ODX_D3D9_CLEAR,
+        .pointer = (uintptr_t)rects, .viewport = device->pending_viewport ? (uintptr_t)&device->viewport : 0,
+        .argument = {count, flags, color, 0, stencil}};
     memcpy(&call.argument[3], &depth, sizeof(depth));
     const HRESULT result = dispatch(&call);
     // The event query can acknowledge only work already submitted by Present.
-    if (SUCCEEDED(result)) ((struct device *)self)->pending_frame = TRUE;
+    if (SUCCEEDED(result)) {
+        device->pending_viewport = FALSE;
+        device->pending_frame = TRUE;
+    }
     return result;
 }
 
@@ -474,11 +530,16 @@ static HRESULT WINAPI device_Clear(IDirect3DDevice9 *self, DWORD count, const D3
 static HRESULT WINAPI device_DrawPrimitiveUP(IDirect3DDevice9 *self, D3DPRIMITIVETYPE type,
                                              UINT count, const void *vertices, UINT stride)
 {
-    struct odx_wine_d3d9 call = {.object = ((struct device *)self)->native, .operation = ODX_D3D9_DRAW,
-        .pointer = (uintptr_t)vertices, .argument = {type, count, stride}};
+    struct device *device = (struct device *)self;
+    struct odx_wine_d3d9 call = {.object = device->native, .operation = ODX_D3D9_DRAW,
+        .pointer = (uintptr_t)vertices, .viewport = device->pending_viewport ? (uintptr_t)&device->viewport : 0,
+        .argument = {type, count, stride}};
     const HRESULT result = dispatch(&call);
     // The native draw records work into the next Present's batch.
-    if (SUCCEEDED(result)) ((struct device *)self)->pending_frame = TRUE;
+    if (SUCCEEDED(result)) {
+        device->pending_viewport = FALSE;
+        device->pending_frame = TRUE;
+    }
     return result;
 }
 
@@ -497,6 +558,17 @@ static HRESULT WINAPI device_SetTransform(IDirect3DDevice9 *self, D3DTRANSFORMST
     struct odx_wine_d3d9 call = {.object = ((struct device *)self)->native, .operation = ODX_D3D9_TRANSFORM,
         .pointer = (uintptr_t)matrix, .argument = {state}};
     return dispatch(&call);
+}
+
+/** Stores the viewport for transfer with the next draw or clear. */
+static HRESULT WINAPI device_SetViewport(IDirect3DDevice9 *self, const D3DVIEWPORT9 *viewport)
+{
+    struct device *device = (struct device *)self;
+    // Dimensions are the negotiated backbuffer size, including after Reset.
+    if (!odx_d3d9_valid_viewport(viewport, device->target_width, device->target_height)) return D3DERR_INVALIDCALL;
+    device->viewport = *viewport;
+    device->pending_viewport = TRUE;
+    return D3D_OK;
 }
 
 /** Changes one of the native device's supported render states. */
@@ -545,9 +617,11 @@ static HRESULT WINAPI device_CreateTexture(IDirect3DDevice9 *self, UINT width, U
     }
     texture->api.lpVtbl = &texture_vtable;
     texture->refs = 1;
+    texture->surface.lpVtbl = &texture_surface_vtable;
     texture->native = call.returned;
-    texture->width = width;
-    texture->height = height;
+    texture->device = self;
+    device_AddRef(self);
+    odx_d3d9_describe_texture(&texture->description, format, usage, pool, width, height);
     *output = &texture->api;
     return result;
 }
@@ -570,6 +644,30 @@ static HRESULT WINAPI texture_QueryInterface(IDirect3DTexture9 *self, REFIID iid
     return query(self, &((struct texture *)self)->refs, iid, output, interfaces, 4);
 }
 
+/** Returns the immutable level description from the PE texture wrapper. */
+static HRESULT WINAPI texture_GetLevelDesc(IDirect3DTexture9 *self, UINT level, D3DSURFACE_DESC *output)
+{
+    // OpenDX only creates one level on this texture path.
+    if (level || !output) return D3DERR_INVALIDCALL;
+    *output = ((const struct texture *)self)->description;
+    return D3D_OK;
+}
+
+/** Returns an owned level-zero surface without a PE-to-Unix call. */
+static HRESULT WINAPI texture_GetSurfaceLevel(IDirect3DTexture9 *self, UINT level, IDirect3DSurface9 **output)
+{
+    // An invalid level clears a supplied destination.
+    if (!output) return D3DERR_INVALIDCALL;
+    if (level) {
+        *output = NULL;
+        return D3DERR_INVALIDCALL;
+    }
+    struct texture *texture = (struct texture *)self;
+    InterlockedIncrement(&texture->refs);
+    *output = &texture->surface;
+    return D3D_OK;
+}
+
 /** Retains the texture wrapper while the caller holds an interface. */
 static ULONG WINAPI texture_AddRef(IDirect3DTexture9 *self)
 {
@@ -587,6 +685,7 @@ static ULONG WINAPI texture_Release(IDirect3DTexture9 *self)
         dispatch(&call);
         // An abandoned lock still owns its PE allocation.
         if (texture->lock) HeapFree(GetProcessHeap(), 0, texture->lock);
+        device_Release(texture->device);
         HeapFree(GetProcessHeap(), 0, texture);
     }
     return count;
@@ -598,8 +697,8 @@ static HRESULT WINAPI texture_LockRect(IDirect3DTexture9 *self, UINT level, D3DL
 {
     struct texture *texture = (struct texture *)self;
     // Only the first lock can own the PE shadow buffer.
-    if (!output || texture->lock) return D3DERR_INVALIDCALL;
-    void *pixels = odx_allocate_frame(texture->width, texture->height);
+    if (!output || texture->lock || texture->description.Usage == D3DUSAGE_RENDERTARGET) return D3DERR_INVALIDCALL;
+    void *pixels = odx_allocate_frame(texture->description.Width, texture->description.Height);
     // Allocate the shadow before acquiring a native lock.
     if (!pixels) return E_OUTOFMEMORY;
     struct odx_wine_d3d9 call = {.object = texture->native, .operation = ODX_D3D9_TEXTURE_READ,
@@ -611,7 +710,7 @@ static HRESULT WINAPI texture_LockRect(IDirect3DTexture9 *self, UINT level, D3DL
         return result;
     }
     texture->lock = pixels;
-    output->Pitch = texture->width * sizeof(DWORD);
+    output->Pitch = texture->description.Width * sizeof(DWORD);
     output->pBits = pixels;
     return result;
 }
@@ -631,6 +730,97 @@ static HRESULT WINAPI texture_UnlockRect(IDirect3DTexture9 *self, UINT level)
         texture->lock = NULL;
     }
     return result;
+}
+
+/** Finds the texture that owns the embedded level-zero surface and its storage. */
+static struct texture *texture_from_surface(IDirect3DSurface9 *self)
+{
+    return (struct texture *)((char *)self - offsetof(struct texture, surface));
+}
+
+/** Binds the implicit backbuffer or an owned renderable texture level in the Unix renderer. */
+static HRESULT WINAPI device_SetRenderTarget(IDirect3DDevice9 *self, DWORD index, IDirect3DSurface9 *surface)
+{
+    struct device *device = (struct device *)self;
+    // The single color output always has a target.
+    if (index || !surface) return D3DERR_INVALIDCALL;
+    struct texture *texture = NULL;
+    // Only this device's backbuffer and its own renderable texture levels can become attachments.
+    if (surface != &device->backbuffer) {
+        if (surface->lpVtbl != &texture_surface_vtable) return D3DERR_INVALIDCALL;
+        texture = texture_from_surface(surface);
+        if (texture->device != self || texture->description.Usage != D3DUSAGE_RENDERTARGET) return D3DERR_INVALIDCALL;
+    }
+    struct odx_wine_d3d9 call = {.object = device->native, .operation = ODX_D3D9_RENDER_TARGET,
+        .pointer = texture ? texture->native : 0, .argument = {index}};
+    const HRESULT result = dispatch(&call);
+    // The Unix call owns the new viewport; discard an unapplied viewport from the old target.
+    if (SUCCEEDED(result)) {
+        device->target_width = texture ? texture->description.Width : device->width;
+        device->target_height = texture ? texture->description.Height : device->height;
+        device->pending_viewport = FALSE;
+    }
+    return result;
+}
+
+/** Exposes the level's COM identity and retains its owning texture. */
+static HRESULT WINAPI texture_surface_QueryInterface(IDirect3DSurface9 *self, REFIID iid, void **output)
+{
+    const GUID *interfaces[] = {&iid_unknown, &iid_resource, &iid_surface};
+    return query(self, &texture_from_surface(self)->refs, iid, output, interfaces, 3);
+}
+
+/** Retains the level and its backing texture using their shared lifetime. */
+static ULONG WINAPI texture_surface_AddRef(IDirect3DSurface9 *self)
+{
+    return texture_AddRef(&texture_from_surface(self)->api);
+}
+
+/** Releases the level and lets the final reference free the owning texture. */
+static ULONG WINAPI texture_surface_Release(IDirect3DSurface9 *self)
+{
+    return texture_Release(&texture_from_surface(self)->api);
+}
+
+/** Returns an owned reference to the device already retained by the texture. */
+static HRESULT WINAPI texture_surface_GetDevice(IDirect3DSurface9 *self, IDirect3DDevice9 **output)
+{
+    // A missing destination cannot accept an owned reference.
+    if (!output) return D3DERR_INVALIDCALL;
+    *output = texture_from_surface(self)->device;
+    device_AddRef(*output);
+    return D3D_OK;
+}
+
+/** Identifies the texture level as a surface resource. */
+static D3DRESOURCETYPE WINAPI texture_surface_GetType(IDirect3DSurface9 *self)
+{
+    return backbuffer_GetType(self);
+}
+
+/** Queries the parent texture for the requested container interface. */
+static HRESULT WINAPI texture_surface_GetContainer(IDirect3DSurface9 *self, REFIID iid, void **output)
+{
+    return texture_QueryInterface(&texture_from_surface(self)->api, iid, output);
+}
+
+/** Describes the exact level shared with the parent texture. */
+static HRESULT WINAPI texture_surface_GetDesc(IDirect3DSurface9 *self, D3DSURFACE_DESC *output)
+{
+    return texture_GetLevelDesc(&texture_from_surface(self)->api, 0, output);
+}
+
+/** Locks the same pixels and PE shadow buffer exposed by texture LockRect. */
+static HRESULT WINAPI texture_surface_LockRect(IDirect3DSurface9 *self, D3DLOCKED_RECT *output,
+                                               const RECT *rect, DWORD flags)
+{
+    return texture_LockRect(&texture_from_surface(self)->api, 0, output, rect, flags);
+}
+
+/** Releases the shared lock and publishes written pixels. */
+static HRESULT WINAPI texture_surface_UnlockRect(IDirect3DSurface9 *self)
+{
+    return texture_UnlockRect(&texture_from_surface(self)->api, 0);
 }
 
 struct event_query {
@@ -765,6 +955,8 @@ IDirect3D9 *WINAPI Direct3DCreate9(UINT version)
     factory->adapter_count = (UINT)adapters.returned;
     factory->render_adapters[0] = adapters.argument[0];
     factory->render_adapters[1] = adapters.argument[1];
+    factory->render_target_adapters[0] = adapters.argument[2];
+    factory->render_target_adapters[1] = adapters.argument[3];
     return &factory->api;
 }
 #endif

@@ -130,7 +130,10 @@ foreach(arch IN ITEMS x86_64 i386)
         COMMAND ${pe_link} "-out:${d3d9}" -export:Direct3DCreate9
             "${dest}/d3d9.obj" "${bridge_import}" "${imports}/libkernel32.a"
             "${imports}/libuser32.a" "${imports}/libgdi32.a" "${imports}/libmsvcrt.a"
-        DEPENDS d3d9_pe.c gdi_pe.h protocol.h "${d3d9_slots}" "${bridge_import}" VERBATIM)
+        DEPENDS d3d9_pe.c gdi_pe.h protocol.h ../d3d9/native/render_caps.h
+                ../d3d9/native/device_type.h ../d3d9/native/device_format.h ../d3d9/native/viewport.h
+                ../d3d9/native/texture_description.h
+                "${d3d9_slots}" "${bridge_import}" VERBATIM)
     list(APPEND pe_outputs "${d3d9}")
 
     if(TARGET d3dcompiler)
