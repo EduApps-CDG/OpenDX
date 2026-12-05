@@ -1,23 +1,28 @@
 # OpenDX
+DirectX implementation for Linux in C/C++ using CMake, GTK4, and `libdrm`, calling kernel's native drivers directly.
 
-OpenDX is a DirectX implementation for Linux. The native code uses C and C++ with CMake, GTK 4, and libdrm.
+## File-Level Overrides (`AGENT INSTRUCTIONS`)
+- Check target files for `AGENT INSTRUCTIONS` comments before editing; follow them over general rules here when they conflict.
 
 ## Repository layout
-
-- `libs/` contains the libraries, including the Direct3D 9 backends in `libs/d3d9/`. Each subdir represents each `dll` file, needing to create a new project inside if there's no relative yet (exclusive for DirectX's libraries. Functions that DirectX depends on will be implemented inside OpenDX).
-- `include/` contains shared headers. See the [OpenDX SDK headers guide](include/compat/README.md) when editing application-facing interfaces.
-- `tools/` Contains DirectX's executable tools reinplementations.
-- `tests/` contains the graphical example built as `sample`.
+- `libs/`: DirectX library reimplementations (e.g., `d3d9`), one subdirectory per DLL. Add a subdirectory only for a new DirectX library; implement needed DirectX dependencies inside OpenDX.
+- `include/`: Shared headers. Follow `compat/README.md` when changing public interfaces.
+- `tools/`: DirectX and dev tools (e.g., `dxdiag`, `mangohud`).
+- `tests/`: Sample and test targets (e.g., `d3d9cube`, `d3d12cube`, benchmark functions).
 
 ## Code style
+- Match nearby conventions; keep DirectX interface signatures, calling conventions, and exported symbols intact.
+- C++ classes follow [`idirect3d9_base.hpp`](libs/d3d9/idirect3d9_base.hpp): repeat the access specifier on each member, constructor, and field line with no space after the colon (e.g., `public:static`, `private:void`, `protected:IDirect3DDevice9*`).
+- Keep Windows shims minimal and scoped to DirectX—do not recreate a Windows OS layer.
+- Write commits, function comments, and method comments in English, noting purpose, return contract, ownership, and side effects when relevant.
+- Add a comment roughly every 4–8 lines in non-trivial logic and before each `if`, `else`, `while`, and `for` (skipping repetitive, self-explanatory code).
 
-- Follow the structure and conventions of nearby files. When changing native implementations, preserve the signatures, calling conventions, and symbols of DirectX interfaces.
-- In C++ classes, follow the Java-inspired style in [`idirect3d9_base.hpp`](libs/d3d9/idirect3d9_base.hpp). Repeat the access specifier on the same line as each member declaration, with no space after the colon. Use forms such as `public:static`, `private:void`, and `protected:IDirect3DDevice9*`. This applies to constructors and fields as well.
-- Document every function or method with a comment in english. Describe its purpose and, where relevant, its return contract, resource ownership, or side effects.
-- DO NOT RECREATE WINDOWS. We're creating a DirectX reimplementation. Needed Windows functions must be minimal, even if inaccurate.
+## Optimization
+1. After reaching the desired latency (or it couldn't be reached), use Bitwise ((BMI1/2), SIMD (AVX2, FMA3, SSE4.2) functions in order to get competitive latency.
+2. If the desired code doesn't reach expected latency after step 1, you may want to create a GPU specific code using IOCTLs in the subproject's `dri/[driver]/[generation]` code (dont touch code made for other gpu than the host gpu unless told to).
 
 ## Build and verification
-
 - With the dependencies installed, build from the repository root with `cmake -S . -B build && cmake --build build`.
-- The workflow in `CONTRIBUTING.md` uses `./build.sh`, which may invoke `sudo` to install dependencies.
-- For a manual check, run `source ./setpath.sh` from the repository root, then run `dxdiag` or `sample`, depending on what changed. For graphics backend changes, report which driver you used for verification.
+- `CONTRIBUTING.md` also explains the acceptance criteria for contributions, including the need for a working build and passing tests. Critea:
+- - `dri` code must test latency BEFORE and AFTER the change. It should also test latency against DXVK if possible. If a regression is found, it must be optimized or explained why it was not optimized or expected to be optimized.
+- - In the end of the run, you must show the user a table with the latency results with the following cols: 'OpenDX Native', 'OpenDX Wine', 'DXVK Wine'.

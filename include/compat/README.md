@@ -2,7 +2,7 @@
 
 Edit the Win32 and COM compatibility headers in this directory. CMake copies
 them byte for byte into the SDK. In particular, `windows.h` defines `HWND` as
-`GtkWidget*`.
+`GtkWidget*` intentionally.
 
 The shared library contracts live in
 [`libs/d3d9/api`](../../libs/d3d9/api), [`libs/d3d12/api`](../../libs/d3d12/api),

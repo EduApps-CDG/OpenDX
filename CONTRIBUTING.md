@@ -1,4 +1,10 @@
-# Contributing
+<!-- AGENT NOTE:
+- Keep this file focused on environment setup, dependencies, building, and contribution acceptance criteria (this file is for newcomers).
+- Do not document benchmarking, code internals, subproject architecture, runtime variations, or program execution details beyond setpath.sh and run.sh.
+- Do not edit unless necessary.
+-->
+
+# Contributing to OpenDX
 This guide shows how to prepare your environment to contribute for OpenDX's DirectX reimplementation.
 
 ## Dependencies
@@ -31,10 +37,8 @@ source ./setpath.sh
 dxdiag
 sample
 d3d9cube
+d3d12cube
 ```
-
-See the [OpenDX SDK headers guide](include/compat/README.md) for the generated
-include directory, installation, and where to edit public headers.
 
 ## Override a DRI method for a GPU generation
 
@@ -121,3 +125,33 @@ feedback also reports queued pixmaps, completed presentations and flips.
 The counters measure different stages. The render thread can produce more
 frames than the compositor displays. The native Linux build keeps its
 existing Wayland presentation path.
+
+
+## Common cases
+### Implementing a stub method
+The file already exists. Add the method body and remove `//@stub`. Keep the signature, including its typed native receiver and calling convention. Call the parent by its qualified name for cases that still use the inherited behavior.
+
+You'll find your file in `libs/<library>/dri/<driver>/<generation>/<Interface>/<Method>.cpp` unless you want to create a shared implementation for all drivers and generations, in which case it goes in `libs/<library>/dri/generic/native/<Interface>/<Method>.cpp`.
+
+For example, if you want to implement `IDirect3DDevice9::Present` for your AMD gpu RX6600, you would edit `libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/Present.cpp` and remove the `//@stub` comment. You can call the parent method with `::odx::dri::d3d9::amd::<parent_generation>::IDirect3DDevice9Stub::Present(...)`.
+
+```
+
+### Optimizing latency
+> TL;DR If, for example you implement a Gen 2 Intel code and Gen 3 does not have its own implementation, it will inherit your code. Keep that in mind when implementing a stub method.
+
+Each driver is subdivided into gpu generations. The generation order in [`stub-config.jsonc`](stub-config.jsonc) defines the inheritance chain. Each generated delegator calls the preceding generation directly.
+
+The root can call a shared implementation in `libs/<library>/dri/generic/native/<Class>/<Method>.cpp`. It will work for any driver and any generation that does not have its own override.
+
+You can test latency by running:
+```shell
+node tools/function-benchmark/run.ts #runs all tests
+node tools/function-benchmark/run.ts | grep `d3d12` #filter for d3d12 tests
+node tools/function-benchmark/run.ts | grep `d3d12:ID3D12Device` #filter for ID3D12Device class
+node tools/function-benchmark/run.ts | grep `d3d12:ID3D12Device::AddRef` #filter for ID3D12Device's AddRef method
+```
+
+### Edit a public header
+See the [OpenDX SDK headers guide](include/compat/README.md) for the generated
+include directory, installation, and where to edit public headers.
