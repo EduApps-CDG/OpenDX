@@ -25,4 +25,4 @@ DirectX implementation for Linux in C/C++ using CMake, GTK4, and `libdrm`, calli
 - With the dependencies installed, build from the repository root with `cmake -S . -B build && cmake --build build`.
 - `CONTRIBUTING.md` also explains the acceptance criteria for contributions, including the need for a working build and passing tests. Critea:
 - - `dri` code must test latency BEFORE and AFTER the change. It should also test latency against DXVK if possible. If a regression is found, it must be optimized or explained why it was not optimized or expected to be optimized.
-- - In the end of the run, you must show the user a table with the latency results with the following cols: 'OpenDX Native', 'OpenDX Wine', 'DXVK Wine'.
+- - In the end of the run, you must show the user a table with the latency results with the following cols: 'OpenDX Native', 'OpenDX Wine', 'Proton'.
