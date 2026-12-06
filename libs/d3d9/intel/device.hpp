@@ -350,7 +350,7 @@ class IntelSwapchain {
         for (const auto& image : renderTargets) drmCloseBufferHandle(fd, image->handle);
         // The first revision remains immutable for all frames recorded on this queue.
         if (sharedTexturePixels) {
-            munmap(sharedTexturePixels, textureBytes);
+            munmap(sharedTexturePixels, sharedTextureSize);
         }
         // Release the BO even if creation stopped before mapping it.
         if (sharedTextureHandle) {
@@ -1114,17 +1114,25 @@ class IntelSwapchain {
             const unsigned addressIndex = shared ? intel::maxFrameSlots : index;
             const uint64_t address = textureAddressBase + addressIndex * textureBytes;
             const bool upload = !shared || !sharedTextureIdentity;
+            const bool tiledTexture = shared && !Encoder::legacy;
+            const unsigned texturePitch = renderPitch(texture.width, tiledTexture);
             // Defer allocating sampler storage until the first draw that requires it.
             if (!mapping) {
-                mapping = transport.allocate(adapter, handle, textureBytes, false);
-                if (!mapping || !transport.bindTexture(adapter, slot, handle, address, textureBytes) ||
+                size_t allocation = textureBytes;
+                // The immutable BO never needs capacity for a larger texture or revision.
+                if (shared) {
+                    const unsigned rows = tiledTexture ? (texture.height + tileHeight - 1) & ~(tileHeight - 1)
+                                                       : texture.height;
+                    const size_t pageMask = size_t(adapter.pageSize) - 1;
+                    allocation = sharedTextureSize = (size_t(texturePitch) * rows + pageMask) & ~pageMask;
+                }
+                mapping = transport.allocate(adapter, handle, allocation, false);
+                if (!mapping || !transport.bindTexture(adapter, slot, handle, address, allocation) ||
                     !wait(slot, false)) {
                     return false;
                 }
             }
             const unsigned bytes = texture.width * sizeof(D3DCOLOR);
-            const bool tiledTexture = shared && !Encoder::legacy;
-            const unsigned texturePitch = renderPitch(texture.width, tiledTexture);
             // All slots sample the same BO once the shared revision has been copied.
             if (tiledTexture && upload) {
                 uploadTiledTexture(mapping, texture, texturePitch);
@@ -1581,6 +1589,7 @@ class IntelSwapchain {
     private:float clearDepthValue = 0;
     private:bool hasClearDepth = false;
     private:unsigned char* sharedTexturePixels = nullptr;
+    private:size_t sharedTextureSize = 0;
     private:uint32_t sharedTextureHandle = 0;
     private:uint64_t sharedTextureIdentity = 0;
     private:uint64_t sharedTextureRevision = 0;
