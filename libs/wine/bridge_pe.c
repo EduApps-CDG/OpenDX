@@ -1,6 +1,7 @@
 #define OPENDX_WINE_BRIDGE_PE
 #include "protocol.h"
 #include "pe.h"
+#include <stdatomic.h>
 
 #ifdef OPENDX_WINE
 
@@ -13,6 +14,7 @@ typedef int (ODX_WINAPI *once_callback)(void **once, void *parameter, void **con
 ODX_IMPORT int ODX_WINAPI InitOnceExecuteOnce(void **once, once_callback callback, void *parameter, void **context);
 
 static void *initialization;
+static _Atomic int initialized;
 static uint64_t unix_table;
 static wine_dispatch unix_dispatch;
 
@@ -34,14 +36,17 @@ static int ODX_WINAPI bind(void **once, void *parameter, void **context)
     if (!dispatcher || !*dispatcher) return 0;
     unix_table = table;
     unix_dispatch = *dispatcher;
+    atomic_store_explicit(&initialized, 1, memory_order_release);
     return 1;
 }
 
 /** Enters the Unix companion attached to this PE module by Wine's builtin loader. */
 int32_t __cdecl OpenDXUnixCall(unsigned int code, void *arguments)
 {
-    // This check also prevents attempting to dispatch an unexpected operation index.
-    if (code >= ODX_WINE_CALL_COUNT || !InitOnceExecuteOnce(&initialization, bind, 0, 0)) {
+    // Only the first call needs Wine's once-initialization machinery.
+    if (code >= ODX_WINE_CALL_COUNT ||
+        (!atomic_load_explicit(&initialized, memory_order_acquire) &&
+         !InitOnceExecuteOnce(&initialization, bind, 0, 0))) {
         return ODX_E_DLL_NOT_FOUND;
     }
     return unix_dispatch(unix_table, code, arguments);
