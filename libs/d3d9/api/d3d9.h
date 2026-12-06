@@ -669,7 +669,7 @@ struct IDirect3DDevice9 : IUnknown {
         const void* vertices, UINT stride);
 
     /** Clears the whole color backbuffer when the backend supports it. */
-    public:HRESULT WINAPI Clear(DWORD Count, const D3DRECT* pRects, DWORD Flags,
+    public:[[gnu::noplt]] HRESULT WINAPI Clear(DWORD Count, const D3DRECT* pRects, DWORD Flags,
                   D3DCOLOR Color, float Z, DWORD Stencil);
 
     /** Presents the frame to the requested window or the device's focus window. */

@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cinttypes>
 #include <cstddef>
@@ -484,6 +485,8 @@ class IntelSwapchain {
     /** Changes the selected attachment without submitting work or waiting on the GPU. */
     public:void setRenderTarget(const D3D9TextureData* texture) {
         colorTarget = texture ? std::static_pointer_cast<const RenderTarget>(texture->renderTarget) : nullptr;
+        // The implicit depth surface covers the backbuffer extent.
+        colorTargetFitsDepth = !texture || (texture->width <= width && texture->height <= height);
     }
 
     /** Reports outstanding default-pool resources, excluding references owned by GPU batches. */
@@ -500,8 +503,71 @@ class IntelSwapchain {
         return false;
     }
 
-    /** Records color and depth clears on the same queue as subsequent triangles. */
+    /** Records the primary color and shared depth clear using the existing fast paths. */
     public:bool clear(DWORD flags, D3DCOLOR color, float z, const D3DVIEWPORT9* region = nullptr) {
+        if constexpr (!Encoder::legacy) {
+            // The color and depth surfaces can require different clear rectangles.
+            if ((flags & D3DCLEAR_ZBUFFER) && !colorTargetFitsDepth) {
+                const bool fullCombined = !region && (flags & D3DCLEAR_TARGET);
+                if (fullCombined) {
+                    // Compare the clear values together for matching commands at the same queue position.
+                    const uint64_t value = (uint64_t(std::bit_cast<uint32_t>(z)) << 32) | color;
+                    if (splitClear.end == next && splitClear.submission == submissions &&
+                        splitClear.target == colorTarget.get() && splitClear.value == value) {
+                        return true;
+                    }
+                    if (!clearFullSplit(color, z)) return false;
+                    // A submission or another recorded command invalidates this saved queue position.
+                    splitClear = {colorTarget.get(), next, submissions, value};
+                    return true;
+                }
+                const D3DVIEWPORT9 area = region ? *region : D3DVIEWPORT9{0, 0, width, height, 0, 1};
+                // A viewport completely outside the depth surface leaves its contents intact.
+                if (area.X < width && area.Y < height) {
+                    const D3DVIEWPORT9 clipped{area.X, area.Y, std::min(area.Width, width - area.X),
+                        std::min(area.Height, height - area.Y), area.MinZ, area.MaxZ};
+                    const auto* depthRegion = clipped.X || clipped.Y || clipped.Width != width ||
+                        clipped.Height != height ? &clipped : nullptr;
+                    // Clear depth with color writes masked and the implicit surface bound.
+                    if (!clearAttachments(D3DCLEAR_ZBUFFER, color, z, depthRegion, {}, true)) return false;
+                }
+                flags &= ~D3DCLEAR_ZBUFFER;
+                if (!flags) return true;
+                return clearAttachments(flags, color, z, region, colorTarget, false);
+            }
+        }
+        return clearAttachments(flags, color, z, region, colorTarget, colorTargetFitsDepth);
+    }
+
+    /** Records both full-surface clears outside the repeated-call path with one reservation. */
+    private:[[gnu::noinline]] bool clearFullSplit(D3DCOLOR color, float z) {
+        // Reserve both state transitions, including the worst-case descriptor and shader changes.
+        constexpr unsigned passDwords = Encoder::drawDwords + Encoder::rasterDwords +
+            Encoder::depthStateDwords + depthSurfaceDwords + blendStateDwords +
+            Encoder::textureStateDwords + targetStateDwords;
+        if (!reserve(12, 2 * passDwords)) return false;
+
+        const bool sameDepth = hasClearDepth && clearDepthValue == z;
+        // A depth clear with no intervening writes needs no GPU commands.
+        if (!sameDepth || depthDirty.right) {
+            if (!selectColorImages({}, {})) return false;
+            drawState(D3DCULL_CCW, true, true, false, false, 0, true);
+            drawClearRectangle(sameDepth ? depthDirty : Damage{0, 0, width, height}, 0, z);
+            clearDepthValue = z;
+            hasClearDepth = true;
+            depthDirty = {};
+        }
+
+        // The larger color image is cleared with the depth attachment unbound.
+        if (!selectColorImages(colorTarget, {})) return false;
+        drawState(D3DCULL_CCW, false, true, true, false, 0, false);
+        drawClearRectangle({0, 0, colorTarget->image.width, colorTarget->image.height}, 0xff000000u | color, 0);
+        return true;
+    }
+
+    /** Clears attachments with compatible dimensions without changing application bindings. */
+    private:bool clearAttachments(DWORD flags, D3DCOLOR color, float z, const D3DVIEWPORT9* region,
+                                  const std::shared_ptr<const RenderTarget>& target, bool depthFits) {
         if (!adapter.renderTriangles) {
             const auto& format = adapter.blitter;
             if (!reserve(0, format.commandLength)) {
@@ -525,17 +591,17 @@ class IntelSwapchain {
 
         const bool clearDepth = (flags & D3DCLEAR_ZBUFFER) != 0;
         const bool clearColor = (flags & D3DCLEAR_TARGET) != 0;
-        const auto stateDwords = drawStateDwords(D3DCULL_CCW, false, 0, 0, clearColor);
+        const auto stateDwords = drawStateDwords(D3DCULL_CCW, false, 0, 0, depthFits, clearColor);
         // Acquire the slot and guarantee space for the original single-rectangle clear.
         if (!reserve(6, Encoder::drawDwords + stateDwords + targetStateDwords)) return false;
         if constexpr (!Encoder::legacy) {
             // Offscreen clears do not modify the backbuffer's damage or whole-depth clear history.
-            if (!selectColorImages(colorTarget, {})) return false;
-            if (colorTarget) {
-                const auto& image = colorTarget->image;
+            if (!selectColorImages(target, {})) return false;
+            if (target) {
+                const auto& image = target->image;
                 const Damage area = region ? Damage{region->X, region->Y, region->X + region->Width,
                     region->Y + region->Height} : Damage{0, 0, image.width, image.height};
-                drawState(D3DCULL_CCW, clearDepth, true, clearColor, false, 0);
+                drawState(D3DCULL_CCW, clearDepth, true, clearColor, false, 0, depthFits);
                 drawClearRectangle(area, 0xff000000u | color, clearDepth ? z : 0.0f);
                 if (clearDepth) depthDirty.unite(area);
                 return true;
@@ -567,7 +633,7 @@ class IntelSwapchain {
             // Keep one pixel so even an empty clear records a GPU operation.
             if (!area.right) area = {0, 0, 1, 1};
         }
-        drawState(D3DCULL_CCW, clearDepth, true, clearColor, false, 0);
+        drawState(D3DCULL_CCW, clearDepth, true, clearColor, false, 0, depthFits);
         const float depth = clearDepth ? z : 0.0f;
         drawClearRectangle(area, color, depth);
         // Both rectangles share the same clear value, including where they intersect.
@@ -611,6 +677,9 @@ class IntelSwapchain {
                 return D3D_OK;
         }
 #endif
+        // Keep color drawing when the implicit depth attachment is smaller than the selected target.
+        // This affects only the recorded draw and leaves the application's depth state intact.
+        depth = depth && colorTargetFitsDepth;
         const auto sample = texture ? std::static_pointer_cast<const RenderTarget>(texture->renderTarget) : nullptr;
         while (count) {
             if constexpr (!Encoder::legacy) {
@@ -620,7 +689,7 @@ class IntelSwapchain {
                     restartBatch(*current);
                 }
             }
-            const unsigned state = drawStateDwords(cull, texture != nullptr, sampler, blend);
+            const unsigned state = drawStateDwords(cull, texture != nullptr, sampler, blend, colorTargetFitsDepth);
             // Reserve room for a possible texture upload's cache invalidate.
             if (!reserve(3, Encoder::drawDwords + state + targetStateDwords +
                 (texture ? Encoder::textureInvalidateDwords : 0)) ||
@@ -674,7 +743,7 @@ class IntelSwapchain {
             if (depth && hasClearDepth) {
                 depthDirty.unite(drawDamage);
             }
-            drawState(cull, depth, false, true, texture != nullptr, sampler, blend);
+            drawState(cull, depth, false, true, texture != nullptr, sampler, colorTargetFitsDepth, blend);
             draw(chunk);
             count -= chunk;
             // Advance only the stream that changes between chunks.
@@ -1514,7 +1583,7 @@ class IntelSwapchain {
 
     /** Counts raster, depth and sampler state required by the next draw. */
     private:unsigned drawStateDwords(D3DCULL cull, bool textured, unsigned sampler, uint32_t blend,
-                                    bool color = true) const {
+                                    bool depthFits, bool color = true) const {
         const bool diffuseAlpha = blend && !textured;
         // A slot spill or render-target change can make the next blend entry batch-local.
         unsigned blendDwords = 0;
@@ -1524,12 +1593,13 @@ class IntelSwapchain {
         }
         return blendDwords + (cull != queuedCull ? Encoder::rasterDwords : 0) +
                (depthSize ? Encoder::depthStateDwords : 0) +
+               (!Encoder::legacy && depthSize && depthFits != queuedDepthSurface ? depthSurfaceDwords : 0) +
                (textureStateChanges(textured, sampler, diffuseAlpha) ? Encoder::textureStateDwords : 0);
     }
 
     /** Records state in draw order, keeping color-only sample draws on their existing path. */
     private:void drawState(D3DCULL cull, bool depth, bool clear, bool color,
-                           bool textured, unsigned sampler, uint32_t blend = 0) {
+                           bool textured, unsigned sampler, bool depthFits, uint32_t blend = 0) {
         // The render queue retains cull state between batches.
         if (cull != queuedCull) {
             Encoder::emitCull(next, cull);
@@ -1540,6 +1610,12 @@ class IntelSwapchain {
             if constexpr (Encoder::legacy) {
                 Encoder::emitDepthState(next, depth, clear, color);
             } else {
+                // The draw area must exclude an incompatible depth surface even with the test disabled.
+                if (depthFits != queuedDepthSurface) {
+                    const uint64_t address = depthFits ? slots.front().address + intel::batchSize + imageSize : 0;
+                    emitDepthSurface(next, address, width, height, depthPitch, depthRows, depthFormat);
+                    queuedDepthSurface = depthFits;
+                }
                 Encoder::emitDepthState(next, depth, clear);
             }
         }
@@ -1673,6 +1749,14 @@ class IntelSwapchain {
     private:std::vector<FrameSlot> slots;
     private:std::vector<std::shared_ptr<RenderTarget>> renderTargets;
     private:std::shared_ptr<const RenderTarget> colorTarget;
+    private:struct SplitClear {
+        const RenderTarget* target = nullptr;
+        const uint32_t* end = nullptr;
+        uint64_t submission = 0;
+        uint64_t value = 0;
+    } splitClear;
+    private:bool colorTargetFitsDepth = true;
+    private:bool queuedDepthSurface = true;
     private:const RenderTarget* boundTarget = nullptr;
     private:const RenderTarget* boundSample = nullptr;
     private:bool colorBindingsChanged = false;

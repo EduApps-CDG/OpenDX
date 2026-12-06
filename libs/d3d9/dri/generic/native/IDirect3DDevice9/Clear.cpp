@@ -12,8 +12,7 @@
         return E_NOTIMPL;
     }
     // Reject invalid depth requests before queuing any part of a combined clear.
-    if ((Flags & D3DCLEAR_ZBUFFER) && (!hasDepth || !(Z >= 0 && Z <= 1) ||
-        renderTarget.width > backbufferSize.width || renderTarget.height > backbufferSize.height)) {
+    if ((Flags & D3DCLEAR_ZBUFFER) && (!hasDepth || !(Z >= 0 && Z <= 1))) {
         return D3DERR_INVALIDCALL;
     }
     if (!backend) return E_NOTIMPL;

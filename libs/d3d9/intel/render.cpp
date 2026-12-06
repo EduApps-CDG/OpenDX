@@ -57,6 +57,7 @@ constexpr uint32_t triangleList = 4;
 
 constexpr uint32_t commandStreamerStall = 1u << 20;
 constexpr uint32_t renderTargetFlush = 1u << 12;
+constexpr uint32_t depthCacheFlush = 1u << 0;
 constexpr uint32_t dataCacheFlush = 1u << 5;
 constexpr uint32_t textureAndStateInvalidate = (1u << 10) | (1u << 2);
 constexpr uint32_t stateAndVertexInvalidate = (1u << 11) | (1u << 4) | (1u << 3) | (1u << 2);
@@ -276,6 +277,21 @@ void emitPixelShader(Batch& batch, bool textured, unsigned colorShader = shaderO
     ps[7] = 6u << 16; // Varying setup data starts at r6.
 }
 
+/** Programs a Y-tiled depth surface, or a null attachment when address is zero. */
+void programDepthSurface(Batch& batch, uint64_t address, unsigned width, unsigned height,
+                         unsigned pitch, unsigned rows, D3DFORMAT format) {
+    auto* depth = batch.emit(0x78050006, 8, {7u << 29}); // 3DSTATE_DEPTH_BUFFER.
+    depth[5] = writeBackMocs;
+    // The null surface leaves the drawing rectangle unrestricted by depth.
+    if (!address) return;
+    const uint32_t depthFormat = format == D3DFMT_D16 ? 5u : 3u;
+    depth[1] = (1u << 29) | (1u << 28) | (depthFormat << 24) | (pitch - 1);
+    packAddress(depth + 2, address);
+    depth[4] = ((height - 1) << 17) | ((width - 1) << 1);
+    depth[6] = 15u << 26; // No mip tail in this single-level surface.
+    depth[7] = rows / 4;
+}
+
 /** Configures the rasterizer, perspective barycentrics and diffuse pixel shader. */
 void emitRasterState(Batch& batch, unsigned width, unsigned height) {
     batch.emit(0x78230000, 2, {ccViewportOffset}); // 3DSTATE_VIEWPORT_STATE_POINTERS_CC.
@@ -298,8 +314,7 @@ void emitRasterState(Batch& batch, unsigned width, unsigned height) {
     batch.emit(0x784f0000, 2, {(1u << 31) | (1u << 8)}); // 3DSTATE_PS_EXTRA, valid PS + attributes.
     batch.emit(0x782f0000, 2); // 3DSTATE_SAMPLER_STATE_POINTERS_PS.
     batch.emit(0x784e0002, 4); // 3DSTATE_WM_DEPTH_STENCIL, no depth test.
-    auto* depth = batch.emit(0x78050006, 8, {7u << 29}); // 3DSTATE_DEPTH_BUFFER, null surface.
-    depth[5] = writeBackMocs;
+    programDepthSurface(batch, 0, 0, 0, 0, 0, D3DFMT_UNKNOWN);
     batch.emit(0x78070003, 5, {writeBackMocs << 25}); // 3DSTATE_HIER_DEPTH_BUFFER.
     auto* stencil = batch.emit(0x78060006, 8, {7u << 29}); // 3DSTATE_STENCIL_BUFFER.
     stencil[5] = writeBackMocs;
@@ -343,14 +358,7 @@ void preparePipeline(unsigned char* mapping, uint64_t address, unsigned width, u
     emitVertexState(batch);
     // The ordered queue shares one Y-tiled depth attachment across all color targets.
     if (depthAddress) {
-        auto* depth = batch.emit(0x78050006, 8); // 3DSTATE_DEPTH_BUFFER.
-        const uint32_t format = depthFormat == D3DFMT_D16 ? 5u : 3u;
-        depth[1] = (1u << 29) | (1u << 28) | (format << 24) | (depthPitch - 1);
-        packAddress(depth + 2, depthAddress);
-        depth[4] = ((height - 1) << 17) | ((width - 1) << 1);
-        depth[5] = writeBackMocs;
-        depth[6] = 15u << 26; // No mip tail in this single-level surface.
-        depth[7] = depthRows / 4;
+        programDepthSurface(batch, depthAddress, width, height, depthPitch, depthRows, depthFormat);
     }
     batch.emit(0x05000000, 1); // MI_BATCH_BUFFER_END.
 }
@@ -649,6 +657,15 @@ void emitDepthState(uint32_t*& next, bool depth, bool clear) {
     const uint32_t compare = clear ? 0u : 4u;
     const uint32_t enable = depth ? 3u : 0u; // Both depth test and depth write.
     batch.emit(0x784e0002, 4, {enable | (compare << 5)});
+    next = batch.cursor();
+}
+
+void emitDepthSurface(uint32_t*& next, uint64_t address, unsigned width, unsigned height,
+                      unsigned pitch, unsigned rows, D3DFORMAT format) {
+    Batch batch(reinterpret_cast<unsigned char*>(next));
+    // Preserve writes when the same depth buffer is rebound in a later pass.
+    batch.emit(0x7a000004, 6, {commandStreamerStall | depthCacheFlush});
+    programDepthSurface(batch, address, width, height, pitch, rows, format);
     next = batch.cursor();
 }
 

@@ -15,6 +15,7 @@ constexpr unsigned batchSize = 256 * 1024;
 constexpr unsigned drawDwords = 7;
 constexpr unsigned rasterDwords = 5;
 constexpr unsigned depthStateDwords = 4;
+constexpr unsigned depthSurfaceDwords = 14;
 constexpr unsigned textureStateDwords = 14;
 constexpr unsigned textureInvalidateDwords = 6;
 constexpr unsigned targetStateDwords = 18;
@@ -111,6 +112,10 @@ void emitCull(uint32_t*& next, D3DCULL cull);
 
 /** Sets the depth test for the next draw on a depth-equipped swap chain. */
 void emitDepthState(uint32_t*& next, bool depth, bool clear);
+
+/** Replaces the queued depth attachment after flushing writes to the previous surface. */
+void emitDepthSurface(uint32_t*& next, uint64_t address, unsigned width, unsigned height,
+                      unsigned pitch, unsigned rows, D3DFORMAT format);
 
 /** Appends an ordered triangle-list draw referencing the staged vertices. */
 void emitDraw(uint32_t*& next, unsigned first, unsigned count);
