@@ -1,12 +1,16 @@
-Method                                  OdxNative       OdxWine          DXVK
-IDirect3D9::CreateDevice                        -    1349100.00   20015900.00
-IDirect3DDevice9::GetBackBuffer                 -         37.03         59.14
-IDirect3D9::GetDeviceCaps                   17.26         22.28         21.02
-IDirect3DDevice9::GetDeviceCaps             26.67         30.91         29.96
-IDirect3D9::CheckDeviceType                 14.91         14.75         16.32
-IDirect3D9::GetAdapterDisplayMode           16.63         94.82        703.23
-IDirect3DDevice9::GetDisplayMode            16.00         96.02        683.10
-IDirect3DDevice9::SetViewport               17.89         16.94         24.79
-IDirect3D9::CheckDeviceFormat               15.37         16.00         88.80
-IDirect3DTexture9::GetLevelDesc             15.69         15.69         18.51
-IDirect3DTexture9::GetSurfaceLevel          17.26         19.14         21.65
+Method                                  OdxNative       OdxWine          DXVK     OdxProton    DXVKProton
+IDirect3D9::CreateDevice                        -    1349100.00   20015900.00             -             -
+IDirect3DDevice9::GetBackBuffer                 -         37.03         59.14             -             -
+IDirect3D9::GetDeviceCaps                   17.26         22.28         21.02             -             -
+IDirect3DDevice9::GetDeviceCaps             26.67         30.91         29.96             -             -
+IDirect3D9::CheckDeviceType                 14.91         14.75         16.32             -             -
+IDirect3D9::GetAdapterDisplayMode           16.63         94.82        703.23             -             -
+IDirect3DDevice9::GetDisplayMode            16.00         96.02        683.10             -             -
+IDirect3DDevice9::SetViewport               17.89         16.94         24.79             -             -
+IDirect3D9::CheckDeviceFormat               15.37         16.00         88.80             -             -
+IDirect3DTexture9::GetLevelDesc             15.69         15.69         18.51             -             -
+IDirect3DTexture9::GetSurfaceLevel          17.26         19.14         21.65             -             -
+IDirect3DDevice9::DrawIndexedPrimitiveUP         43.30         48.96         47.69         50.83         46.44
+IDirect3DDevice9::SetRenderState            14.43             -             -         15.37         16.00
+IDirect3DDevice9::Clear                     18.98             -             -         29.18         68.71
+IDirect3DDevice9::SetRenderTarget           15.38             -             -         15.69         17.26
