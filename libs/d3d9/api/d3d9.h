@@ -333,10 +333,44 @@ constexpr D3DTRANSFORMSTATETYPE D3DTS_WORLD = static_cast<D3DTRANSFORMSTATETYPE>
 
 typedef enum _D3DRENDERSTATETYPE {
     D3DRS_ZENABLE = 7,
+    D3DRS_SRCBLEND = 19,
+    D3DRS_DESTBLEND = 20,
     D3DRS_CULLMODE = 22,
+    D3DRS_ALPHABLENDENABLE = 27,
     D3DRS_LIGHTING = 137,
+    D3DRS_BLENDOP = 171,
+    D3DRS_SEPARATEALPHABLENDENABLE = 206,
+    D3DRS_SRCBLENDALPHA = 207,
+    D3DRS_DESTBLENDALPHA = 208,
+    D3DRS_BLENDOPALPHA = 209,
     D3DRS_FORCE_DWORD = 0x7fffffff
 } D3DRENDERSTATETYPE;
+
+typedef enum _D3DBLEND {
+    D3DBLEND_ZERO = 1,
+    D3DBLEND_ONE = 2,
+    D3DBLEND_SRCCOLOR = 3,
+    D3DBLEND_INVSRCCOLOR = 4,
+    D3DBLEND_SRCALPHA = 5,
+    D3DBLEND_INVSRCALPHA = 6,
+    D3DBLEND_DESTALPHA = 7,
+    D3DBLEND_INVDESTALPHA = 8,
+    D3DBLEND_DESTCOLOR = 9,
+    D3DBLEND_INVDESTCOLOR = 10,
+    D3DBLEND_SRCALPHASAT = 11,
+    D3DBLEND_BOTHSRCALPHA = 12,
+    D3DBLEND_BOTHINVSRCALPHA = 13,
+    D3DBLEND_FORCE_DWORD = 0x7fffffff
+} D3DBLEND;
+
+typedef enum _D3DBLENDOP {
+    D3DBLENDOP_ADD = 1,
+    D3DBLENDOP_SUBTRACT = 2,
+    D3DBLENDOP_REVSUBTRACT = 3,
+    D3DBLENDOP_MIN = 4,
+    D3DBLENDOP_MAX = 5,
+    D3DBLENDOP_FORCE_DWORD = 0x7fffffff
+} D3DBLENDOP;
 
 typedef enum _D3DCULL {
     D3DCULL_NONE = 1,
@@ -536,6 +570,8 @@ struct IDirect3DDevice9 : IUnknown {
     private:HRESULT WINAPI nativeSetFVF(DWORD format);
     private:HRESULT WINAPI nativeSetTransform(D3DTRANSFORMSTATETYPE state, const D3DMATRIX* matrix);
     private:HRESULT WINAPI nativeSetRenderState(D3DRENDERSTATETYPE state, DWORD value);
+    /** Routes render states that use the driver's DRI table. */
+    private:HRESULT dispatchSetRenderState(D3DRENDERSTATETYPE state, DWORD value);
     private:HRESULT WINAPI nativeDrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT primitiveCount, const void* vertices, UINT stride);
     private:HRESULT WINAPI nativeClear(DWORD Count, const D3DRECT* pRects, DWORD Flags, D3DCOLOR Color, float Z, DWORD argument5);
     private:HRESULT WINAPI nativePresent(const RECT* pSourceRect, const RECT* pDestRect, HWND hDestWindowOverride, const void* pDirtyRegion);
@@ -606,7 +642,7 @@ struct IDirect3DDevice9 : IUnknown {
     public:[[gnu::noplt]] HRESULT WINAPI SetViewport(const D3DVIEWPORT9* viewport);
 
     /** Sets a supported fixed-function raster or vertex processing state. */
-    public:HRESULT WINAPI SetRenderState(D3DRENDERSTATETYPE state, DWORD value);
+    public:[[gnu::noplt]] HRESULT WINAPI SetRenderState(D3DRENDERSTATETYPE state, DWORD value);
 
     /** Creates a managed, lockable 2D texture on a device with sampler support. */
     public:HRESULT WINAPI CreateTexture(UINT width, UINT height, UINT levels, DWORD usage,
@@ -634,6 +670,8 @@ struct IDirect3DDevice9 : IUnknown {
     private:uint32_t* framebuffer = nullptr;
     private:HWND hFocusWindow;
     private:D3D9DeviceBackend* backend = nullptr;
+    private:bool alphaBlendSupported = false;
+    private:bool alphaBlendEnabled = false;
     private:ULONG references = 1;
     private:DWORD vertexFormat = 0;
     private:D3DMATRIX transforms[3]{};

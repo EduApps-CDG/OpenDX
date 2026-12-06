@@ -136,6 +136,7 @@ struct FrameSlot {
     std::array<RenderTargetUse, 2 * targetStatesPerSlot> colorImages{};
     unsigned colorImageCount = 0;
     unsigned colorStateCount = 0;
+    unsigned blendStateCount = 0;
     bool colorImagesSubmitted = false;
     unsigned char* hudPixels = nullptr;
     uint32_t hudHandle = 0;
@@ -521,7 +522,7 @@ class IntelSwapchain {
 
         const bool clearDepth = (flags & D3DCLEAR_ZBUFFER) != 0;
         const bool clearColor = (flags & D3DCLEAR_TARGET) != 0;
-        const auto stateDwords = drawStateDwords(D3DCULL_CCW, false, 0);
+        const auto stateDwords = drawStateDwords(D3DCULL_CCW, false, 0, 0, clearColor);
         // Acquire the slot and guarantee space for the original single-rectangle clear.
         if (!reserve(6, Encoder::drawDwords + stateDwords + targetStateDwords)) return false;
         if constexpr (!Encoder::legacy) {
@@ -592,7 +593,8 @@ class IntelSwapchain {
 
     /** Copies UP vertices before returning and spills only at whole-triangle boundaries. */
     public:HRESULT drawTriangles(const void* data, UINT count, UINT stride, D3DCULL cull, bool depth,
-                                 const D3D9TextureData* texture, unsigned sampler, float pixelOffset = 0.5f) {
+                                 const D3D9TextureData* texture, unsigned sampler,
+                                 float pixelOffset = 0.5f, uint32_t blend = 0) {
         if (!adapter.renderTriangles) {
             return E_NOTIMPL;
         }
@@ -600,7 +602,14 @@ class IntelSwapchain {
         const auto* source = static_cast<const unsigned char*>(data);
         const auto sample = texture ? std::static_pointer_cast<const RenderTarget>(texture->renderTarget) : nullptr;
         while (count) {
-            const unsigned state = drawStateDwords(cull, texture != nullptr, sampler);
+            if constexpr (!Encoder::legacy) {
+                // Retire the batch before any previously referenced blend entry is overwritten.
+                if (blend && blend != queuedBlend && current && current->blendStateCount == blendStatesPerSlot) {
+                    if (!submit(*current, false) || !wait(*current, true)) return D3DERR_DEVICELOST;
+                    restartBatch(*current);
+                }
+            }
+            const unsigned state = drawStateDwords(cull, texture != nullptr, sampler, blend);
             // Reserve room for a possible texture upload's cache invalidate.
             if (!reserve(3, Encoder::drawDwords + state + targetStateDwords +
                 (texture ? Encoder::textureInvalidateDwords : 0)) ||
@@ -613,32 +622,31 @@ class IntelSwapchain {
             const unsigned chunk = std::min(count, intel::vertexCapacity - usedVertices);
             auto* destination = vertices() + usedVertices;
             Damage drawDamage{};
+            const bool trackDamage = current->hasClearColor || (depth && hasClearDepth);
             for (unsigned i = 0; i < chunk; ++i) {
                 const auto* vertex = source + size_t(i) * stride;
                 float position[4];
-                D3DCOLOR color;
                 std::memcpy(position, vertex, sizeof(position));
-                std::memcpy(&color, vertex + sizeof(position), sizeof(color));
                 // Gen6 accepts screen coordinates with reciprocal W. Gen12 divides by W.
                 const float scale = Encoder::legacy ? 1.0f : 1.0f / position[3];
                 const float w = Encoder::legacy ? position[3] : scale;
                 const float x = position[0] + pixelOffset;
                 const float y = position[1] + pixelOffset;
-                destination[i] = {
-                    x * scale, y * scale, position[2] * scale, w,
-                    float((color >> 16) & 0xff) / 255.0f,
-                    float((color >> 8) & 0xff) / 255.0f,
-                    float(color & 0xff) / 255.0f, 1.0f
-                };
+                auto& output = destination[i];
                 // The texture shader reads S/T from the existing diffuse varying.
                 if (texture) {
                     float uv[2];
-                    std::memcpy(uv, vertex + sizeof(position) + sizeof(color), sizeof(uv));
-                    destination[i].red = uv[0];
-                    destination[i].green = uv[1];
+                    std::memcpy(uv, vertex + sizeof(position) + sizeof(D3DCOLOR), sizeof(uv));
+                    output = {x * scale, y * scale, position[2] * scale, w, uv[0], uv[1], 0.0f, 1.0f};
+                } else {
+                    D3DCOLOR color;
+                    std::memcpy(&color, vertex + sizeof(position), sizeof(color));
+                    output = {x * scale, y * scale, position[2] * scale, w,
+                        float((color >> 16) & 0xff) / 255.0f, float((color >> 8) & 0xff) / 255.0f,
+                        float(color & 0xff) / 255.0f, Encoder::legacy ? 1.0f : float(color >> 24) / 255.0f};
                 }
                 // Track only attachments whose clear value is available for reuse.
-                if (current->hasClearColor || (depth && hasClearDepth)) {
+                if (trackDamage) {
                     accountForDraw(drawDamage, x, y, position[2], Encoder::legacy ? 1.0f / w : w);
                 }
             }
@@ -648,7 +656,7 @@ class IntelSwapchain {
             if (depth && hasClearDepth) {
                 depthDirty.unite(drawDamage);
             }
-            drawState(cull, depth, false, true, texture != nullptr, sampler);
+            drawState(cull, depth, false, true, texture != nullptr, sampler, blend);
             draw(chunk);
             count -= chunk;
             if (count) {
@@ -985,6 +993,9 @@ class IntelSwapchain {
         next = slot.firstPacket;
         usedVertices = 0;
         slot.colorStateCount = 0;
+        slot.blendStateCount = 0;
+        // A blend descriptor in a retired slot may be rewritten before the next GPU draw.
+        if (queuedBlend) queuedBlend = UINT32_MAX;
         boundTarget = nullptr;
         boundSample = nullptr;
     }
@@ -1129,8 +1140,13 @@ class IntelSwapchain {
                 sharedTextureIdentity = texture.identity;
                 sharedTextureRevision = texture.revision;
             }
-            Encoder::writeTextureSurface(slots.front().commands, index, address, texture.width,
-                                         texture.height, texturePitch, tiledTexture);
+            if constexpr (Encoder::legacy) {
+                Encoder::writeTextureSurface(slots.front().commands, index, address, texture.width,
+                                             texture.height, texturePitch, tiledTexture);
+            } else {
+                Encoder::writeTextureSurface(slots.front().commands, index, address, texture.width,
+                                             texture.height, texturePitch, tiledTexture, texture.opaqueAlpha);
+            }
             slot.textureIdentity = texture.identity;
             slot.textureRevision = texture.revision;
             Encoder::emitTextureInvalidate(next);
@@ -1405,26 +1421,38 @@ class IntelSwapchain {
                                        refresh ? D3DCULL_NONE : queuedCull, refresh);
             }
             intel::endHud(next, index, slot.address + intel::vertexOffset, queuedCull, queuedTextured, queuedSampler);
+            queuedBlend = 0;
+            queuedColorWrites = true;
+            queuedDiffuseAlpha = false;
             slot.hudDirty.unite(geometry.damage);
             ++stats.hudFrames;
         }
     }
 
     /** Reports whether this draw changes the active shader or uses a different sampler. */
-    private:bool textureStateChanges(bool textured, unsigned sampler) const {
-        return queuedTextured != textured || (textured && queuedSampler != sampler);
+    private:bool textureStateChanges(bool textured, unsigned sampler, bool diffuseAlpha) const {
+        return queuedTextured != textured || (textured && queuedSampler != sampler) ||
+               queuedDiffuseAlpha != diffuseAlpha;
     }
 
     /** Counts raster, depth and sampler state required by the next draw. */
-    private:unsigned drawStateDwords(D3DCULL cull, bool textured, unsigned sampler) const {
-        return (cull != queuedCull ? Encoder::rasterDwords : 0) +
+    private:unsigned drawStateDwords(D3DCULL cull, bool textured, unsigned sampler, uint32_t blend,
+                                    bool color = true) const {
+        const bool diffuseAlpha = blend && !textured;
+        // A slot spill or render-target change can make the next blend entry batch-local.
+        unsigned blendDwords = 0;
+        if constexpr (!Encoder::legacy) {
+            blendDwords = blend ? blendStateDwords + Encoder::textureInvalidateDwords :
+                          (queuedBlend || color != queuedColorWrites) ? blendStateDwords : 0;
+        }
+        return blendDwords + (cull != queuedCull ? Encoder::rasterDwords : 0) +
                (depthSize ? Encoder::depthStateDwords : 0) +
-               (textureStateChanges(textured, sampler) ? Encoder::textureStateDwords : 0);
+               (textureStateChanges(textured, sampler, diffuseAlpha) ? Encoder::textureStateDwords : 0);
     }
 
     /** Records state in draw order, keeping color-only sample draws on their existing path. */
     private:void drawState(D3DCULL cull, bool depth, bool clear, bool color,
-                           bool textured, unsigned sampler) {
+                           bool textured, unsigned sampler, uint32_t blend = 0) {
         // The render queue retains cull state between batches.
         if (cull != queuedCull) {
             Encoder::emitCull(next, cull);
@@ -1432,13 +1460,37 @@ class IntelSwapchain {
         }
         // A depth swap chain may alternate between clears and depth-tested draws.
         if (depthSize) {
-            Encoder::emitDepthState(next, depth, clear, color);
+            if constexpr (Encoder::legacy) {
+                Encoder::emitDepthState(next, depth, clear, color);
+            } else {
+                Encoder::emitDepthState(next, depth, clear);
+            }
+        }
+        if constexpr (!Encoder::legacy) {
+            // Emit one immutable descriptor for a new blend key in this batch.
+            if (blend && blend != queuedBlend) {
+                const auto slot = static_cast<unsigned>(current - slots.data());
+                queuedBlendOffset = writeBlendState(next, slots.front().commands, slot,
+                                                    current->blendStateCount++, blend);
+            }
+            // Depth state changes do not disturb the ordered blend state.
+            if (blend != queuedBlend || color != queuedColorWrites) {
+                emitBlendState(next, queuedBlendOffset, blend, color);
+                queuedBlend = blend;
+                queuedColorWrites = color;
+            }
         }
         // State is ordered across slot submissions on the same render queue.
-        if (textureStateChanges(textured, sampler)) {
-            Encoder::emitTexturePipeline(next, textured, sampler);
+        const bool diffuseAlpha = blend && !textured;
+        if (textureStateChanges(textured, sampler, diffuseAlpha)) {
+            if constexpr (Encoder::legacy) {
+                Encoder::emitTexturePipeline(next, textured, sampler);
+            } else {
+                Encoder::emitTexturePipeline(next, textured, sampler, diffuseAlpha);
+            }
             queuedTextured = textured;
             queuedSampler = sampler;
+            queuedDiffuseAlpha = diffuseAlpha;
         }
     }
 
@@ -1535,6 +1587,10 @@ class IntelSwapchain {
     private:D3DCULL queuedCull = D3DCULL_CCW;
     private:bool queuedTextured = false;
     private:unsigned queuedSampler = 0;
+    private:bool queuedDiffuseAlpha = false;
+    private:uint32_t queuedBlend = 0;
+    private:bool queuedColorWrites = true;
+    private:unsigned queuedBlendOffset = 0;
     private:Transport transport;
     private:std::vector<FrameSlot> slots;
     private:std::vector<std::shared_ptr<RenderTarget>> renderTargets;
@@ -1744,6 +1800,8 @@ class IntelDevice final : public D3D9DeviceBackend {
             healthy = false;
             return E_OUTOFMEMORY;
         }
+        blend = {};
+        supportsBlend = !Encoder::legacy && adapter.renderTriangles;
         healthy = true;
         return D3D_OK;
     }
@@ -1781,6 +1839,7 @@ class IntelDevice final : public D3D9DeviceBackend {
         if constexpr (!Encoder::legacy) swapchain->setRenderTarget(texture);
     }
 
+
     /** Records a triangle list while the caller's UP storage is valid. */
     public:HRESULT drawTriangles(const void* vertices, UINT count, UINT stride,
                                  D3DCULL cull, bool depth, const D3D9TextureData* texture,
@@ -1788,7 +1847,9 @@ class IntelDevice final : public D3D9DeviceBackend {
         if (!healthy) {
             return D3DERR_DEVICELOST;
         }
-        const HRESULT result = swapchain->drawTriangles(vertices, count, stride, cull, depth, texture, sampler);
+        const auto blendKey = Encoder::legacy ? 0 : blend.key(*alphaBlendEnabled);
+        const HRESULT result = swapchain->drawTriangles(vertices, count, stride, cull, depth, texture, sampler,
+                                                        0.5f, blendKey);
         healthy = result != D3DERR_DEVICELOST;
         return result;
     }

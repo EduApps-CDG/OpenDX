@@ -30,6 +30,32 @@ struct D3D9TextureData {
     std::shared_ptr<const D3D9RenderTarget> renderTarget;
     odx::dri::d3d9::generic::IDirect3DBaseTexture9Contract* driBaseTexture = nullptr;
     odx::dri::d3d9::generic::IDirect3DTexture9Contract* driTexture = nullptr;
+    bool opaqueAlpha = false;
+};
+
+/** Stores the Direct3D defaults and the application state for subsequent draws. */
+struct D3D9BlendState {
+    uint8_t source = D3DBLEND_ONE;
+    uint8_t destination = D3DBLEND_ZERO;
+    uint8_t operation = D3DBLENDOP_ADD;
+    // Preserve independent alpha state even though the current XRGB targets discard alpha writes.
+    bool separateAlpha = false;
+    uint8_t alphaSource = D3DBLEND_ONE;
+    uint8_t alphaDestination = D3DBLEND_ZERO;
+    uint8_t alphaOperation = D3DBLENDOP_ADD;
+
+    /** Returns zero while blending is disabled, folding inactive factors out of draw tracking. */
+    [[nodiscard]] uint32_t key(bool enabled) const {
+        if (!enabled) return 0;
+        uint32_t factors = uint32_t(source) | (uint32_t(destination) << 4);
+        // The legacy source modes override the destination only while they are selected.
+        if (source == D3DBLEND_BOTHSRCALPHA) {
+            factors = D3DBLEND_SRCALPHA | (D3DBLEND_INVSRCALPHA << 4);
+        } else if (source == D3DBLEND_BOTHINVSRCALPHA) {
+            factors = D3DBLEND_INVSRCALPHA | (D3DBLEND_SRCALPHA << 4);
+        }
+        return factors | (uint32_t(operation) << 8);
+    }
 };
 
 /** Returns an identity that will not be reused when a resource is freed. */
@@ -52,6 +78,9 @@ class D3D9DeviceBackend {
 
     public:odx::dri::Generation driGeneration{};
     public:odx::dri::d3d9::generic::IDirect3DDevice9Contract* driDevice = nullptr;
+    public:bool supportsBlend = false;
+    public:const bool* alphaBlendEnabled = nullptr;
+    public:D3D9BlendState blend{};
 
     /** Fills the full color backbuffer with the supplied D3D color. */
     public:virtual HRESULT clear(DWORD flags, D3DCOLOR color, float depth) = 0;
@@ -88,4 +117,5 @@ class D3D9DeviceBackend {
                                          D3DCULL cull, bool depth,
                                          const D3D9TextureData* texture = nullptr,
                                          unsigned sampler = 0) = 0;
+
 };

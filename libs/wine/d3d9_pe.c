@@ -41,6 +41,7 @@ struct device {
     UINT target_width, target_height;
     D3DVIEWPORT9 viewport;
     BOOL pending_viewport;
+    unsigned char alpha_blend; /* Zero until a SetRenderState call succeeds. */
     BOOL pending_frame;
     BOOL direct;
 };
@@ -467,6 +468,7 @@ static HRESULT WINAPI device_Reset(IDirect3DDevice9 *self, D3DPRESENT_PARAMETERS
     device->target_width = width;
     device->target_height = height;
     device->pending_viewport = FALSE;
+    device->alpha_blend = 0;
     device->direct = parameters.direct;
     decode_parameters(p, &parameters);
     device->pending_frame = FALSE;
@@ -574,9 +576,15 @@ static HRESULT WINAPI device_SetViewport(IDirect3DDevice9 *self, const D3DVIEWPO
 /** Changes one of the native device's supported render states. */
 static HRESULT WINAPI device_SetRenderState(IDirect3DDevice9 *self, D3DRENDERSTATETYPE state, DWORD value)
 {
-    struct odx_wine_d3d9 call = {.object = ((struct device *)self)->native, .operation = ODX_D3D9_RENDER_STATE,
+    struct device *device = (struct device *)self;
+    const unsigned char alpha_blend = 1 + (value != 0);
+    // A successful write remains current until another write or a successful Reset.
+    if (state == D3DRS_ALPHABLENDENABLE && device->alpha_blend == alpha_blend) return D3D_OK;
+    struct odx_wine_d3d9 call = {.object = device->native, .operation = ODX_D3D9_RENDER_STATE,
         .argument = {state, value}};
-    return dispatch(&call);
+    const HRESULT result = dispatch(&call);
+    if (state == D3DRS_ALPHABLENDENABLE && result == D3D_OK) device->alpha_blend = alpha_blend;
+    return result;
 }
 
 /** Changes a sampler state accepted by the native fixed-function pipeline. */

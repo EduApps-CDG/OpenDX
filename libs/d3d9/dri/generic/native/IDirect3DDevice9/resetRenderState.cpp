@@ -10,6 +10,7 @@ void IDirect3DDevice9::resetRenderState(UINT width, UINT height, bool depth) {
     backbufferSize = renderTarget = {width, height};
     viewport = {0, 0, width, height, 0.0f, 1.0f};
     hasDepth = depthEnabled = depth;
+    alphaBlendEnabled = false;
     cullMode = D3DCULL_CCW;
     lighting = true;
     vertexFormat = 0;

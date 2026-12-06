@@ -17,6 +17,8 @@ void D3D9DeviceBackend::attach(IDirect3DDevice9& device, HWND window, D3D9Device
                               DWORD behavior, const D3DPRESENT_PARAMETERS& parameters, bool hardwareRaster) {
     device.hFocusWindow = window;
     device.backend = backend;
+    device.alphaBlendSupported = backend->supportsBlend;
+    backend->alphaBlendEnabled = &device.alphaBlendEnabled;
     // Cache the actual rendering path after backend initialization.
     using odx::d3d9::CapabilityProfile;
     device.capabilityProfile = hardwareRaster ? CapabilityProfile::hardware

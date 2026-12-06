@@ -32,6 +32,7 @@
         auto storage = std::make_unique<D3D9TextureData>();
         storage->width = width;
         storage->height = height;
+        storage->opaqueAlpha = format == D3DFMT_X8R8G8B8;
         storage->owner = resourceOwner;
         storage->identity = d3d9ResourceIdentity();
 #ifdef OPENDX_NATIVE_DRI

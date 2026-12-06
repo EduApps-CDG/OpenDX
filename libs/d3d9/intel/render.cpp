@@ -24,6 +24,7 @@ constexpr unsigned cacheComposeBindingOffset = 96;
 constexpr unsigned cacheVertexOffset = frameBatchOffset - 512 - 12 * sizeof(RenderVertex);
 constexpr unsigned transparentShaderOffset = 2048;
 constexpr unsigned premultipliedBlendOffset = transparentShaderOffset + 256;
+constexpr unsigned diffuseAlphaShaderOffset = premultipliedBlendOffset + 64;
 static_assert(cacheStateOffset + cacheStateSize * maxFrameSlots <= transparentShaderOffset);
 static_assert(premultipliedBlendOffset + 64 <= frameStateOffset);
 static_assert(cacheVertexOffset + 12 * sizeof(RenderVertex) <= frameBatchOffset);
@@ -41,7 +42,8 @@ constexpr unsigned samplerStride = 32;
 constexpr unsigned samplerVariants = 16;
 constexpr unsigned colorStateOffset = 8192;
 constexpr unsigned colorStateStride = 192;
-static_assert(colorStateOffset + maxFrameSlots * targetStatesPerSlot * colorStateStride <= vertexOffset - stateOffset);
+constexpr unsigned drawBlendOffset = colorStateOffset + maxFrameSlots * targetStatesPerSlot * colorStateStride;
+static_assert(drawBlendOffset + maxFrameSlots * blendStatesPerSlot * 64 <= vertexOffset - stateOffset);
 constexpr unsigned stateSizeInPages = (vertexOffset - stateOffset) / 4096;
 
 constexpr uint32_t writeBackMocs = 2u << 1;
@@ -84,6 +86,20 @@ static_assert(shaderOffset + sizeof(diffuseShader) <= textureShaderOffset);
 static_assert(sizeof(diffuseShader) <= 256);
 constexpr unsigned diffuseAlpha = sizeof(diffuseShader) / sizeof(uint32_t) - 5;
 static_assert(diffuseShader[diffuseAlpha] == 0x3f800000);
+
+// Interpolate the fourth diffuse component for application draws that use blending.
+constexpr uint32_t diffuseAlphaInstructions[]{
+    0x8003005b, 0x200002f0, 0x0a0a07e4, 0x07840205,
+    0x8003005b, 0x77040fa8, 0x0a0a2001, 0x07a40305,
+    0x8013005b, 0x200002f0, 0x0a0a07e4, 0x07840405,
+    0x8013005b, 0x78040fa8, 0x0a0a2001, 0x07a40505,
+};
+static_assert(diffuseAlphaShaderOffset + sizeof(diffuseShader) + sizeof(diffuseAlphaInstructions) <= frameStateOffset);
+
+// Both the implicit backbuffer and render-target textures are X8R8G8B8.
+// Destination alpha is one, including in destination-alpha and saturation factors.
+constexpr uint32_t blendFactors[]{0, 17, 1, 2, 18, 3, 19, 1, 17, 5, 21, 17};
+constexpr uint32_t blendOperations[]{0, 0, 1, 2, 3, 4};
 
 // Xe-LP SIMD16, assembled with IGA -p=12p1 from texture_shader.asm.
 // Interpolate normalized S/T, sample texture binding 1 with sampler 0 and write binding 0.
@@ -139,7 +155,8 @@ void packAddress(uint32_t* words, uint64_t address) {
 
 /** Defines a 2D surface in the shared state heap. */
 void writeSurface(unsigned char* mapping, unsigned surfaceOffset, uint64_t framebuffer,
-                       unsigned width, unsigned height, unsigned pitch, bool tiled, uint32_t format = bgra8Unorm) {
+                  unsigned width, unsigned height, unsigned pitch, bool tiled, uint32_t format = bgra8Unorm,
+                  bool opaqueAlpha = false) {
     auto* surface = reinterpret_cast<uint32_t*>(mapping + surfaceOffset);
     std::fill_n(surface, 16, 0u);
     // 2D surface, 4x4 alignment, read/write render cache, optional Intel Y tiling.
@@ -151,7 +168,9 @@ void writeSurface(unsigned char* mapping, unsigned surfaceOffset, uint64_t frame
     surface[2] = ((height - 1) << 16) | (width - 1);
     surface[3] = pitch - 1;
     surface[5] = 1u << 8; // Mip-tail start LOD.
-    surface[7] = (4u << 25) | (5u << 22) | (6u << 19) | (7u << 16); // RGBA selectors.
+    // For XRGB sampling, select the hardware constant one for alpha.
+    const uint32_t alpha = opaqueAlpha ? 1u : 7u;
+    surface[7] = (4u << 25) | (5u << 22) | (6u << 19) | (alpha << 16);
     packAddress(surface + 8, framebuffer);
 }
 
@@ -176,6 +195,13 @@ void writePipelineState(unsigned char* mapping) {
     premultiplied[1] = (hudBlend[1] & ~(31u << 26)) | (1u << 26);
     std::memcpy(mapping + transparentShaderOffset, diffuseShader, sizeof(diffuseShader));
     reinterpret_cast<uint32_t*>(mapping + transparentShaderOffset)[diffuseAlpha] = 0;
+    // Reuse the RGB instructions and render send, replacing the constant alpha move.
+    auto* alphaShader = mapping + diffuseAlphaShaderOffset;
+    constexpr unsigned rgbBytes = sizeof(diffuseShader) - 8 * sizeof(uint32_t);
+    std::memcpy(alphaShader, diffuseShader, rgbBytes);
+    std::memcpy(alphaShader + rgbBytes, diffuseAlphaInstructions, sizeof(diffuseAlphaInstructions));
+    std::memcpy(alphaShader + rgbBytes + sizeof(diffuseAlphaInstructions), diffuseShader + std::size(diffuseShader) - 4,
+                4 * sizeof(uint32_t));
     auto* depthRange = reinterpret_cast<uint32_t*>(mapping + ccViewportOffset);
     depthRange[1] = std::bit_cast<uint32_t>(1.0f);
     std::memcpy(mapping + shaderOffset, diffuseShader, sizeof(diffuseShader));
@@ -346,9 +372,9 @@ uint32_t* prepareFrame(unsigned char* mapping, unsigned char* shared, unsigned s
 
 /** Updates the slot's sampler surface after its previous batch has completed. */
 void writeTextureSurface(unsigned char* shared, unsigned slot, uint64_t address,
-                         unsigned width, unsigned height, unsigned pitch, bool tiled) {
+                         unsigned width, unsigned height, unsigned pitch, bool tiled, bool opaqueAlpha) {
     writeSurface(shared + stateOffset, frameStateOffset + slot * frameStateSize + 64,
-                 address, width, height, pitch, tiled);
+                 address, width, height, pitch, tiled, bgra8Unorm, opaqueAlpha);
 }
 
 /** Flushes color writes before a new attachment or sampled color image becomes active. */
@@ -371,7 +397,8 @@ void bindColorImages(uint32_t*& next, unsigned char* shared, unsigned slot, unsi
         }
         // The sampler can read the BO that an earlier pass rendered into.
         if (sample) {
-            writeSurface(heap, offset + 64, sample->address, sample->width, sample->height, sample->pitch, false);
+            writeSurface(heap, offset + 64, sample->address, sample->width, sample->height, sample->pitch,
+                         false, bgra8Unorm, true);
             bindings[1] = offset + 64;
         }
     }
@@ -464,12 +491,11 @@ void clearHudCache(uint32_t*& next, unsigned slot, uint64_t address,
     batch.emit(0x782a0000, 2, {cacheStateOffset + slot * cacheStateSize + cacheRasterBindingOffset});
     emitVertexBuffer(batch, address + cacheVertexOffset, 6 * sizeof(RenderVertex));
     emitPixelShader(batch, false, transparentShaderOffset);
-    // Disable the application's PS blend enable independently of its blend table.
-    batch.emit(0x784d0000, 2, {1u << 30});
     next = batch.cursor();
     // Program culling only if the application left a one-sided setup.
     if (cull != D3DCULL_NONE) emitCull(next, D3DCULL_NONE);
-    emitDepthState(next, false, false, true);
+    emitDepthState(next, false, false);
+    emitBlendState(next, 0, 0, true);
     emitDraw(next, 0, 6);
 }
 
@@ -571,10 +597,42 @@ void emitTextureInvalidate(uint32_t*& next) {
 }
 
 /** Selects the shader and sampler for this draw. */
-void emitTexturePipeline(uint32_t*& next, bool textured, unsigned sampler) {
+void emitTexturePipeline(uint32_t*& next, bool textured, unsigned sampler, bool diffuseAlpha) {
     Batch batch(reinterpret_cast<unsigned char*>(next));
-    emitPixelShader(batch, textured);
+    emitPixelShader(batch, textured, diffuseAlpha ? diffuseAlphaShaderOffset : shaderOffset);
     batch.emit(0x782f0000, 2, {textured ? samplerOffset + sampler * samplerStride : 0});
+    next = batch.cursor();
+}
+
+unsigned writeBlendState(uint32_t*& next, unsigned char* shared, unsigned slot, unsigned entry, uint32_t key) {
+    const unsigned offset = drawBlendOffset + (slot * blendStatesPerSlot + entry) * 64;
+    auto* words = reinterpret_cast<uint32_t*>(shared + stateOffset + offset);
+    const unsigned op = key >> 8;
+    // Direct3D MIN and MAX compare the input colors directly.
+    const uint32_t src = op >= D3DBLENDOP_MIN ? 1u : blendFactors[key & 15u];
+    const uint32_t dst = op >= D3DBLENDOP_MIN ? 1u : blendFactors[(key >> 4) & 15u];
+    const uint32_t fn = blendOperations[op];
+    words[0] = 0;
+    words[1] = (1u << 31) | (src << 26) | (dst << 21) | (fn << 18) | (1u << 3);
+    words[2] = 3;
+    emitTextureInvalidate(next);
+    return offset;
+}
+
+void emitBlendState(uint32_t*& next, unsigned offset, uint32_t key, bool color) {
+    Batch batch(reinterpret_cast<unsigned char*>(next));
+    uint32_t ps = 1u << 30;
+    // The pixel backend needs the same factors as the render target blend entry.
+    if (key) {
+        const bool compare = (key >> 8) >= D3DBLENDOP_MIN;
+        const uint32_t src = compare ? 1u : blendFactors[key & 15u];
+        const uint32_t dst = compare ? 1u : blendFactors[(key >> 4) & 15u];
+        ps |= (1u << 29) | (src << 14) | (dst << 9);
+    } else {
+        offset = color ? blendOffset : depthOnlyBlendOffset;
+    }
+    batch.emit(0x78240000, 2, {offset | 1u}); // 3DSTATE_BLEND_STATE_POINTERS.
+    batch.emit(0x784d0000, 2, {ps}); // 3DSTATE_PS_BLEND.
     next = batch.cursor();
 }
 
@@ -586,12 +644,11 @@ void emitCull(uint32_t*& next, D3DCULL cull) {
 }
 
 /** Programs ALWAYS for a depth clear and LESSEQUAL for depth-tested geometry. */
-void emitDepthState(uint32_t*& next, bool depth, bool clear, bool color) {
+void emitDepthState(uint32_t*& next, bool depth, bool clear) {
     Batch batch(reinterpret_cast<unsigned char*>(next));
     const uint32_t compare = clear ? 0u : 4u;
     const uint32_t enable = depth ? 3u : 0u; // Both depth test and depth write.
     batch.emit(0x784e0002, 4, {enable | (compare << 5)});
-    batch.emit(0x78240000, 2, {(color ? blendOffset : depthOnlyBlendOffset) | 1u});
     next = batch.cursor();
 }
 

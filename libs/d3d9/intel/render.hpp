@@ -9,14 +9,16 @@ constexpr unsigned stateOffset = 64 * 1024;
 constexpr unsigned frameBatchOffset = 4096;
 constexpr unsigned maxFrameSlots = 6;
 constexpr unsigned targetStatesPerSlot = 12;
+constexpr unsigned blendStatesPerSlot = 6;
 constexpr unsigned vertexOffset = stateOffset + 24 * 1024;
 constexpr unsigned batchSize = 256 * 1024;
 constexpr unsigned drawDwords = 7;
 constexpr unsigned rasterDwords = 5;
-constexpr unsigned depthStateDwords = 6;
+constexpr unsigned depthStateDwords = 4;
 constexpr unsigned textureStateDwords = 14;
 constexpr unsigned textureInvalidateDwords = 6;
 constexpr unsigned targetStateDwords = 18;
+constexpr unsigned blendStateDwords = 4;
 constexpr unsigned hudCacheClearDwords = 56;
 constexpr unsigned hudCacheComposeDwords = 88;
 
@@ -48,7 +50,7 @@ uint32_t* prepareFrame(unsigned char* mapping, unsigned char* shared, unsigned s
 
 /** Writes the sampler's texture surface for a retired frame slot. */
 void writeTextureSurface(unsigned char* shared, unsigned slot, uint64_t address,
-                         unsigned width, unsigned height, unsigned pitch, bool tiled);
+                         unsigned width, unsigned height, unsigned pitch, bool tiled, bool opaqueAlpha);
 
 struct ColorImage {
     uint64_t address;
@@ -96,13 +98,19 @@ void endHud(uint32_t*& next, unsigned slot, uint64_t address, D3DCULL cull, bool
 void emitTextureInvalidate(uint32_t*& next);
 
 /** Programs diffuse or textured shader state for the next draw. */
-void emitTexturePipeline(uint32_t*& next, bool textured, unsigned sampler);
+void emitTexturePipeline(uint32_t*& next, bool textured, unsigned sampler, bool diffuseAlpha = false);
+
+/** Writes immutable blend data for one change in the current batch and returns its offset. */
+unsigned writeBlendState(uint32_t*& next, unsigned char* shared, unsigned slot, unsigned entry, uint32_t key);
+
+/** Binds the blend state and sets the matching pixel shader blend controls. */
+void emitBlendState(uint32_t*& next, unsigned offset, uint32_t key, bool color);
 
 /** Selects which D3D triangle winding to discard. */
 void emitCull(uint32_t*& next, D3DCULL cull);
 
-/** Sets depth test and color writes for the next draw on a depth-equipped swap chain. */
-void emitDepthState(uint32_t*& next, bool depth, bool clear, bool color);
+/** Sets the depth test for the next draw on a depth-equipped swap chain. */
+void emitDepthState(uint32_t*& next, bool depth, bool clear);
 
 /** Appends an ordered triangle-list draw referencing the staged vertices. */
 void emitDraw(uint32_t*& next, unsigned first, unsigned count);
