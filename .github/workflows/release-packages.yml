@@ -62,8 +62,11 @@ jobs:
           set -euo pipefail
           winehq=https://dl.winehq.org/wine-builds
           sudo install -d -m 755 /etc/apt/keyrings
-          curl -fsSL --retry 3 "$winehq/winehq.key" | sudo tee /etc/apt/keyrings/winehq-archive.key >/dev/null
+          # APT expects an unarmored OpenPGP keyring to use the .gpg extension.
+          curl -fsSL --retry 3 "$winehq/winehq.key" | gpg --batch --dearmor |
+            sudo tee /etc/apt/keyrings/winehq-archive.gpg >/dev/null
           curl -fsSL --retry 3 "$winehq/ubuntu/dists/resolute/winehq-resolute.sources" |
+            sed 's|^Signed-By: .*|Signed-By: /etc/apt/keyrings/winehq-archive.gpg|' |
             sudo tee /etc/apt/sources.list.d/winehq-resolute.sources >/dev/null
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends winehq-stable=11.0.0.0~resolute-1 \
