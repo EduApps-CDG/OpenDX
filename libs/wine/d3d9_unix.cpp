@@ -262,6 +262,7 @@ HRESULT dispatch(odx_wine_d3d9& call) {
         case ODX_D3D9_END: return device->native->EndScene();
         case ODX_D3D9_PRESENT: return present(*device, call);
         case ODX_D3D9_CLEAR:
+        case ODX_D3D9_DRAW_INDEXED_UP:
         case ODX_D3D9_DRAW: {
             // Consume a viewport change on the same call that will use it.
             if (call.viewport) {
@@ -271,6 +272,14 @@ HRESULT dispatch(odx_wine_d3d9& call) {
             if (call.operation == ODX_D3D9_DRAW) {
                 return device->native->DrawPrimitiveUP(D3DPRIMITIVETYPE(args[0]), args[1],
                     decode<const void>(call.pointer), args[2]);
+            }
+            // Indexed UP retains the full pointer width under both native PE and WoW64.
+            if (call.operation == ODX_D3D9_DRAW_INDEXED_UP) {
+                uint64_t indices;
+                std::memcpy(&indices, args + 6, sizeof(indices));
+                return device->native->DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE(args[0]), args[1],
+                    args[2], args[3], decode<const void>(indices), D3DFORMAT(args[4]),
+                    decode<const void>(call.pointer), args[5]);
             }
             float depth;
             std::memcpy(&depth, args + 3, sizeof(depth));

@@ -9,6 +9,8 @@
 [[gnu::visibility("hidden")]] HRESULT WINAPI IDirect3DDevice9::nativeSetFVF(DWORD format) {
     // The software vertex path consumes object-space positions without normals.
     if (format != (D3DFVF_XYZRHW | D3DFVF_DIFFUSE) &&
+        format != (D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1) &&
+        format != (D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX1) &&
         !(softwareVertexProcessing &&
           (format == (D3DFVF_XYZ | D3DFVF_DIFFUSE) || format == (D3DFVF_XYZ | D3DFVF_TEX1)))) {
         return D3DERR_INVALIDCALL;

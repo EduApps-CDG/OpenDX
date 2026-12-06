@@ -37,6 +37,9 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include <vector>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 namespace intel {
 namespace {
@@ -592,14 +595,22 @@ class IntelSwapchain {
     }
 
     /** Copies UP vertices before returning and spills only at whole-triangle boundaries. */
-    public:HRESULT drawTriangles(const void* data, UINT count, UINT stride, D3DCULL cull, bool depth,
-                                 const D3D9TextureData* texture, unsigned sampler,
-                                 float pixelOffset = 0.5f, uint32_t blend = 0) {
+    public:template<class Index = void>
+    HRESULT drawTriangles(const void* data, UINT count, UINT stride, D3DCULL cull, bool depth,
+                          const D3D9TextureData* texture, unsigned sampler, float pixelOffset = 0.5f,
+                          const unsigned char* indices = nullptr, unsigned uvOffset = 20, uint32_t blend = 0) {
         if (!adapter.renderTriangles) {
             return E_NOTIMPL;
         }
 
         const auto* source = static_cast<const unsigned char*>(data);
+#if defined(__SSE2__)
+        // Repeated indexed draws can reuse the current render and sampler state in place.
+        if constexpr (!Encoder::legacy && !std::is_void_v<Index>) {
+            if (drawResidentIndexed<Index>(source, count, stride, cull, texture, sampler, indices, uvOffset, blend))
+                return D3D_OK;
+        }
+#endif
         const auto sample = texture ? std::static_pointer_cast<const RenderTarget>(texture->renderTarget) : nullptr;
         while (count) {
             if constexpr (!Encoder::legacy) {
@@ -623,8 +634,15 @@ class IntelSwapchain {
             auto* destination = vertices() + usedVertices;
             Damage drawDamage{};
             const bool trackDamage = current->hasClearColor || (depth && hasClearDepth);
+            // Gather directly into the mapped vertex arena for indexed UP lists.
             for (unsigned i = 0; i < chunk; ++i) {
-                const auto* vertex = source + size_t(i) * stride;
+                UINT index = i;
+                if constexpr (!std::is_void_v<Index>) {
+                    Index value;
+                    std::memcpy(&value, indices + size_t(i) * sizeof(value), sizeof(value));
+                    index = value;
+                }
+                const auto* vertex = source + size_t(index) * stride;
                 float position[4];
                 std::memcpy(position, vertex, sizeof(position));
                 // Gen6 accepts screen coordinates with reciprocal W. Gen12 divides by W.
@@ -636,7 +654,7 @@ class IntelSwapchain {
                 // The texture shader reads S/T from the existing diffuse varying.
                 if (texture) {
                     float uv[2];
-                    std::memcpy(uv, vertex + sizeof(position) + sizeof(D3DCOLOR), sizeof(uv));
+                    std::memcpy(uv, vertex + uvOffset, sizeof(uv));
                     output = {x * scale, y * scale, position[2] * scale, w, uv[0], uv[1], 0.0f, 1.0f};
                 } else {
                     D3DCOLOR color;
@@ -659,7 +677,10 @@ class IntelSwapchain {
             drawState(cull, depth, false, true, texture != nullptr, sampler, blend);
             draw(chunk);
             count -= chunk;
-            if (count) {
+            // Advance only the stream that changes between chunks.
+            if constexpr (!std::is_void_v<Index>) {
+                indices += size_t(chunk) * sizeof(Index);
+            } else if (count) {
                 source += size_t(chunk) * stride;
             }
         }
@@ -1054,6 +1075,54 @@ class IntelSwapchain {
         return vertices <= intel::vertexCapacity - usedVertices &&
                limit - next >= dwords + Transport::endDwords;
     }
+
+#if defined(__SSE2__)
+    /** Records an indexed draw when its managed texture and fixed-function state are already active. */
+    private:template<class Index>
+    bool drawResidentIndexed(const unsigned char* source, UINT count, UINT stride, D3DCULL cull,
+                             const D3D9TextureData* texture, unsigned sampler,
+                             const unsigned char* indices, unsigned uvOffset, uint32_t blend) {
+        // Keep the general recorder responsible for changing state, spilling, and offscreen sampling.
+        if (!current || !texture || depthSize || colorTarget || colorBindingsChanged || texture->renderTarget ||
+            cull != queuedCull || !queuedTextured || sampler != queuedSampler || blend != queuedBlend ||
+            !queuedColorWrites ||
+            current->textureIdentity != texture->identity || current->textureRevision != texture->revision ||
+            !hasBatchSpace(count, Encoder::drawDwords)) return false;
+
+        auto* output = vertices() + usedVertices;
+        const bool trackDamage = current->hasClearColor;
+        Damage damage{};
+        const auto xyOffset = _mm_set_ps(1, 0, 0.5f, 0.5f);
+        const auto xyMask = _mm_castsi128_ps(_mm_set_epi32(0, 0, -1, -1));
+        const auto zMask = _mm_castsi128_ps(_mm_set_epi32(0, -1, 0, 0));
+        const auto one = _mm_set_ss(1.0f);
+        const auto uvTail = _mm_set_ps(1.0f, 0, 0, 0);
+        // Pack position and texture coordinates directly into each mapped GPU vertex.
+        for (UINT i = 0; i < count; ++i) {
+            Index index;
+            std::memcpy(&index, indices + size_t(i) * sizeof(index), sizeof(index));
+            const auto* input = source + size_t(index) * stride;
+            const auto raw = _mm_loadu_ps(reinterpret_cast<const float*>(input));
+            const auto rhw = _mm_shuffle_ps(raw, raw, _MM_SHUFFLE(3, 3, 3, 3));
+            const auto reciprocal = _mm_div_ss(one, rhw);
+            const auto scale = _mm_shuffle_ps(reciprocal, reciprocal, 0);
+            const auto xyz = _mm_or_ps(_mm_add_ps(_mm_and_ps(raw, xyMask), xyOffset), _mm_and_ps(raw, zMask));
+            const auto position = _mm_mul_ps(xyz, scale);
+            const auto uv = _mm_loadl_epi64(reinterpret_cast<const __m128i_u*>(input + uvOffset));
+            _mm_storeu_ps(&output[i].x, position);
+            _mm_storeu_ps(&output[i].red, _mm_or_ps(_mm_castsi128_ps(uv), uvTail));
+            // A prior full clear needs damage bounds for the next clear.
+            if (trackDamage) {
+                accountForDraw(damage, _mm_cvtss_f32(xyz),
+                    _mm_cvtss_f32(_mm_shuffle_ps(xyz, xyz, _MM_SHUFFLE(1, 1, 1, 1))),
+                    _mm_cvtss_f32(_mm_shuffle_ps(raw, raw, _MM_SHUFFLE(2, 2, 2, 2))), _mm_cvtss_f32(reciprocal));
+            }
+        }
+        if (trackDamage) current->dirty.unite(damage);
+        draw(count);
+        return true;
+    }
+#endif
 
     /** Writes one flat clear rectangle using the already active color/depth state. */
     private:void drawClearRectangle(const Damage& area, D3DCOLOR color, float depth) {
@@ -1858,7 +1927,23 @@ class IntelDevice final : public D3D9DeviceBackend {
         }
         const auto blendKey = Encoder::legacy ? 0 : blend.key(*alphaBlendEnabled);
         const HRESULT result = swapchain->drawTriangles(vertices, count, stride, cull, depth, texture, sampler,
-                                                        0.5f, blendKey);
+                                                        0.5f, nullptr, 20, blendKey);
+        healthy = result != D3DERR_DEVICELOST;
+        return result;
+    }
+
+    /** Gathers indexed vertices directly into the recorder's mapped buffer. */
+    public:HRESULT drawIndexedTriangles(const D3D9IndexedTriangles& input, D3DCULL cull, bool depth,
+                                        const D3D9TextureData* texture, unsigned sampler) override {
+        // A lost device cannot accept any staging or GPU commands.
+        if (!healthy) return D3DERR_DEVICELOST;
+        const auto* indices = static_cast<const unsigned char*>(input.indices);
+        const auto blendKey = Encoder::legacy ? 0 : blend.key(*alphaBlendEnabled);
+        const HRESULT result = input.shortIndices
+            ? swapchain->template drawTriangles<uint16_t>(input.vertices, input.count, input.stride, cull,
+                depth, texture, sampler, 0.5f, indices, input.uvOffset, blendKey)
+            : swapchain->template drawTriangles<uint32_t>(input.vertices, input.count, input.stride, cull,
+                depth, texture, sampler, 0.5f, indices, input.uvOffset, blendKey);
         healthy = result != D3DERR_DEVICELOST;
         return result;
     }

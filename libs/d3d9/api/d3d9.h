@@ -283,6 +283,7 @@ constexpr UINT D3DPRESENT_INTERVAL_IMMEDIATE = 0x80000000u;
 constexpr DWORD D3DFVF_XYZ = 0x002;
 constexpr DWORD D3DFVF_XYZRHW = 0x004;
 constexpr DWORD D3DFVF_DIFFUSE = 0x040;
+constexpr DWORD D3DFVF_SPECULAR = 0x080;
 constexpr DWORD D3DFVF_TEX1 = 0x100;
 constexpr DWORD D3DLOCK_READONLY = 0x0010;
 constexpr HRESULT D3D_OK = S_OK;
@@ -573,6 +574,9 @@ struct IDirect3DDevice9 : IUnknown {
     /** Routes render states that use the driver's DRI table. */
     private:HRESULT dispatchSetRenderState(D3DRENDERSTATETYPE state, DWORD value);
     private:HRESULT WINAPI nativeDrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT primitiveCount, const void* vertices, UINT stride);
+    /** Expands validated UP indices for strips, fans and backends that take only sequential vertices. */
+    private:HRESULT drawIndexedUPExpanded(D3DPRIMITIVETYPE type, UINT primitiveCount, const void* indices,
+        bool shortIndices, const void* vertices, UINT stride, UINT vertexBytes, UINT uvOffset);
     private:HRESULT WINAPI nativeClear(DWORD Count, const D3DRECT* pRects, DWORD Flags, D3DCOLOR Color, float Z, DWORD argument5);
     private:HRESULT WINAPI nativePresent(const RECT* pSourceRect, const RECT* pDestRect, HWND hDestWindowOverride, const void* pDirtyRegion);
     private:HRESULT WINAPI nativeCreateTexture(UINT width, UINT height, UINT levels, DWORD usage, D3DFORMAT format, D3DPOOL pool, IDirect3DTexture9** output, HANDLE* sharedHandle);
@@ -658,6 +662,11 @@ struct IDirect3DDevice9 : IUnknown {
     /** Draws the supplied primitives synchronously from user memory. */
     public:HRESULT WINAPI DrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT primitiveCount,
                                           const void* vertices, UINT stride);
+
+    /** Draws indexed triangles synchronously from caller-owned index and vertex memory. */
+    public:[[gnu::noplt]] HRESULT WINAPI DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE type, UINT minVertexIndex,
+        UINT numVertices, UINT primitiveCount, const void* indices, D3DFORMAT indexFormat,
+        const void* vertices, UINT stride);
 
     /** Clears the whole color backbuffer when the backend supports it. */
     public:HRESULT WINAPI Clear(DWORD Count, const D3DRECT* pRects, DWORD Flags,

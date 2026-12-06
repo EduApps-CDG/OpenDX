@@ -545,6 +545,26 @@ static HRESULT WINAPI device_DrawPrimitiveUP(IDirect3DDevice9 *self, D3DPRIMITIV
     return result;
 }
 
+/** Borrows both UP buffers until the native renderer has staged the draw. */
+static HRESULT WINAPI device_DrawIndexedPrimitiveUP(IDirect3DDevice9 *self, D3DPRIMITIVETYPE type,
+    UINT min_vertex, UINT vertices, UINT primitives, const void *index_data, D3DFORMAT format,
+    const void *vertex_data, UINT stride)
+{
+    struct device *device = (struct device *)self;
+    const uint64_t indices = (uintptr_t)index_data;
+    struct odx_wine_d3d9 call = {.object = device->native, .operation = ODX_D3D9_DRAW_INDEXED_UP,
+        .pointer = (uintptr_t)vertex_data, .viewport = device->pending_viewport ? (uintptr_t)&device->viewport : 0,
+        .argument = {type, min_vertex, vertices, primitives, format, stride}};
+    memcpy(&call.argument[6], &indices, sizeof(indices));
+    const HRESULT result = dispatch(&call);
+    // A rejected draw leaves a deferred viewport available for the next call.
+    if (SUCCEEDED(result)) {
+        device->pending_viewport = FALSE;
+        device->pending_frame = TRUE;
+    }
+    return result;
+}
+
 /** Selects the native fixed-function vertex layout. */
 static HRESULT WINAPI device_SetFVF(IDirect3DDevice9 *self, DWORD format)
 {

@@ -33,6 +33,14 @@ struct D3D9TextureData {
     bool opaqueAlpha = false;
 };
 
+/** Describes an already validated, screen-space triangle list in user memory. */
+struct D3D9IndexedTriangles {
+    const void* vertices;
+    const void* indices;
+    UINT count, stride, uvOffset;
+    bool shortIndices;
+};
+
 /** Stores the Direct3D defaults and the application state for subsequent draws. */
 struct D3D9BlendState {
     uint8_t source = D3DBLEND_ONE;
@@ -118,4 +126,7 @@ class D3D9DeviceBackend {
                                          const D3D9TextureData* texture = nullptr,
                                          unsigned sampler = 0) = 0;
 
+    /** Stages an indexed list directly when the backend has a native gather path. */
+    public:virtual HRESULT drawIndexedTriangles(const D3D9IndexedTriangles&, D3DCULL, bool,
+                                                const D3D9TextureData*, unsigned) { return E_NOTIMPL; }
 };
