@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <d3d9.h>
 
-enum { odx_d3d9_profile_texture_dimension = 1024 };
+enum { odx_d3d9_profile_texture_dimension = 1024, odx_d3d9_gen12_render_targets = 3 };
 
 #ifdef __cplusplus
 #define ODX_D3D9_CAPS_STORAGE static constexpr

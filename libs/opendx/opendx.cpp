@@ -371,6 +371,7 @@ void OpenDX::initializeD3D9Caps() {
         if (adapter.encoder == odx::gpu::Encoder::gen12) renderTargetAdapters |= std::uint64_t{1} << ordinal;
         const auto profile = hasEncoder ? CapabilityProfile::hardware : CapabilityProfile::software;
         odx::d3d9::writeCapabilities(profile, ordinal, D3DDEVTYPE_HAL, caps);
+        if (adapter.encoder == odx::gpu::Encoder::gen12) caps.NumSimultaneousRTs = odx_d3d9_gen12_render_targets;
     }
     inventory.acceleratedAdapters = acceleratedAdapters;
     inventory.renderTargetAdapters = renderTargetAdapters;

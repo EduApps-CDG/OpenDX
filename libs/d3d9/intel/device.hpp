@@ -10,6 +10,7 @@
 #include "../device_backend.hpp"
 #include "../native/device_type.h"
 #include "../native/present.hpp"
+#include "../native/render_caps.h"
 #include "../../opendx/win32_window.hpp"
 #include "../../opendx/gpu/mangohud.hpp"
 #include "render.hpp"
@@ -537,6 +538,29 @@ class IntelSwapchain {
             }
         }
         return clearAttachments(flags, color, z, region, colorTarget, colorTargetFitsDepth);
+    }
+
+    /** Clears each enabled surface over the primary viewport, clipping to the surface's extent. */
+    public:[[gnu::noinline]] bool clearMultiple(DWORD flags, D3DCOLOR color, float z,
+        const D3DVIEWPORT9* region, unsigned mask, const D3D9TextureData* const* auxiliaryTargets) {
+        if (!clear(flags, color, z, region)) return false;
+        const D3DVIEWPORT9 area = region ? *region : D3DVIEWPORT9{0, 0,
+            colorTarget ? colorTarget->image.width : width, colorTarget ? colorTarget->image.height : height, 0, 1};
+        // Use the same XRGB encoder for each destination and leave the application bindings untouched.
+        for (; mask; mask &= mask - 1) {
+            const auto* texture = auxiliaryTargets[std::countr_zero(mask)];
+            const auto target = texture ? std::static_pointer_cast<const RenderTarget>(texture->renderTarget) : nullptr;
+            if (target == colorTarget) continue;
+            const unsigned surfaceWidth = target ? target->image.width : width;
+            const unsigned surfaceHeight = target ? target->image.height : height;
+            if (area.X >= surfaceWidth || area.Y >= surfaceHeight) continue;
+            const D3DVIEWPORT9 clipped{area.X, area.Y, std::min(area.Width, surfaceWidth - area.X),
+                std::min(area.Height, surfaceHeight - area.Y), area.MinZ, area.MaxZ};
+            const auto* part = clipped.X || clipped.Y || clipped.Width != surfaceWidth ||
+                clipped.Height != surfaceHeight ? &clipped : nullptr;
+            if (!clearAttachments(D3DCLEAR_TARGET, color, 0, part, target, false)) return false;
+        }
+        return true;
     }
 
     /** Records both full-surface clears outside the repeated-call path with one reservation. */
@@ -1964,19 +1988,32 @@ class IntelDevice final : public D3D9DeviceBackend {
         }
         blend = {};
         supportsBlend = !Encoder::legacy && adapter.renderTriangles;
+        renderTargetCount = supportsBlend ? odx_d3d9_gen12_render_targets : 1;
         healthy = true;
         return D3D_OK;
     }
 
     /** Records a full color clear for the current frame. */
     public:HRESULT clear(DWORD flags, D3DCOLOR color, float depth) override {
-        healthy = healthy && swapchain->clear(flags, color, depth);
-        return healthy ? D3D_OK : D3DERR_DEVICELOST;
+        return recordClear(flags, color, depth, nullptr);
     }
 
     /** Records a clear limited to the current viewport, preserving the surrounding pixels. */
     public:HRESULT clearViewport(DWORD flags, D3DCOLOR color, float depth, const D3DVIEWPORT9& region) override {
-        healthy = healthy && swapchain->clear(flags, color, depth, &region);
+        return recordClear(flags, color, depth, &region);
+    }
+
+    /** Records a clear over the selected color attachments and the shared depth surface. */
+    private:HRESULT recordClear(DWORD flags, D3DCOLOR color, float depth, const D3DVIEWPORT9* region) {
+        if constexpr (!Encoder::legacy) {
+            // The auxiliary passes are only needed when a color clear has enabled secondary slots.
+            if (auxiliaryTargetMask && (flags & D3DCLEAR_TARGET)) {
+                healthy = healthy && swapchain->clearMultiple(flags, color, depth, region,
+                                                              auxiliaryTargetMask, auxiliaryTargets);
+                return healthy ? D3D_OK : D3DERR_DEVICELOST;
+            }
+        }
+        healthy = healthy && swapchain->clear(flags, color, depth, region);
         return healthy ? D3D_OK : D3DERR_DEVICELOST;
     }
 

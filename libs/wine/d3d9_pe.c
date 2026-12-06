@@ -35,6 +35,7 @@ struct device {
     IDirect3D9 *parent;
     UINT adapter;
     BOOL render_caps;
+    BOOL auxiliary_targets;
     HWND window;
     void *pixels;
     UINT width, height;
@@ -44,6 +45,8 @@ struct device {
     unsigned char alpha_blend; /* Zero until a SetRenderState call succeeds. */
     BOOL pending_frame;
     BOOL direct;
+    // Weak PE identities. UINTPTR_MAX means a wrapper died while the native binding remains.
+    uintptr_t auxiliary_bindings[odx_d3d9_gen12_render_targets - 1];
 };
 
 struct texture {
@@ -159,6 +162,12 @@ static BOOL has_render_caps(const struct factory *factory, UINT ordinal)
     return factory->render_adapters[ordinal / 32] & (UINT32_C(1) << (ordinal % 32));
 }
 
+/** Identifies the Gen12 encoders with independently bindable color attachments. */
+static BOOL has_auxiliary_targets(const struct factory *factory, UINT ordinal)
+{
+    return (factory->render_target_adapters[ordinal / 32] >> (ordinal % 32)) & 1;
+}
+
 /** Copies the conservative capabilities of the fixed-function Intel render pipeline. */
 static void write_render_caps(UINT adapter, D3DCAPS9 *output)
 {
@@ -177,6 +186,7 @@ static HRESULT WINAPI factory_GetDeviceCaps(IDirect3D9 *self, UINT adapter, D3DD
     // The Wine bridge exposes the hardware pipeline only on supported Intel adapters.
     if (type != D3DDEVTYPE_HAL || !has_render_caps(factory, adapter)) return D3DERR_NOTAVAILABLE;
     write_render_caps(adapter, output);
+    if (has_auxiliary_targets(factory, adapter)) output->NumSimultaneousRTs = odx_d3d9_gen12_render_targets;
     return D3D_OK;
 }
 
@@ -200,7 +210,7 @@ static HRESULT WINAPI factory_CheckDeviceFormat(IDirect3D9 *self, UINT adapter, 
     if (adapter >= factory->adapter_count || type != D3DDEVTYPE_HAL) return D3DERR_INVALIDCALL;
     // Wine does not expose the native i915 software rasterizer.
     if (!has_render_caps(factory, adapter)) return D3DERR_NOTAVAILABLE;
-    const BOOL render_target = (factory->render_target_adapters[adapter / 32] >> (adapter % 32)) & 1;
+    const BOOL render_target = has_auxiliary_targets(factory, adapter);
     return odx_d3d9_check_device_format(display, usage, resource, format, TRUE, render_target);
 }
 
@@ -273,6 +283,7 @@ static HRESULT WINAPI factory_CreateDevice(IDirect3D9 *self, UINT adapter, D3DDE
     device->adapter = adapter;
     device->render_caps = adapter < ((const struct factory *)self)->adapter_count &&
         has_render_caps((const struct factory *)self, adapter);
+    device->auxiliary_targets = device->render_caps && has_auxiliary_targets((const struct factory *)self, adapter);
     factory_AddRef(self);
     device->window = window;
     device->width = parameters.width;
@@ -433,6 +444,7 @@ static HRESULT WINAPI device_GetDeviceCaps(IDirect3DDevice9 *self, D3DCAPS9 *out
         return D3D_OK;
     }
     write_render_caps(device->adapter, output);
+    if (device->auxiliary_targets) output->NumSimultaneousRTs = odx_d3d9_gen12_render_targets;
     return D3D_OK;
 }
 
@@ -467,6 +479,7 @@ static HRESULT WINAPI device_Reset(IDirect3DDevice9 *self, D3DPRESENT_PARAMETERS
     device->height = height;
     device->target_width = width;
     device->target_height = height;
+    memset(device->auxiliary_bindings, 0, sizeof(device->auxiliary_bindings));
     device->pending_viewport = FALSE;
     device->alpha_blend = 0;
     device->direct = parameters.direct;
@@ -709,6 +722,12 @@ static ULONG WINAPI texture_Release(IDirect3DTexture9 *self)
     ULONG count = InterlockedDecrement(&texture->refs);
     // The native texture may remain alive while a device has it bound.
     if (!count) {
+        struct device *device = (struct device *)texture->device;
+        // Do not mistake a recycled PE address for the native surface that still occupies a slot.
+        for (unsigned i = 0; i < odx_d3d9_gen12_render_targets - 1; ++i) {
+            if (device->auxiliary_bindings[i] == (uintptr_t)&texture->surface)
+                device->auxiliary_bindings[i] = UINTPTR_MAX;
+        }
         struct odx_wine_d3d9 call = {.object = texture->native, .operation = ODX_D3D9_TEXTURE_RELEASE};
         dispatch(&call);
         // An abandoned lock still owns its PE allocation.
@@ -770,20 +789,26 @@ static struct texture *texture_from_surface(IDirect3DSurface9 *self)
 static HRESULT WINAPI device_SetRenderTarget(IDirect3DDevice9 *self, DWORD index, IDirect3DSurface9 *surface)
 {
     struct device *device = (struct device *)self;
-    // The single color output always has a target.
-    if (index || !surface) return D3DERR_INVALIDCALL;
+    // The primary output is mandatory and only Gen12 exposes auxiliary slots.
+    if (!index ? !surface : (!device->auxiliary_targets || index >= odx_d3d9_gen12_render_targets))
+        return D3DERR_INVALIDCALL;
+    // A repeated auxiliary bind has no viewport or command queue side effects.
+    if (index && device->auxiliary_bindings[index - 1] == (uintptr_t)surface) return D3D_OK;
     struct texture *texture = NULL;
     // Only this device's backbuffer and its own renderable texture levels can become attachments.
-    if (surface != &device->backbuffer) {
+    if (surface && surface != &device->backbuffer) {
         if (surface->lpVtbl != &texture_surface_vtable) return D3DERR_INVALIDCALL;
         texture = texture_from_surface(surface);
         if (texture->device != self || texture->description.Usage != D3DUSAGE_RENDERTARGET) return D3DERR_INVALIDCALL;
     }
     struct odx_wine_d3d9 call = {.object = device->native, .operation = ODX_D3D9_RENDER_TARGET,
-        .pointer = texture ? texture->native : 0, .argument = {index}};
+        .pointer = texture ? texture->native : 0, .argument = {index, surface == &device->backbuffer}};
     const HRESULT result = dispatch(&call);
-    // The Unix call owns the new viewport; discard an unapplied viewport from the old target.
-    if (SUCCEEDED(result)) {
+    if (FAILED(result)) return result;
+    // Auxiliary slots retain their identity through Unix; only slot zero resets the viewport.
+    if (index) {
+        device->auxiliary_bindings[index - 1] = (uintptr_t)surface;
+    } else {
         device->target_width = texture ? texture->description.Width : device->width;
         device->target_height = texture ? texture->description.Height : device->height;
         device->pending_viewport = FALSE;

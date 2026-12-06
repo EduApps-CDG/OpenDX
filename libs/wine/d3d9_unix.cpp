@@ -156,12 +156,15 @@ HRESULT present(Device& device, odx_wine_d3d9& call) {
 /** Obtains the native surface corresponding to a PE token and updates the color attachment. */
 HRESULT setRenderTarget(Device& device, const odx_wine_d3d9& call) {
     auto* texture = decode<Texture>(call.pointer);
+    const auto index = call.argument[0];
+    // A null auxiliary binding disables that output. A backbuffer token is explicit for auxiliary slots.
+    if (index && !texture && !call.argument[1]) return device.native->SetRenderTarget(index, nullptr);
     IDirect3DSurface9* surface = nullptr;
     const HRESULT result = texture ? texture->native->GetSurfaceLevel(0, &surface) :
         device.native->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &surface);
     // The native device retains the binding independently of this borrowed token.
     if (FAILED(result)) return result;
-    const HRESULT bound = device.native->SetRenderTarget(call.argument[0], surface);
+    const HRESULT bound = device.native->SetRenderTarget(index, surface);
     surface->Release();
     return bound;
 }

@@ -13,6 +13,7 @@ static_assert(odx_d3d9_profile_texture_dimension == d3d9MaxTextureDimension);
     // Only a created device has an adapter and device type to report.
     if (!caps || !deviceType) return D3DERR_INVALIDCALL;
     odx::d3d9::writeCapabilities(capabilityProfile, adapterOrdinal, deviceType, *caps);
+    caps->NumSimultaneousRTs = backend->renderTargetCount;
     return D3D_OK;
 }
 

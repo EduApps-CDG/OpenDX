@@ -120,6 +120,12 @@ class D3D9DeviceBackend {
     /** Selects a color texture or restores the backbuffer for the next draw. */
     public:virtual void setRenderTarget(const D3D9TextureData*) {}
 
+    /** Number of color attachment slots supported by this backend. */
+    public:UINT renderTargetCount = 1;
+    /** Borrows texture data from the device's retained surfaces. Enabled null entries use its backbuffer. */
+    public:const D3D9TextureData* auxiliaryTargets[2]{};
+    public:unsigned auxiliaryTargetMask = 0;
+
     /** Renders a list of screen-space XYZRHW vertices with packed diffuse color. */
     public:virtual HRESULT drawTriangles(const void* vertices, UINT count, UINT stride,
                                          D3DCULL cull, bool depth,

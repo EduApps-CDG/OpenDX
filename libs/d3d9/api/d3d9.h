@@ -628,7 +628,7 @@ struct IDirect3DDevice9 : IUnknown {
     /** Returns an owned reference to the single implicit mono backbuffer. */
     public:HRESULT WINAPI GetBackBuffer(UINT chain, UINT index, D3DBACKBUFFER_TYPE type, IDirect3DSurface9** output);
     /** Selects the color surface and resets the viewport to its dimensions. */
-    public:HRESULT WINAPI SetRenderTarget(DWORD index, IDirect3DSurface9* surface);
+    public:[[gnu::noplt]] HRESULT WINAPI SetRenderTarget(DWORD index, IDirect3DSurface9* surface);
 
     /** Starts a scene on the device. */
     public:HRESULT WINAPI BeginScene();
@@ -707,6 +707,7 @@ struct IDirect3DDevice9 : IUnknown {
     private:odx::d3d9::CapabilityProfile capabilityProfile{};
     private:UINT adapterOrdinal = 0;
     private:D3DDEVTYPE deviceType{};
+    private:IDirect3DSurface9* auxiliaryColorSurfaces[2]{};
 
     /** Restores fixed-function defaults for a successfully created backbuffer. */
     private:void resetRenderState(UINT width, UINT height, bool depth);

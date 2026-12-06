@@ -13,6 +13,9 @@ IDirect3DDevice9::~IDirect3DDevice9() {
     SetTexture(0, nullptr);
     // Drop the retained renderable texture before releasing GPU storage.
     if (colorTexture) colorTexture->Release();
+    for (auto* surface : auxiliaryColorSurfaces) {
+        if (surface && surface->texture) surface->texture->Release();
+    }
     delete backend;
 }
 
@@ -26,15 +29,31 @@ HRESULT WINAPI IDirect3DDevice9::GetBackBuffer(UINT chain, UINT index, D3DBACKBU
     return D3D_OK;
 }
 
-/** Binds a supported color surface from this device and restores its full viewport. */
+/** Retains a color attachment, resetting the viewport when binding slot zero. */
 HRESULT WINAPI IDirect3DDevice9::SetRenderTarget(DWORD index, IDirect3DSurface9* surface) {
-    // Only color attachment zero is implemented and it may never be disabled.
-    if (index || !surface || !backend) return D3DERR_INVALIDCALL;
-    auto* const incoming = surface->texture;
+    // Only the primary attachment is mandatory.
+    if (!backend || (index ? index >= backend->renderTargetCount : !surface)) return D3DERR_INVALIDCALL;
+    // An identical auxiliary binding leaves both the queue and viewport unchanged.
+    if (index && auxiliaryColorSurfaces[index - 1] == surface) return D3D_OK;
+    const bool implicit = surface == &backbuffer;
+    auto* const incoming = surface ? surface->texture : nullptr;
     const auto* const storage = incoming ? incoming->data : nullptr;
     // Accept the device's own backbuffer or one of its renderable textures.
-    if (surface != &backbuffer && (!storage || storage->owner != resourceOwner || !storage->renderTarget)) {
+    if (surface && !implicit && (!storage || storage->owner != resourceOwner || !storage->renderTarget)) {
         return D3DERR_INVALIDCALL;
+    }
+
+    // Slots beyond zero can be disabled and have no effect on the primary viewport.
+    if (index) {
+        auto*& current = auxiliaryColorSurfaces[index - 1];
+        // Texture surfaces share their owner's reference count. The implicit surface lives on the device.
+        if (incoming) __atomic_fetch_add(&incoming->references, 1, __ATOMIC_RELAXED);
+        backend->auxiliaryTargets[index - 1] = storage;
+        const unsigned bit = 1u << (index - 1);
+        backend->auxiliaryTargetMask = (backend->auxiliaryTargetMask & ~bit) | (surface ? bit : 0);
+        if (current && current->texture) current->texture->nativeRelease();
+        current = surface;
+        return D3D_OK;
     }
 
     // Retain the new binding before dropping the old one, including a self-rebind.
