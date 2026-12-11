@@ -48,6 +48,9 @@ struct device {
     // Weak PE identities. UINTPTR_MAX means a wrapper died while the native binding remains.
     uintptr_t auxiliary_bindings[odx_d3d9_gen12_render_targets - 1];
     struct pixel_shader *pixel_shader;
+    SRWLOCK texture_shadow_lock;
+    void *texture_shadow;
+    size_t texture_shadow_bytes;
 };
 
 /** Mirrors the public Windows shader identity and its separate device binding. */
@@ -66,6 +69,8 @@ struct texture {
     D3DSURFACE_DESC description;
     IDirect3DDevice9 *device;
     void *lock;
+    size_t shadow_bytes;
+    BOOL direct_lock;
 };
 
 static IDirect3D9Vtbl factory_vtable;
@@ -355,6 +360,7 @@ static void release_device(struct device *device)
     dispatch(&call);
     factory_Release(device->parent);
     HeapFree(GetProcessHeap(), 0, device->pixels);
+    if (device->texture_shadow) HeapFree(GetProcessHeap(), 0, device->texture_shadow);
     HeapFree(GetProcessHeap(), 0, device);
 }
 
@@ -927,6 +933,37 @@ static ULONG WINAPI texture_AddRef(IDirect3DTexture9 *self)
     return InterlockedIncrement(&((struct texture *)self)->refs);
 }
 
+/** Borrows the device's idle shadow or allocates an independent buffer for this lock. */
+static void *borrow_texture_shadow(struct device *device, size_t *bytes)
+{
+    void *pixels = NULL;
+    AcquireSRWLockExclusive(&device->texture_shadow_lock);
+    // Detach the cached buffer so concurrent locks on other textures cannot reuse it.
+    if (device->texture_shadow_bytes >= *bytes) {
+        pixels = device->texture_shadow;
+        *bytes = device->texture_shadow_bytes;
+        device->texture_shadow = NULL;
+        device->texture_shadow_bytes = 0;
+    }
+    ReleaseSRWLockExclusive(&device->texture_shadow_lock);
+    return pixels ? pixels : HeapAlloc(GetProcessHeap(), 0, *bytes);
+}
+
+/** Keeps one reusable block per device and frees any surplus outside the cache lock. */
+static void return_texture_shadow(struct device *device, void *pixels, size_t bytes)
+{
+    AcquireSRWLockExclusive(&device->texture_shadow_lock);
+    // Favor the larger block so subsequent full texture locks can reuse it.
+    if (bytes > device->texture_shadow_bytes) {
+        void *previous = device->texture_shadow;
+        device->texture_shadow = pixels;
+        device->texture_shadow_bytes = bytes;
+        pixels = previous;
+    }
+    ReleaseSRWLockExclusive(&device->texture_shadow_lock);
+    if (pixels) HeapFree(GetProcessHeap(), 0, pixels);
+}
+
 /** Releases the native texture reference and any remaining PE lock storage. */
 static ULONG WINAPI texture_Release(IDirect3DTexture9 *self)
 {
@@ -943,49 +980,72 @@ static ULONG WINAPI texture_Release(IDirect3DTexture9 *self)
         struct odx_wine_d3d9 call = {.object = texture->native, .operation = ODX_D3D9_TEXTURE_RELEASE};
         dispatch(&call);
         // An abandoned lock still owns its PE allocation.
-        if (texture->lock) HeapFree(GetProcessHeap(), 0, texture->lock);
+        if (texture->lock && !texture->direct_lock)
+            return_texture_shadow(device, texture->lock, texture->shadow_bytes);
         device_Release(texture->device);
         HeapFree(GetProcessHeap(), 0, texture);
     }
     return count;
 }
 
-/** Copies the requested rectangle into an address visible to x86 and x64 callers. */
+/** Maps the requested rectangle or returns a shadow when native pointers are unavailable. */
 static HRESULT WINAPI texture_LockRect(IDirect3DTexture9 *self, UINT level, D3DLOCKED_RECT *output,
                                        const RECT *rect, DWORD flags)
 {
     struct texture *texture = (struct texture *)self;
-    // Only the first lock can own the PE shadow buffer.
-    if (!output || texture->lock || texture->description.Usage == D3DUSAGE_RENDERTARGET) return D3DERR_INVALIDCALL;
-    void *pixels = odx_allocate_frame(texture->description.Width, texture->description.Height);
-    // Allocate the shadow before acquiring a native lock.
+    // Only one lock can own the mapping, and only level zero can be locked.
+    if (!output || level || texture->lock || texture->description.Usage == D3DUSAGE_RENDERTARGET)
+        return D3DERR_INVALIDCALL;
+    struct odx_wine_d3d9 call = {.object = texture->native, .returned = (uintptr_t)rect,
+        .argument = {level, flags}};
+    // A 64-bit PE caller can address the native allocation in the same process.
+    if (sizeof(void *) == sizeof(uint64_t)) {
+        call.operation = ODX_D3D9_TEXTURE_MAP;
+        const HRESULT result = dispatch(&call);
+        // An older Unix bridge only exposes the copy operations.
+        if (result != E_NOTIMPL) {
+            if (SUCCEEDED(result)) {
+                texture->direct_lock = TRUE;
+                texture->lock = (void *)(uintptr_t)call.returned;
+                output->pBits = texture->lock;
+                output->Pitch = call.argument[2];
+            }
+            return result;
+        }
+    }
+    size_t bytes = (size_t)texture->description.Width * texture->description.Height * sizeof(DWORD);
+    struct device *device = (struct device *)texture->device;
+    void *pixels = borrow_texture_shadow(device, &bytes);
+    // The Unix bridge initializes every texel in the returned rectangle.
     if (!pixels) return E_OUTOFMEMORY;
-    struct odx_wine_d3d9 call = {.object = texture->native, .operation = ODX_D3D9_TEXTURE_READ,
-        .pointer = (uintptr_t)pixels, .returned = (uintptr_t)rect, .argument = {level, flags}};
+    call.operation = ODX_D3D9_TEXTURE_READ;
+    call.pointer = (uintptr_t)pixels;
     const HRESULT result = dispatch(&call);
     // Invalid native lock arguments do not transfer PE pixels to the caller.
     if (FAILED(result)) {
-        HeapFree(GetProcessHeap(), 0, pixels);
+        return_texture_shadow(device, pixels, bytes);
         return result;
     }
     texture->lock = pixels;
+    texture->shadow_bytes = bytes;
     output->Pitch = texture->description.Width * sizeof(DWORD);
     output->pBits = pixels;
     return result;
 }
 
-/** Publishes changes to the native texture and retires the active PE lock. */
+/** Publishes changes and releases the owned PE shadow, if present. */
 static HRESULT WINAPI texture_UnlockRect(IDirect3DTexture9 *self, UINT level)
 {
     struct texture *texture = (struct texture *)self;
     // No pixels can be published outside an active lock.
     if (!texture->lock) return D3DERR_INVALIDCALL;
     struct odx_wine_d3d9 call = {.object = texture->native, .operation = ODX_D3D9_TEXTURE_WRITE,
-        .pointer = (uintptr_t)texture->lock, .argument = {level}};
+        .pointer = texture->direct_lock ? 0 : (uintptr_t)texture->lock, .argument = {level}};
     const HRESULT result = dispatch(&call);
     // Failed UnlockRect keeps the shadow valid for a corrected call.
     if (SUCCEEDED(result)) {
-        HeapFree(GetProcessHeap(), 0, texture->lock);
+        if (!texture->direct_lock)
+            return_texture_shadow((struct device *)texture->device, texture->lock, texture->shadow_bytes);
         texture->lock = NULL;
     }
     return result;

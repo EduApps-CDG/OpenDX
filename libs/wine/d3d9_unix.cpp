@@ -226,43 +226,62 @@ HRESULT allocateTexture(Device& device, odx_wine_d3d9& call) {
     return result;
 }
 
-/** Locks native storage and copies the selected rectangle into the PE shadow buffer. */
-HRESULT readTexture(Texture& texture, odx_wine_d3d9& call) {
+/** Decodes a PE rectangle and locks the corresponding native texels. */
+HRESULT lockTexture(Texture& texture, const odx_wine_d3d9& call, D3DLOCKED_RECT& locked, RECT& converted) {
     const auto* bounds = decode<const int32_t>(call.returned);
-    RECT converted{};
     // Windows RECT members are 32-bit. OpenDX's native LONG follows Linux.
     if (bounds) converted = {bounds[0], bounds[1], bounds[2], bounds[3]};
-    const auto* rect = bounds ? &converted : nullptr;
+    return texture.native->LockRect(call.argument[0], &locked, bounds ? &converted : nullptr, call.argument[1]);
+}
+
+/** Returns the native mapping directly to a same-address-space 64-bit PE caller. */
+HRESULT mapTexture(Texture& texture, odx_wine_d3d9& call) {
+    RECT converted;
     D3DLOCKED_RECT locked{};
-    const auto result = texture.native->LockRect(call.argument[0], &locked, rect, call.argument[1]);
+    const auto result = lockTexture(texture, call, locked, converted);
+    if (SUCCEEDED(result)) {
+        call.returned = reinterpret_cast<uintptr_t>(locked.pBits);
+        call.argument[2] = locked.Pitch;
+    }
+    return result;
+}
+
+/** Copies only the active texels while preserving the full texture pitch. */
+void copyTextureRows(void* output, const void* input, uint32_t rows, uint32_t rowBytes, uint32_t pitch) {
+    auto* target = static_cast<unsigned char*>(output);
+    const auto* source = static_cast<const unsigned char*>(input);
+    // Horizontal subrectangles leave the rest of each row untouched.
+    for (uint32_t row = 0; row < rows; ++row) {
+        std::memcpy(target + size_t(row) * pitch, source + size_t(row) * pitch, rowBytes);
+    }
+}
+
+/** Locks native storage and copies the selected rectangle into the PE shadow buffer. */
+HRESULT readTexture(Texture& texture, odx_wine_d3d9& call) {
+    RECT converted;
+    D3DLOCKED_RECT locked{};
+    const auto result = lockTexture(texture, call, locked, converted);
     // The OpenDX texture validates level, flags and rectangle before returning storage.
     if (FAILED(result)) return result;
+    const auto* rect = call.returned ? &converted : nullptr;
     texture.locked = locked;
     texture.rows = rect ? rect->bottom - rect->top : texture.height;
     texture.rowBytes = (rect ? rect->right - rect->left : texture.width) * sizeof(D3DCOLOR);
     texture.readOnly = (call.argument[1] & D3DLOCK_READONLY) != 0;
-    auto* pixels = decode<unsigned char>(call.pointer);
-    const auto* storage = static_cast<const unsigned char*>(locked.pBits);
-    // Copy only the active part of each row to preserve pixels outside a partial lock.
-    for (uint32_t row = 0; row < texture.rows; ++row) {
-        std::memcpy(pixels + size_t(row) * locked.Pitch, storage + size_t(row) * locked.Pitch, texture.rowBytes);
-    }
+    copyTextureRows(decode<void>(call.pointer), locked.pBits, texture.rows, texture.rowBytes, locked.Pitch);
     return result;
 }
 
 /** Copies dirty PE storage back before the native texture advances its revision. */
 HRESULT writeTexture(Texture& texture, odx_wine_d3d9& call) {
+    // Direct mappings only need the native unlock to publish their revision.
+    if (!call.pointer) return texture.native->UnlockRect(call.argument[0]);
     // An invalid unlock must leave the native lock and its pixels untouched.
     if (call.argument[0] || !texture.locked.pBits) return D3DERR_INVALIDCALL;
     // Read-only locks keep the native texture unchanged.
     if (!texture.readOnly) {
-        const auto* pixels = decode<const unsigned char>(call.pointer);
-        auto* storage = static_cast<unsigned char*>(texture.locked.pBits);
-        // Pitch is the full texture width even for a rectangular lock.
-        for (uint32_t row = 0; row < texture.rows; ++row) {
-            std::memcpy(storage + size_t(row) * texture.locked.Pitch,
-                pixels + size_t(row) * texture.locked.Pitch, texture.rowBytes);
-        }
+        copyTextureRows(texture.locked.pBits, decode<const void>(call.pointer),
+                        texture.rows, texture.rowBytes, texture.locked.Pitch);
     }
     texture.locked = {};
     return texture.native->UnlockRect(0);
@@ -357,6 +376,7 @@ HRESULT dispatch(odx_wine_d3d9& call) {
             delete texture;
             return D3D_OK;
         case ODX_D3D9_TEXTURE_READ: return readTexture(*texture, call);
+        case ODX_D3D9_TEXTURE_MAP: return mapTexture(*texture, call);
         case ODX_D3D9_TEXTURE_WRITE: return writeTexture(*texture, call);
         default: return E_NOTIMPL;
     }
