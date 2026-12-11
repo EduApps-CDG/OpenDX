@@ -8,6 +8,7 @@
 #include <array>
 #include <bit>
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 #include <initializer_list>
 #include <unistd.h>
@@ -124,11 +125,25 @@ class AmdRasterQueue final : public RasterQueue {
         // The queue submits PM4 through libdrm's amdgpu CS ioctl wrapper.
         if (!check("device initialization", amdgpu_device_initialize(fd, &major, &minor, &device))) return false;
         amdgpu_gpu_info info{};
+        if (!check("device identity", amdgpu_query_gpu_info(device, &info))) return false;
+        // The PCI ID identifies the ASIC required by the gfx1032 shader.
+        if (info.asic_id != navi23) {
+            std::fprintf(stderr, "amdgpu: unsupported PCI device 1002:%04x (expected Navi 23 1002:%04x)\n",
+                         info.asic_id, navi23);
+            return false;
+        }
+
         drm_amdgpu_info_hw_ip gfx{};
-        // Scope the first shader binary and PM4 register setup to the exact target.
-        if (!check("device identity", amdgpu_query_gpu_info(device, &info)) || info.asic_id != navi23 ||
-            !check("GFX IP query", amdgpu_query_hw_ip_info(device, AMDGPU_HW_IP_GFX, 0, &gfx)) ||
-            gfx.hw_ip_version_major != 10 || gfx.hw_ip_version_minor != 3 || !gfx.available_rings) {
+        if (!check("GFX IP query", amdgpu_query_hw_ip_info(device, AMDGPU_HW_IP_GFX, 0, &gfx))) return false;
+        // AMDGPU_INFO_HW_IP_INFO can report the kernel's gfx_v10_0 block version for Navi 23.
+        if (gfx.hw_ip_version_major != 10 ||
+            (gfx.hw_ip_version_minor != 0 && gfx.hw_ip_version_minor != 3)) {
+            std::fprintf(stderr, "amdgpu: unexpected GFX IP version %u.%u for Navi 23\n",
+                         gfx.hw_ip_version_major, gfx.hw_ip_version_minor);
+            return false;
+        }
+        // A compatible chip still needs a graphics ring available to userspace.
+        if (!gfx.available_rings) {
             d3d9ProbeFailure("amdgpu", "Navi 23 graphics queue unavailable", ENODEV);
             return false;
         }
