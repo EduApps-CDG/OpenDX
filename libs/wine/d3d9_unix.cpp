@@ -169,6 +169,48 @@ HRESULT setRenderTarget(Device& device, const odx_wine_d3d9& call) {
     return bound;
 }
 
+/** Borrows a bounded Windows DWORD stream and returns an owned Unix shader token. */
+HRESULT createPixelShader(Device& device, odx_wine_d3d9& call) {
+    IDirect3DPixelShader9* shader = nullptr;
+    const auto result = device.native->createPixelShaderWords(decode<const uint32_t>(call.pointer),
+                                                             call.argument[0], &shader);
+    call.returned = reinterpret_cast<uintptr_t>(shader);
+    return result;
+}
+
+/** Copies constants through the native ABI, converting Windows' 32-bit BOOL values. */
+HRESULT pixelShaderConstants(Device& device, const odx_wine_d3d9& call) {
+    const auto* args = call.argument;
+    const auto start = args[0], count = args[1];
+    const bool write = args[3];
+    switch (args[2]) {
+        case ODX_D3D9_SHADER_CONSTANT_FLOAT:
+            return write ? device.native->SetPixelShaderConstantF(start, decode<const float>(call.pointer), count)
+                         : device.native->GetPixelShaderConstantF(start, decode<float>(call.pointer), count);
+        case ODX_D3D9_SHADER_CONSTANT_INT:
+            return write ? device.native->SetPixelShaderConstantI(start, decode<const int>(call.pointer), count)
+                         : device.native->GetPixelShaderConstantI(start, decode<int>(call.pointer), count);
+        case ODX_D3D9_SHADER_CONSTANT_BOOL: {
+            constexpr uint32_t registerCount = 16;
+            auto* input = decode<int32_t>(call.pointer);
+            // Reject invalid ranges and missing data before accessing the caller's array.
+            if (!input || start > registerCount || count > registerCount - start)
+                return D3DERR_INVALIDCALL;
+            BOOL values[registerCount];
+            if (write) {
+                for (uint32_t i = 0; i < count; ++i) values[i] = input[i] != 0;
+                return device.native->SetPixelShaderConstantB(start, values, count);
+            }
+            const auto result = device.native->GetPixelShaderConstantB(start, values, count);
+            if (SUCCEEDED(result)) {
+                for (uint32_t i = 0; i < count; ++i) input[i] = values[i] ? 1 : 0;
+            }
+            return result;
+        }
+        default: return D3DERR_INVALIDCALL;
+    }
+}
+
 /** Creates a native texture and stores the dimensions used when copying lock data. */
 HRESULT allocateTexture(Device& device, odx_wine_d3d9& call) {
     auto texture = std::make_unique<Texture>();
@@ -296,6 +338,16 @@ HRESULT dispatch(odx_wine_d3d9& call) {
         case ODX_D3D9_TEXTURE_STATE: return device->native->SetTextureStageState(args[0], D3DTEXTURESTAGESTATETYPE(args[1]), args[2]);
         case ODX_D3D9_TEXTURE_CREATE: return allocateTexture(*device, call);
         case ODX_D3D9_RENDER_TARGET: return setRenderTarget(*device, call);
+        case ODX_D3D9_PIXEL_SHADER_CREATE: return createPixelShader(*device, call);
+        case ODX_D3D9_PIXEL_SHADER_SET:
+            return device->native->SetPixelShader(decode<IDirect3DPixelShader9>(call.pointer));
+        case ODX_D3D9_PIXEL_SHADER_RELEASE:
+            decode<IDirect3DPixelShader9>(call.object)->Release();
+            return D3D_OK;
+        case ODX_D3D9_PIXEL_SHADER_FUNCTION:
+            return decode<IDirect3DPixelShader9>(call.object)->GetFunction(decode<void>(call.pointer),
+                                                                         &call.argument[0]);
+        case ODX_D3D9_PIXEL_SHADER_CONSTANT: return pixelShaderConstants(*device, call);
         case ODX_D3D9_TEXTURE_SET: {
             auto* input = decode<Texture>(call.pointer);
             return device->native->SetTexture(args[0], input ? input->native : nullptr);

@@ -47,6 +47,15 @@ struct device {
     BOOL direct;
     // Weak PE identities. UINTPTR_MAX means a wrapper died while the native binding remains.
     uintptr_t auxiliary_bindings[odx_d3d9_gen12_render_targets - 1];
+    struct pixel_shader *pixel_shader;
+};
+
+/** Mirrors the public Windows shader identity and its separate device binding. */
+struct pixel_shader {
+    IDirect3DPixelShader9 api;
+    _Atomic uint32_t refs;
+    IDirect3DDevice9 *device;
+    uint64_t native;
 };
 
 struct texture {
@@ -65,6 +74,8 @@ static IDirect3DTexture9Vtbl texture_vtable;
 static IDirect3DSurface9Vtbl backbuffer_vtable;
 static IDirect3DSurface9Vtbl texture_surface_vtable;
 static const uint64_t backbuffer_ref = UINT64_C(1) << 32;
+static const uint32_t pixel_shader_binding = UINT32_C(1) << 31;
+static IDirect3DPixelShader9Vtbl pixel_shader_vtable;
 
 /** Calls the D3D9 backend and preserves its HRESULT. */
 static HRESULT dispatch(struct odx_wine_d3d9 *call)
@@ -102,6 +113,7 @@ static const GUID iid_base_texture = {0x580ca87e, 0x1d3c, 0x4d54, {0x99, 0x1d, 0
 static const GUID iid_texture = {0x85c31227, 0x3de5, 0x4f00, {0x9b, 0x3a, 0xf1, 0x1a, 0xc3, 0x8c, 0x18, 0xb5}};
 
 static const GUID iid_surface = {0x0cfbaf3a, 0x9ff6, 0x429a, {0x99, 0xb3, 0xa2, 0x79, 0x6a, 0xf8, 0xb8, 0x9b}};
+static const GUID iid_pixel_shader = {0x6d3bdbdc, 0x5b02, 0x4415, {0xb8, 0x52, 0xce, 0x5e, 0x8b, 0xcc, 0xb2, 0x89}};
 
 /** Exposes the supported Windows factory identities. */
 static HRESULT WINAPI factory_QueryInterface(IDirect3D9 *self, REFIID iid, void **output)
@@ -315,9 +327,29 @@ static HRESULT WINAPI device_QueryInterface(IDirect3DDevice9 *self, REFIID iid, 
     return result;
 }
 
+/** Releases the Unix reference owned by a pixel shader wrapper. */
+static void destroy_pixel_shader(struct pixel_shader *shader)
+{
+    struct odx_wine_d3d9 call = {.object = shader->native, .operation = ODX_D3D9_PIXEL_SHADER_RELEASE};
+    dispatch(&call);
+    HeapFree(GetProcessHeap(), 0, shader);
+}
+
+/** Releases the device's internal shader binding without changing its public reference count. */
+static void release_pixel_shader_binding(struct device *device, struct pixel_shader *next)
+{
+    struct pixel_shader *previous = device->pixel_shader;
+    device->pixel_shader = next;
+    // A shader with no public references dies when its sole binding is removed.
+    if (previous && atomic_fetch_sub_explicit(&previous->refs, pixel_shader_binding, memory_order_acq_rel) ==
+        pixel_shader_binding)
+        destroy_pixel_shader(previous);
+}
+
 /** Destroys the shared DRM device and frame after the final device or surface reference. */
 static void release_device(struct device *device)
 {
+    release_pixel_shader_binding(device, NULL);
     // The wrapper owns exactly one Unix reference throughout its lifetime.
     struct odx_wine_d3d9 call = {.object = device->native, .operation = ODX_D3D9_RELEASE};
     dispatch(&call);
@@ -480,6 +512,7 @@ static HRESULT WINAPI device_Reset(IDirect3DDevice9 *self, D3DPRESENT_PARAMETERS
     device->target_width = width;
     device->target_height = height;
     memset(device->auxiliary_bindings, 0, sizeof(device->auxiliary_bindings));
+    release_pixel_shader_binding(device, NULL);
     device->pending_viewport = FALSE;
     device->alpha_blend = 0;
     device->direct = parameters.direct;
@@ -618,6 +651,185 @@ static HRESULT WINAPI device_SetRenderState(IDirect3DDevice9 *self, D3DRENDERSTA
     const HRESULT result = dispatch(&call);
     if (state == D3DRS_ALPHABLENDENABLE && result == D3D_OK) device->alpha_blend = alpha_blend;
     return result;
+}
+
+/** Clears the vertex shader locally since the current vertex stage is always fixed-function. */
+static HRESULT WINAPI device_SetVertexShader(IDirect3DDevice9 *self, IDirect3DVertexShader9 *shader)
+{
+    (void)self;
+    return shader ? D3DERR_INVALIDCALL : D3D_OK;
+}
+
+/** Writes the current null vertex shader binding. */
+static HRESULT WINAPI device_GetVertexShader(IDirect3DDevice9 *self, IDirect3DVertexShader9 **shader)
+{
+    (void)self;
+    if (!shader) return D3DERR_INVALIDCALL;
+    *shader = NULL;
+    return D3D_OK;
+}
+
+/** Gives the caller a shader reference and retains its owner when a bound object becomes public again. */
+static ULONG WINAPI pixel_shader_AddRef(IDirect3DPixelShader9 *self)
+{
+    struct pixel_shader *shader = (struct pixel_shader *)self;
+    const uint32_t previous = atomic_fetch_add_explicit(&shader->refs, 1, memory_order_relaxed);
+    if (previous == pixel_shader_binding) device_AddRef(shader->device);
+    return (previous + 1) & (pixel_shader_binding - 1);
+}
+
+/** Drops a caller reference, preserving a shader with an active device binding. */
+static ULONG WINAPI pixel_shader_Release(IDirect3DPixelShader9 *self)
+{
+    struct pixel_shader *shader = (struct pixel_shader *)self;
+    IDirect3DDevice9 *device = shader->device;
+    const uint32_t refs = atomic_fetch_sub_explicit(&shader->refs, 1, memory_order_acq_rel) - 1;
+    const ULONG public_refs = refs & (pixel_shader_binding - 1);
+    // No public shader reference may keep a device alive through its own binding.
+    if (!public_refs) {
+        if (!refs) destroy_pixel_shader(shader);
+        device_Release(device);
+    }
+    return public_refs;
+}
+
+/** Exposes the canonical shader identity for IUnknown and IDirect3DPixelShader9. */
+static HRESULT WINAPI pixel_shader_QueryInterface(IDirect3DPixelShader9 *self, REFIID iid, void **output)
+{
+    const GUID *interfaces[] = {&iid_unknown, &iid_pixel_shader};
+    const HRESULT result = query(self, NULL, iid, output, interfaces, 2);
+    if (SUCCEEDED(result)) pixel_shader_AddRef(self);
+    return result;
+}
+
+/** Returns an owned reference to the shader's originating device. */
+static HRESULT WINAPI pixel_shader_GetDevice(IDirect3DPixelShader9 *self, IDirect3DDevice9 **output)
+{
+    if (!output) return D3DERR_INVALIDCALL;
+    *output = ((struct pixel_shader *)self)->device;
+    device_AddRef(*output);
+    return D3D_OK;
+}
+
+/** Queries the byte count or copies the original D3D9 token stream. */
+static HRESULT WINAPI pixel_shader_GetFunction(IDirect3DPixelShader9 *self, void *data, UINT *size)
+{
+    if (!size) return D3DERR_INVALIDCALL;
+    struct odx_wine_d3d9 call = {.object = ((struct pixel_shader *)self)->native,
+        .operation = ODX_D3D9_PIXEL_SHADER_FUNCTION, .pointer = (uintptr_t)data, .argument = {data ? *size : 0}};
+    const HRESULT result = dispatch(&call);
+    *size = call.argument[0];
+    return result;
+}
+
+static IDirect3DPixelShader9Vtbl pixel_shader_vtable = {
+    pixel_shader_QueryInterface, pixel_shader_AddRef, pixel_shader_Release,
+    pixel_shader_GetDevice, pixel_shader_GetFunction};
+
+/** Validates the readable allocation, then asks native OpenDX to compile a pixel shader. */
+static HRESULT WINAPI device_CreatePixelShader(IDirect3DDevice9 *self, const DWORD *tokens,
+                                               IDirect3DPixelShader9 **output)
+{
+    if (!output) return D3DERR_INVALIDCALL;
+    *output = NULL;
+    MEMORY_BASIC_INFORMATION memory;
+    // The Windows ABI supplies no byte count. The Unix parser may read only within this region.
+    if (!tokens || !VirtualQuery(tokens, &memory, sizeof(memory)) || memory.State != MEM_COMMIT ||
+        (memory.Protect & (PAGE_NOACCESS | PAGE_GUARD)) || (memory.Protect & 0xff) == PAGE_EXECUTE)
+        return D3DERR_INVALIDCALL;
+    const SIZE_T words = (memory.RegionSize - ((uintptr_t)tokens - (uintptr_t)memory.BaseAddress)) / sizeof(*tokens);
+    struct pixel_shader *shader = HeapAlloc(GetProcessHeap(), 0, sizeof(*shader));
+    if (!shader) return E_OUTOFMEMORY;
+    struct odx_wine_d3d9 call = {.object = ((struct device *)self)->native,
+        .operation = ODX_D3D9_PIXEL_SHADER_CREATE, .pointer = (uintptr_t)tokens,
+        .argument = {words > UINT32_MAX ? UINT32_MAX : (uint32_t)words}};
+    const HRESULT result = dispatch(&call);
+    // Only a successful compilation transfers the Unix reference.
+    if (FAILED(result)) {
+        HeapFree(GetProcessHeap(), 0, shader);
+        return result;
+    }
+    shader->api.lpVtbl = &pixel_shader_vtable;
+    atomic_init(&shader->refs, 1);
+    shader->device = self;
+    shader->native = call.returned;
+    device_AddRef(self);
+    *output = &shader->api;
+    return D3D_OK;
+}
+
+/** Binds a shader from this device, returning immediately for an already active shader. */
+static HRESULT WINAPI device_SetPixelShader(IDirect3DDevice9 *self, IDirect3DPixelShader9 *input)
+{
+    struct device *device = (struct device *)self;
+    struct pixel_shader *shader = (struct pixel_shader *)input;
+    if (device->pixel_shader == shader) return D3D_OK;
+    // Reject foreign COM objects and shaders created by a different device.
+    if (shader && (input->lpVtbl != &pixel_shader_vtable || shader->device != self)) return D3DERR_INVALIDCALL;
+    struct odx_wine_d3d9 call = {.object = device->native, .operation = ODX_D3D9_PIXEL_SHADER_SET,
+        .pointer = shader ? shader->native : 0};
+    const HRESULT result = dispatch(&call);
+    if (FAILED(result)) return result;
+    // Keep the PE identity alive while bound, even after the caller releases its reference.
+    if (shader) atomic_fetch_add_explicit(&shader->refs, pixel_shader_binding, memory_order_relaxed);
+    release_pixel_shader_binding(device, shader);
+    return D3D_OK;
+}
+
+/** Returns one public reference to the active shader, or a null fixed-function binding. */
+static HRESULT WINAPI device_GetPixelShader(IDirect3DDevice9 *self, IDirect3DPixelShader9 **output)
+{
+    if (!output) return D3DERR_INVALIDCALL;
+    struct pixel_shader *shader = ((struct device *)self)->pixel_shader;
+    if (shader) pixel_shader_AddRef(&shader->api);
+    *output = shader ? &shader->api : NULL;
+    return D3D_OK;
+}
+
+/** Borrows caller-owned register data exclusively for a synchronous constant operation. */
+static HRESULT pixel_shader_constants(IDirect3DDevice9 *self, UINT reg, const void *data,
+                                      UINT count, uint32_t type, BOOL write)
+{
+    struct odx_wine_d3d9 call = {.object = ((struct device *)self)->native,
+        .operation = ODX_D3D9_PIXEL_SHADER_CONSTANT, .pointer = (uintptr_t)data,
+        .argument = {reg, count, type, write}};
+    return dispatch(&call);
+}
+
+/** Copies float vectors into the pixel constant registers. */
+static HRESULT WINAPI device_SetPixelShaderConstantF(IDirect3DDevice9 *self, UINT reg, const float *data, UINT count)
+{
+    return pixel_shader_constants(self, reg, data, count, ODX_D3D9_SHADER_CONSTANT_FLOAT, TRUE);
+}
+
+/** Reads float vectors from the pixel constant registers. */
+static HRESULT WINAPI device_GetPixelShaderConstantF(IDirect3DDevice9 *self, UINT reg, float *data, UINT count)
+{
+    return pixel_shader_constants(self, reg, data, count, ODX_D3D9_SHADER_CONSTANT_FLOAT, FALSE);
+}
+
+/** Copies integer vectors into the pixel constant registers. */
+static HRESULT WINAPI device_SetPixelShaderConstantI(IDirect3DDevice9 *self, UINT reg, const int *data, UINT count)
+{
+    return pixel_shader_constants(self, reg, data, count, ODX_D3D9_SHADER_CONSTANT_INT, TRUE);
+}
+
+/** Reads integer vectors from the pixel constant registers. */
+static HRESULT WINAPI device_GetPixelShaderConstantI(IDirect3DDevice9 *self, UINT reg, int *data, UINT count)
+{
+    return pixel_shader_constants(self, reg, data, count, ODX_D3D9_SHADER_CONSTANT_INT, FALSE);
+}
+
+/** Copies Windows BOOL values into the pixel constant registers. */
+static HRESULT WINAPI device_SetPixelShaderConstantB(IDirect3DDevice9 *self, UINT reg, const BOOL *data, UINT count)
+{
+    return pixel_shader_constants(self, reg, data, count, ODX_D3D9_SHADER_CONSTANT_BOOL, TRUE);
+}
+
+/** Reads pixel constant registers as Windows BOOL values. */
+static HRESULT WINAPI device_GetPixelShaderConstantB(IDirect3DDevice9 *self, UINT reg, BOOL *data, UINT count)
+{
+    return pixel_shader_constants(self, reg, data, count, ODX_D3D9_SHADER_CONSTANT_BOOL, FALSE);
 }
 
 /** Changes a sampler state accepted by the native fixed-function pipeline. */
