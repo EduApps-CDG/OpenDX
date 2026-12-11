@@ -322,16 +322,21 @@ class IntelSwapchain {
             return;
         }
         // The dedicated render packets are validated for Xe on the UHD 770.
-        if constexpr (requires { adapter.pciId; }) {
-            // Only allocate a session for a supported adapter with a preloaded provider.
-            if (adapter.pciId == 0xa780 && adapter.renderTriangles && odx::gpu::MangoHud::available()) {
-                try {
-                    hud = std::make_unique<odx::gpu::MangoHud>(api, 0x8086, adapter.pciId);
-                } catch (const std::bad_alloc&) {
-                    // The HUD is optional even when the application opts in.
-                }
+        if (canDrawHud()) {
+            try {
+                hud = std::make_unique<odx::gpu::MangoHud>(api, 0x8086, 0xa780);
+            } catch (const std::bad_alloc&) {
+                // The HUD is optional even when the application opts in.
             }
         }
+    }
+
+    /** Checks for the supported Intel renderer and a loaded HUD provider. */
+    private:bool canDrawHud() const {
+        if constexpr (!Encoder::legacy && requires { adapter.pciId; }) {
+            return adapter.pciId == 0xa780 && adapter.renderTriangles && odx::gpu::MangoHud::available();
+        }
+        return false;
     }
 
     /** Updates FPS only after the Direct3D presentation succeeds. */
@@ -411,8 +416,8 @@ class IntelSwapchain {
         if (adapter.renderTriangles && imageSize + depthSize <= expandedQueueImageLimit) {
             count = tiled ? intel::maxFrameSlots : 4;
         }
-        // COPY keeps one persistent color target. Present publishes a copy of it.
-        if (copyBackbuffer) count = 1;
+        // COPY keeps one application target and uses a separate snapshot for the HUD.
+        if (copyBackbuffer) count = canDrawHud() ? 2 : 1;
         slots.resize(count);
         if (!transport.initialize(adapter)) {
             return false;
@@ -441,6 +446,11 @@ class IntelSwapchain {
                 auto& slot = slots[i];
                 slot.firstPacket = Encoder::prepareFrame(slot.commands, first.commands, i, slot.address,
                     slot.address + intel::batchSize, width, height, pitch, tiled);
+            }
+            // Only the COPY snapshot samples the application's persistent backbuffer.
+            if (copyBackbuffer && slots.size() == 2) {
+                intel::writeTextureSurface(first.commands, 1, first.address + intel::batchSize,
+                                           width, height, pitch, tiled, true);
             }
             if (!execute(first, first.address) || !wait(first, false)) {
                 return false;
@@ -838,8 +848,12 @@ class IntelSwapchain {
                 return D3DERR_DEVICELOST;
             }
         }
-        // Each application Present still has one final GPU submission and completion fence.
-        if (hud && !copyBackbuffer) drawHud();
+        // COPY keeps the original color target intact while the overlay decorates its snapshot.
+        if (copyBackbuffer && slots.size() == 2) {
+            if (!recordCopySnapshot()) return D3DERR_DEVICELOST;
+        }
+        // A COPY swap chain without a snapshot must keep its application pixels untouched.
+        if (hud && (!copyBackbuffer || slots.size() == 2)) drawHud();
         // A failed atlas-bind wait must not replace a fence the slot still owns.
         if (current->fence >= 0 || !submit(*current, true)) {
             return D3DERR_DEVICELOST;
@@ -856,8 +870,13 @@ class IntelSwapchain {
     public:bool attachX11(std::unique_ptr<odx::wine::X11Present> presenter) {
         const uint64_t modifier = tiled ? I915_FORMAT_MOD_Y_TILED : DRM_FORMAT_MOD_LINEAR;
         // Keep the mode entirely asynchronous once setup has succeeded.
-        for (auto& slot : slots) {
-            if (!presenter->import(slot.image->dmaBuf, pitch, modifier)) return false;
+        // The synchronous COPY presenter imports only the image handed to X Present.
+        if (copyBackbuffer) {
+            if (!presenter->import(slots.back().image->dmaBuf, pitch, modifier)) return false;
+        } else {
+            for (auto& slot : slots) {
+                if (!presenter->import(slot.image->dmaBuf, pitch, modifier)) return false;
+            }
         }
         // COPY completes publication before the application can write this target again.
         if (!copyBackbuffer && !presenter->start()) return false;
@@ -1083,7 +1102,8 @@ class IntelSwapchain {
             return;
         }
 
-        const bool canLease = leased < slots.size() - 1;
+        // COPY reuses its same presentation image after GTK takes a snapshot.
+        const bool canLease = !copyBackbuffer && leased < slots.size() - 1;
         GdkTexture* texture = makeTexture(*latest, requestedPicture, canLease, *enableDmabuf);
         gtk_picture_set_paintable(requestedPicture, GDK_PAINTABLE(texture));
         g_object_unref(texture);
@@ -1099,6 +1119,15 @@ class IntelSwapchain {
 
     /** Finds an unleased slot, waiting for the oldest fence only when writable storage is busy. */
     private:bool acquire() {
+        // The second COPY slot belongs exclusively to Present.
+        if (copyBackbuffer && slots.size() == 2) {
+            auto& backbuffer = slots.front();
+            if (!wait(backbuffer, true)) return false;
+            current = &backbuffer;
+            backbuffer.frame = 0;
+            restartBatch(backbuffer);
+            return true;
+        }
         for (;;) {
             FrameSlot* oldest = nullptr;
             for (auto& slot : slots) {
@@ -1130,6 +1159,30 @@ class IntelSwapchain {
                 return true;
             }
         }
+    }
+
+    /** Copies the application image on the ordered render queue before adding the overlay. */
+    private:bool recordCopySnapshot() {
+        auto& snapshot = slots.back();
+        // Retire the presentation slot before rewriting its batch and vertex storage.
+        if (!wait(snapshot, true) || !submit(*current, false)) return false;
+        current = &snapshot;
+        snapshot.frame = 0;
+        restartBatch(snapshot);
+        // Restore the full drawing rectangle and make the previous pass visible to the sampler.
+        intel::bindColorImages(next, slots.front().commands, 1, 0, nullptr, nullptr, width, height);
+        constexpr unsigned sampler = d3d9ClampU | d3d9ClampV;
+        drawState(D3DCULL_NONE, false, false, true, true, sampler, false);
+        const float right = static_cast<float>(width);
+        const float bottom = static_cast<float>(height);
+        const intel::RenderVertex tl{0, 0, 0, 1, 0, 0, 0, 1};
+        const intel::RenderVertex tr{right, 0, 0, 1, 1, 0, 0, 1};
+        const intel::RenderVertex bl{0, bottom, 0, 1, 0, 1, 0, 1};
+        const intel::RenderVertex br{right, bottom, 0, 1, 1, 1, 0, 1};
+        const intel::RenderVertex rectangle[]{tl, tr, bl, tr, br, bl};
+        std::memcpy(vertices(), rectangle, sizeof(rectangle));
+        draw(6);
+        return true;
     }
 
     /** Ensures command and vertex space, submitting an oversized frame in ordered chunks. */
