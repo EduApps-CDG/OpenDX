@@ -14,3 +14,9 @@ IDirect3DDevice9::DrawIndexedPrimitiveUP         43.30         48.96         47.
 IDirect3DDevice9::SetRenderState            14.43             -             -         15.37         16.00
 IDirect3DDevice9::Clear                     18.98             -             -         29.18         68.71
 IDirect3DDevice9::SetRenderTarget           15.38             -             -         15.69         17.26
+IDirect3DDevice9::CreatePixelShader         43.77             -             -        294.47       3045.11
+IDirect3DDevice9::SetPixelShader            15.38             -             -         15.69         71.85
+IDirect3DDevice9::SetVertexShader           16.63             -             -         15.37         15.37
+IDirect3DDevice9::DrawPrimitiveUP           83.47             -             -         99.00        207.08
+IDirect3DTexture9::LockRect                17.26             -             -         28.87         30.91
+IDirect3DDevice9::Present             1439656.00             -             -    2413250.00      10300.00
