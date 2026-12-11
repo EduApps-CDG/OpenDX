@@ -1,8 +1,10 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <mutex>
 #include <thread>
 #include <unknwn.h>
 
@@ -473,6 +475,7 @@ struct AdapterSelection;
 struct D3D9TextureData;
 struct IDirect3DTexture9;
 struct IDirect3DDevice9;
+struct IDirect3DVertexShader9;
 
 struct IDirect3DSurface9 {
     friend struct IDirect3DTexture9;
@@ -557,6 +560,49 @@ typedef IDirect3DBaseTexture9 *LPDIRECT3DBASETEXTURE9;
 typedef IDirect3DTexture9 *LPDIRECT3DTEXTURE9;
 typedef IDirect3DSurface9 *LPDIRECT3DSURFACE9;
 
+struct D3D9PixelShaderBytecode;
+struct D3D9PixelShaderExecutable;
+
+struct IDirect3DPixelShader9 {
+    friend struct IDirect3DDevice9;
+
+    /** Returns an owned reference for IUnknown or IDirect3DPixelShader9. */
+    public:HRESULT WINAPI QueryInterface(REFIID riid, void** object);
+    /** Retains a caller-owned reference and returns the new external count. */
+    public:ULONG WINAPI AddRef();
+    /** Releases a caller-owned reference and returns the remaining external count. */
+    public:ULONG WINAPI Release();
+    /** Returns an owned reference to the device that created the shader. */
+    public:HRESULT WINAPI GetDevice(IDirect3DDevice9** device);
+    /** Copies the original 32-bit bytecode, or returns its byte length. */
+    public:HRESULT WINAPI GetFunction(void* data, UINT* size);
+
+    /** Borrows the original validated bytecode for the lifetime of this object. */
+    public:D3D9PixelShaderBytecode program() const;
+    /** Borrows the backend representation for the lifetime of this object. */
+    public:const D3D9PixelShaderExecutable* executable() const;
+
+    /** Initializes a shader before its object and trailing tokens become visible to callers. */
+    private:IDirect3DPixelShader9(IDirect3DDevice9* device, UINT tokenCount, unsigned colorOutputs,
+                                 IDirect3DPixelShader9* sharedProgram = nullptr);
+    /** Disposes of the compiled backend representation. */
+    private:~IDirect3DPixelShader9();
+    /** Releases the allocation shared by the shader object and its tokens. */
+    private:static void operator delete(void* memory) noexcept;
+    /** Retains the device's binding without adding a parent-device reference. */
+    private:void retainBinding();
+    /** Releases the device's binding while preserving any external references. */
+    private:void releaseBinding();
+    private:IDirect3DDevice9* const device;
+    private:IDirect3DPixelShader9* const sharedProgram;
+    private:D3D9PixelShaderExecutable* compiled = nullptr;
+    // The upper count tracks callers. The lower count also includes internal references.
+    private:std::uint64_t references = (std::uint64_t{1} << 32) | 1;
+    private:const UINT tokenCount;
+    private:const unsigned colorOutputs;
+};
+typedef IDirect3DPixelShader9 *LPDIRECT3DPIXELSHADER9;
+
 struct IDirect3DDevice9 : IUnknown {
     friend class odx::dri::d3d9::native::Access;
 
@@ -587,6 +633,7 @@ struct IDirect3DDevice9 : IUnknown {
     friend class IDirect3D9;
     friend class D3D9DeviceBackend;
     friend struct IDirect3DSurface9;
+    friend struct IDirect3DPixelShader9;
     friend class IDirect3D9_vmwgfx;
     friend class IDirect3D9_bochs;
 
@@ -659,6 +706,33 @@ struct IDirect3DDevice9 : IUnknown {
     /** Selects a color operation or source supported by the fixed-function texture stage. */
     public:HRESULT WINAPI SetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE state, DWORD value);
 
+    /** Validates tokenized pixel shader bytecode and returns an owned compiled shader. */
+    public:[[gnu::noplt]] HRESULT WINAPI CreatePixelShader(const DWORD* tokens, IDirect3DPixelShader9** shader);
+    /** Creates a shader from a fixed-width bytecode buffer with a known accessible length. */
+    public:HRESULT createPixelShaderWords(const std::uint32_t* tokens, std::size_t count, IDirect3DPixelShader9** shader);
+    /** Binds a shader created by this device, or restores fixed-function pixel processing. */
+    public:[[gnu::noplt]] HRESULT WINAPI SetPixelShader(IDirect3DPixelShader9* shader);
+
+    /** Selects fixed-function vertex processing by clearing the vertex shader binding. */
+    public:[[gnu::noplt]] HRESULT WINAPI SetVertexShader(IDirect3DVertexShader9* shader);
+
+    /** Reports the absent programmable vertex shader binding. */
+    public:HRESULT WINAPI GetVertexShader(IDirect3DVertexShader9** shader);
+    /** Returns an owned reference to the bound pixel shader, or null for fixed-function processing. */
+    public:HRESULT WINAPI GetPixelShader(IDirect3DPixelShader9** shader);
+    /** Writes four floats per pixel shader constant register. */
+    public:HRESULT WINAPI SetPixelShaderConstantF(UINT first, const float* values, UINT count);
+    /** Reads four floats per pixel shader constant register. */
+    public:HRESULT WINAPI GetPixelShaderConstantF(UINT first, float* values, UINT count);
+    /** Writes four integers per pixel shader constant register. */
+    public:HRESULT WINAPI SetPixelShaderConstantI(UINT first, const int* values, UINT count);
+    /** Reads four integers per pixel shader constant register. */
+    public:HRESULT WINAPI GetPixelShaderConstantI(UINT first, int* values, UINT count);
+    /** Writes one Boolean per pixel shader constant register. */
+    public:HRESULT WINAPI SetPixelShaderConstantB(UINT first, const BOOL* values, UINT count);
+    /** Reads one Boolean per pixel shader constant register. */
+    public:HRESULT WINAPI GetPixelShaderConstantB(UINT first, BOOL* values, UINT count);
+
     /** Draws the supplied primitives synchronously from user memory. */
     public:HRESULT WINAPI DrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT primitiveCount,
                                           const void* vertices, UINT stride);
@@ -708,9 +782,15 @@ struct IDirect3DDevice9 : IUnknown {
     private:UINT adapterOrdinal = 0;
     private:D3DDEVTYPE deviceType{};
     private:IDirect3DSurface9* auxiliaryColorSurfaces[2]{};
+    private:std::mutex pixelShaderCacheMutex;
+    private:IDirect3DPixelShader9* cachedPixelShader = nullptr;
 
     /** Restores fixed-function defaults for a successfully created backbuffer. */
     private:void resetRenderState(UINT width, UINT height, bool depth);
+
+    /** Validates, copies and compiles either the native or Windows token width. */
+    private:template<class Word> HRESULT createPixelShader(const Word* tokens, std::size_t count,
+                                                          IDirect3DPixelShader9** shader);
 };
 typedef IDirect3DDevice9 *LPDIRECT3DDEVICE9, *PDIRECT3DDEVICE9;
 

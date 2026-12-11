@@ -16,6 +16,9 @@ IDirect3DDevice9::~IDirect3DDevice9() {
     for (auto* surface : auxiliaryColorSurfaces) {
         if (surface && surface->texture) surface->texture->Release();
     }
+    // A shader binding is a private reference and never retains this device.
+    if (backend && backend->pixelShader) backend->pixelShader->releaseBinding();
+    if (cachedPixelShader) cachedPixelShader->releaseBinding();
     delete backend;
 }
 

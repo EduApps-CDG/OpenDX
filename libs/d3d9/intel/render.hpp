@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <d3d9.h>
 
@@ -10,7 +11,9 @@ constexpr unsigned frameBatchOffset = 4096;
 constexpr unsigned maxFrameSlots = 6;
 constexpr unsigned targetStatesPerSlot = 12;
 constexpr unsigned blendStatesPerSlot = 6;
-constexpr unsigned vertexOffset = stateOffset + 24 * 1024;
+constexpr unsigned pixelStatesPerSlot = 6;
+constexpr unsigned legacyVertexOffset = stateOffset + 24 * 1024;
+constexpr unsigned vertexOffset = stateOffset + 44 * 1024;
 constexpr unsigned batchSize = 256 * 1024;
 constexpr unsigned drawDwords = 7;
 constexpr unsigned rasterDwords = 5;
@@ -39,6 +42,7 @@ struct RenderVertex {
     float red, green, blue, alpha;
 };
 constexpr unsigned vertexCapacity = (batchSize - vertexOffset) / (3 * sizeof(RenderVertex)) * 3;
+constexpr unsigned legacyVertexCapacity = (batchSize - legacyVertexOffset) / (3 * sizeof(RenderVertex)) * 3;
 
 /** Records the immutable swapchain pipeline and writes its shared state heap. */
 void preparePipeline(unsigned char* mapping, uint64_t address, unsigned width, unsigned height,
@@ -58,9 +62,17 @@ struct ColorImage {
     unsigned width, height, pitch;
 };
 
+using PixelColor = std::array<float, 4>;
+using PixelColors = std::array<PixelColor, 3>;
+
 /** Appends a render/sample binding using descriptors private to the current batch. */
 void bindColorImages(uint32_t*& next, unsigned char* shared, unsigned slot, unsigned entry,
                      const ColorImage* target, const ColorImage* sample, unsigned width, unsigned height);
+
+/** Records a uniform color kernel and independent bindings for its active render targets. */
+void bindPixelColors(uint32_t*& next, unsigned char* shared, unsigned slot, unsigned entry,
+                     const std::array<const ColorImage*, 3>& targets, const PixelColors& colors,
+                     unsigned outputs, unsigned width, unsigned height);
 
 /** Adds a separate font atlas to the specified frame slot's binding table. */
 void writeHudSurface(unsigned char* shared, unsigned slot, uint64_t address,

@@ -11,6 +11,9 @@ class IDirect3DBaseTexture9Contract;
 class IDirect3DTexture9Contract;
 }
 
+struct D3D9PixelShaderBytecode;
+struct D3D9PixelShaderExecutable;
+
 constexpr unsigned d3d9MaxTextureDimension = 1024;
 constexpr unsigned d3d9MinLinear = 1u << 0;
 constexpr unsigned d3d9MagLinear = 1u << 1;
@@ -39,6 +42,18 @@ struct D3D9IndexedTriangles {
     const void* indices;
     UINT count, stride, uvOffset;
     bool shortIndices;
+};
+
+/** Stores programmable pixel constants independently of the selected shader. */
+struct D3D9PixelShaderConstants {
+    static constexpr UINT floatCount = 224;
+    static constexpr UINT integerCount = 16;
+    static constexpr UINT booleanCount = 16;
+
+    alignas(16) float floats[floatCount][4]{};
+    alignas(16) int integers[integerCount][4]{};
+    BOOL booleans[booleanCount]{};
+    std::uint64_t revision = 0;
 };
 
 /** Stores the Direct3D defaults and the application state for subsequent draws. */
@@ -90,6 +105,10 @@ class D3D9DeviceBackend {
     public:const bool* alphaBlendEnabled = nullptr;
     public:D3D9BlendState blend{};
 
+    // The device owns the binding reference. A null bank represents default-zero constants.
+    public:IDirect3DPixelShader9* pixelShader = nullptr;
+    public:std::unique_ptr<D3D9PixelShaderConstants> pixelShaderConstants;
+
     /** Fills the full color backbuffer with the supplied D3D color. */
     public:virtual HRESULT clear(DWORD flags, D3DCOLOR color, float depth) = 0;
 
@@ -113,6 +132,10 @@ class D3D9DeviceBackend {
 
     /** Reports whether the native pipeline can sample a managed 2D texture. */
     public:virtual bool supportsTextures() const = 0;
+
+    /** Compiles a validated pixel shader for this device's draw recorder. */
+    public:virtual HRESULT compilePixelShader(const D3D9PixelShaderBytecode&,
+        std::unique_ptr<D3D9PixelShaderExecutable>&) { return D3DERR_NOTAVAILABLE; }
 
     /** Allocates backend storage for a default-pool color texture. */
     public:virtual HRESULT createRenderTarget(D3D9TextureData&) { return D3DERR_NOTAVAILABLE; }

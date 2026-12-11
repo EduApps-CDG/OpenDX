@@ -7,6 +7,12 @@
 
 /** Restores identity matrices and the D3D9 defaults used by the fixed-function path. */
 void IDirect3DDevice9::resetRenderState(UINT width, UINT height, bool depth) {
+    // The new pipeline starts in fixed-function mode with zero shader constants.
+    if (auto* shader = backend->pixelShader) {
+        backend->pixelShader = nullptr;
+        shader->releaseBinding();
+    }
+    backend->pixelShaderConstants.reset();
     // A replacement swap chain starts with the primary backbuffer only.
     backend->auxiliaryTargetMask = 0;
     backend->auxiliaryTargets[0] = backend->auxiliaryTargets[1] = nullptr;

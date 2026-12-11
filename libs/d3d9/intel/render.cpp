@@ -43,7 +43,11 @@ constexpr unsigned samplerVariants = 16;
 constexpr unsigned colorStateOffset = 8192;
 constexpr unsigned colorStateStride = 192;
 constexpr unsigned drawBlendOffset = colorStateOffset + maxFrameSlots * targetStatesPerSlot * colorStateStride;
-static_assert(drawBlendOffset + maxFrameSlots * blendStatesPerSlot * 64 <= vertexOffset - stateOffset);
+constexpr unsigned pixelStatesOffset = drawBlendOffset + maxFrameSlots * blendStatesPerSlot * 64;
+constexpr unsigned pixelStatesStride = 512;
+constexpr unsigned pixelBindingOffset = 192;
+constexpr unsigned pixelCodeOffset = 256;
+static_assert(pixelStatesOffset + maxFrameSlots * pixelStatesPerSlot * pixelStatesStride <= vertexOffset - stateOffset);
 constexpr unsigned stateSizeInPages = (vertexOffset - stateOffset) / 4096;
 
 constexpr uint32_t writeBackMocs = 2u << 1;
@@ -181,6 +185,9 @@ void writePipelineState(unsigned char* mapping) {
     auto* blend = reinterpret_cast<uint32_t*>(mapping + blendOffset);
     blend[1] = (1u << 26) | (17u << 21); // Source ONE, destination ZERO, blending disabled.
     blend[2] = 1u << 1; // Clamp source color to UNORM.
+    // The fixed-function path addresses only RT0. The same defaults also apply to MRT1 and MRT2.
+    std::copy_n(blend + 1, 2, blend + 3);
+    std::copy_n(blend + 1, 2, blend + 5);
     // Use the same pipeline to clear only depth with all four color channels masked.
     auto* depthOnlyBlend = reinterpret_cast<uint32_t*>(mapping + depthOnlyBlendOffset);
     depthOnlyBlend[1] = blend[1] | 0xfu;
@@ -269,10 +276,11 @@ void emitVertexState(Batch& batch) {
 }
 
 /** Selects the diffuse or texture shader and the binding table range it consumes. */
-void emitPixelShader(Batch& batch, bool textured, unsigned colorShader = shaderOffset) {
+void emitPixelShader(Batch& batch, bool textured, unsigned colorShader = shaderOffset,
+                      unsigned colorBindings = 1) {
     auto* ps = batch.emit(0x7820000a, 12); // 3DSTATE_PS.
     ps[1] = textured ? textureShaderOffset : colorShader;
-    ps[3] = textured ? (2u << 18) | (1u << 27) : 1u << 18;
+    ps[3] = textured ? (2u << 18) | (1u << 27) : colorBindings << 18;
     ps[6] = (62u << 23) | (1u << 1); // Thread limit and SIMD16 dispatch.
     ps[7] = 6u << 16; // Varying setup data starts at r6.
 }
@@ -415,6 +423,51 @@ void bindColorImages(uint32_t*& next, unsigned char* shared, unsigned slot, unsi
     batch.emit(0x7a000004, 6, {commandStreamerStall | renderTargetFlush | dataCacheFlush});
     batch.emit(0x7a000004, 6, {commandStreamerStall | textureAndStateInvalidate});
     batch.emit(0x782a0000, 2, {table});
+    next = batch.cursor();
+    clipHud(next, 0, 0, width, height);
+}
+
+void bindPixelColors(uint32_t*& next, unsigned char* shared, unsigned slot, unsigned entry,
+                     const std::array<const ColorImage*, 3>& targets, const PixelColors& colors,
+                     unsigned outputs, unsigned width, unsigned height) {
+    auto* heap = shared + stateOffset;
+    const unsigned state = pixelStatesOffset + (slot * pixelStatesPerSlot + entry) * pixelStatesStride;
+    const unsigned table = state + pixelBindingOffset;
+    const unsigned kernel = state + pixelCodeOffset;
+    const unsigned backbuffer = frameStateOffset + slot * frameStateSize;
+    auto* bindings = reinterpret_cast<uint32_t*>(heap + table);
+    auto* instruction = reinterpret_cast<uint32_t*>(heap + kernel);
+    const unsigned last = std::bit_width(outputs) - 1;
+
+    // Each color uses a separate SIMD16 payload. The terminating send uses the high GRFs.
+    for (unsigned active = outputs; active; active &= active - 1) {
+        const unsigned index = std::countr_zero(active);
+        const bool final = index == last;
+        const unsigned payload = final ? 113 : 80 + index * 8;
+        const auto* target = targets[index];
+        const unsigned descriptor = state + index * 64;
+        if (target) writeSurface(heap, descriptor, target->address, target->width, target->height,
+                                 target->pitch, false);
+        bindings[index] = target ? descriptor : backbuffer;
+        for (unsigned component = 0; component < 4; ++component) {
+            *instruction++ = 0x80040061; // (W) mov (16|M0) r*:f immediate:f.
+            *instruction++ = ((payload + component * 2) << 24) | 0x00054aa0;
+            *instruction++ = 0;
+            *instruction++ = std::bit_cast<uint32_t>(colors[index][component]);
+        }
+        // Render cache SEND encodes the binding index and the headerless RT index separately.
+        *instruction++ = final ? 0x80040131 : (0x80049031 | (index << 8));
+        *instruction++ = (index << 4) | (final ? 4u : 0u);
+        *instruction++ = 0x50000044 | (payload << 8) | (index << 17);
+        *instruction++ = 0x00c00000 | (final ? 1u << 18 : 0);
+    }
+
+    // These BOs may have been rendered to or sampled since the last binding.
+    Batch batch(reinterpret_cast<unsigned char*>(next));
+    batch.emit(0x7a000004, 6, {commandStreamerStall | renderTargetFlush | dataCacheFlush});
+    batch.emit(0x7a000004, 6, {commandStreamerStall | stateAndVertexInvalidate});
+    batch.emit(0x782a0000, 2, {table});
+    emitPixelShader(batch, false, kernel, last + 1);
     next = batch.cursor();
     clipHud(next, 0, 0, width, height);
 }
@@ -623,6 +676,8 @@ unsigned writeBlendState(uint32_t*& next, unsigned char* shared, unsigned slot, 
     words[0] = 0;
     words[1] = (1u << 31) | (src << 26) | (dst << 21) | (fn << 18) | (1u << 3);
     words[2] = 3;
+    std::copy_n(words + 1, 2, words + 3);
+    std::copy_n(words + 1, 2, words + 5);
     emitTextureInvalidate(next);
     return offset;
 }

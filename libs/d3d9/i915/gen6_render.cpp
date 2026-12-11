@@ -27,7 +27,7 @@ constexpr unsigned samplerStates = 3072;
 constexpr unsigned samplerStride = 32;
 constexpr unsigned samplerCount = 16;
 static_assert(firstSlot + slotStride * maxFrameSlots <= blendState);
-static_assert(samplerStates + samplerCount * samplerStride <= vertexOffset - stateOffset);
+static_assert(samplerStates + samplerCount * samplerStride <= legacyVertexOffset - stateOffset);
 
 constexpr uint32_t depthFlush = 1u << 0;
 constexpr uint32_t scoreboardStall = 1u << 1;
@@ -96,7 +96,7 @@ void writeSurface(uint32_t* surface, uint64_t address, unsigned width,
 
 /** Fills the blend, depth, viewport, shader and sampler state used by all slots. */
 void writePipelineState(unsigned char* mapping) {
-    std::memset(mapping + stateOffset, 0, vertexOffset - stateOffset);
+    std::memset(mapping + stateOffset, 0, legacyVertexOffset - stateOffset);
     state(mapping, blendState)[1] = 3; // Clamp RGBA to the UNORM attachment.
     state(mapping, maskedBlendState)[1] = 3 | (0xfu << 24);
     constexpr uint32_t testAndWrite = (1u << 31) | (1u << 26);
@@ -201,8 +201,8 @@ uint32_t* Gen6Encoder::prepareFrame(unsigned char* mapping, unsigned char* share
     auto* next = reinterpret_cast<uint32_t*>(mapping + frameBatchOffset);
     emit(next, 0x7a000003, 5, {vertexInvalidate}); // A retired slot may have new CPU vertices.
     emit(next, 0x78011002, 4, {0, 0, offset + bindingTable});
-    const auto vertex = static_cast<uint32_t>(address + vertexOffset);
-    constexpr uint32_t vertexBytes = vertexCapacity * sizeof(RenderVertex);
+    const auto vertex = static_cast<uint32_t>(address + legacyVertexOffset);
+    constexpr uint32_t vertexBytes = legacyVertexCapacity * sizeof(RenderVertex);
     emit(next, 0x78080003, 5, {sizeof(RenderVertex), vertex, vertex + vertexBytes - 1});
     return next;
 }
