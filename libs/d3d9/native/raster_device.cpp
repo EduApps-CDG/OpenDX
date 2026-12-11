@@ -165,7 +165,7 @@ class RasterDevice final : public D3D9DeviceBackend {
         return D3D_OK;
     }
 
-    /** Records a bounded clear for the host-compiled i915 software rasterizer. */
+    /** Records a bounded clear for the host-compiled software rasterizer. */
     public:HRESULT clearViewport(DWORD flags, D3DCOLOR color, float depth, const D3DVIEWPORT9& region) override {
         // The bundled GPU shaders do not decode the bounded-clear operation.
         if (queue->gpuAccelerated()) return E_NOTIMPL;
@@ -387,17 +387,22 @@ HRESULT createRasterDevice(const char* driver, RasterQueue* queue, int adapterFd
     // The native factory only implements a windowed HAL device.
     if (!window || type != D3DDEVTYPE_HAL) return D3DERR_INVALIDCALL;
     try {
-        std::unique_ptr<char, decltype(&std::free)> node(drmGetRenderDeviceNameFromFd(adapterFd), std::free);
-        // A fresh render descriptor provides its own private VM and context on Nouveau.
-        if (!node) return D3DERR_NOTAVAILABLE;
         auto device = std::make_unique<IDirect3DDevice9>();
-        const int fd = open(node.get(), O_RDWR | O_CLOEXEC);
-        // Borrow the same DRM adapter and give its new descriptor to the device.
-        if (fd < 0) return D3DERR_NOTAVAILABLE;
+        int fd = -1;
+        // GPU queues use a fresh render descriptor for their own VM and context.
+        if (transport->gpuAccelerated()) {
+            std::unique_ptr<char, decltype(&std::free)> node(drmGetRenderDeviceNameFromFd(adapterFd), std::free);
+            if (!node) return D3DERR_NOTAVAILABLE;
+            fd = open(node.get(), O_RDWR | O_CLOEXEC);
+            if (fd < 0) return D3DERR_NOTAVAILABLE;
+        } else {
+            // Retain the selected adapter for diagnostics even when it has no render node.
+            fd = fcntl(adapterFd, F_DUPFD_CLOEXEC, 0);
+        }
         std::unique_ptr<RasterDevice> backend(new (std::nothrow) RasterDevice(driver, fd, std::move(transport)));
         // A failed allocation must release the descriptor before it can be transferred.
         if (!backend) {
-            close(fd);
+            if (fd >= 0) close(fd);
             return E_OUTOFMEMORY;
         }
         const auto result = backend->initialize(window, *parameters);

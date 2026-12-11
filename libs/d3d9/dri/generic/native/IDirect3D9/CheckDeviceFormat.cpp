@@ -10,7 +10,7 @@ HRESULT WINAPI IDirect3D9::CheckDeviceFormat(UINT adapter, D3DDEVTYPE type, D3DF
     if (adapter >= inventory.count || type != D3DDEVTYPE_HAL) return D3DERR_INVALIDCALL;
     const auto adapterBit = std::uint64_t{1} << adapter;
     const bool accelerated = inventory.acceleratedAdapters & adapterBit;
-    // Nonaccelerated profiles are present only for the i915 software renderer.
+    // A baseline software profile can expose formats without hardware acceleration.
     if (!accelerated && !inventory.profiles[adapter].DeviceType) return D3DERR_NOTAVAILABLE;
     return odx_d3d9_check_device_format(display, usage, resource, format, accelerated,
                                         (inventory.renderTargetAdapters & adapterBit) != 0);

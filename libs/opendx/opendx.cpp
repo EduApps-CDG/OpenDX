@@ -234,24 +234,27 @@ export int OpenDX::getReturnCode() {
 }
 
 /** Opens a KMS adapter or a render-only adapter and transfers the resources to the caller. */
-static OpenDX_Device openGraphicsDevice(const std::string& path) {
+static OpenDX_Device openGraphicsDevice(const std::string& path, bool requireKms = false) {
     int fd = open(path.c_str(), O_RDWR | O_CLOEXEC);
     if (fd < 0) {
         return {-1, {}, nullptr};
     }
 
-    if (drmGetNodeTypeFromFd(fd) == DRM_NODE_RENDER) {
-        drmVersionPtr version = drmGetVersion(fd);
-        const auto driver = version ? std::string_view(version->name, version->name_len) : std::string_view{};
-        const bool native = driver == "xe" || driver == "i915";
-        if (version) {
-            drmFreeVersion(version);
+    const int nodeType = drmGetNodeTypeFromFd(fd);
+    // Preserve KMS resources when the primary node exposes a display.
+    if (nodeType == DRM_NODE_PRIMARY) {
+        if (drmModeRes* resources = drmModeGetResources(fd)) {
+            return {fd, path, resources};
         }
-        if (native) {
-            return {fd, path, nullptr};
-        }
-    } else if (drmModeRes* resources = drmModeGetResources(fd)) {
-        return {fd, path, resources};
+    }
+    // A windowed raster adapter can use compositor presentation without KMS.
+    drmVersionPtr version = drmGetVersion(fd);
+    const auto driver = version ? std::string_view(version->name, version->name_len) : std::string_view{};
+    const bool native = !requireKms && ((nodeType == DRM_NODE_RENDER && (driver == "xe" || driver == "i915")) ||
+        ((nodeType == DRM_NODE_PRIMARY || nodeType == DRM_NODE_RENDER) && odx::d3d9::windowedRasterDriver(driver)));
+    if (version) drmFreeVersion(version);
+    if (native) {
+        return {fd, path, nullptr};
     }
 
     close(fd);
@@ -267,7 +270,7 @@ static OpenDX_Device openPreferredGraphics(drmDevicePtr const* devices, int coun
             const auto* adapter = devices[i];
             // Some adapters expose only one of the two node types.
             if (!(adapter->available_nodes & (1 << type))) continue;
-            auto device = openGraphicsDevice(adapter->nodes[type]);
+            auto device = openGraphicsDevice(adapter->nodes[type], type == DRM_NODE_PRIMARY);
             // Transfer the descriptor to the caller instead of reopening it.
             if (device.fd >= 0) return device;
         }
@@ -355,13 +358,24 @@ void OpenDX::initializeD3D9Caps() {
     auto& inventory = odx::d3d9::factoryCaps;
     std::uint64_t acceleratedAdapters = 0;
     std::uint64_t renderTargetAdapters = 0;
+    std::uint64_t windowedRasterAdapters = 0;
     // Keep capability ordinals identical to the descriptors used by CreateDevice.
     for (int ordinal = 0; ordinal < device_count; ++ordinal) {
         auto& caps = inventory.profiles[ordinal];
         caps.DeviceType = {};
         odx::gpu::Adapter adapter{};
-        // Only the supported Intel renderers have a native factory profile.
-        if (!odx::gpu::detectIntelAdapter(devices[ordinal].fd, adapter)) continue;
+        // Windowed raster features are available before an optional GPU queue passes its startup probe.
+        if (!odx::gpu::detectIntelAdapter(devices[ordinal].fd, adapter)) {
+            drmVersionPtr version = drmGetVersion(devices[ordinal].fd);
+            const bool windowedRaster =
+                version && odx::d3d9::windowedRasterDriver({version->name, version->name_len});
+            if (version) drmFreeVersion(version);
+            if (windowedRaster) {
+                windowedRasterAdapters |= std::uint64_t{1} << ordinal;
+                odx::d3d9::writeCapabilities(CapabilityProfile::software, ordinal, D3DDEVTYPE_HAL, caps);
+            }
+            continue;
+        }
         const bool hasEncoder = adapter.encoder != odx::gpu::Encoder::cpu;
         // The Xe copy-only path does not expose a fixed-function rendering profile.
         if (!hasEncoder && adapter.driver != odx::gpu::Driver::i915) continue;
@@ -375,6 +389,7 @@ void OpenDX::initializeD3D9Caps() {
     }
     inventory.acceleratedAdapters = acceleratedAdapters;
     inventory.renderTargetAdapters = renderTargetAdapters;
+    inventory.windowedRasterAdapters = windowedRasterAdapters;
     inventory.count = static_cast<UINT>(device_count);
     observeDisplayModes();
 #endif

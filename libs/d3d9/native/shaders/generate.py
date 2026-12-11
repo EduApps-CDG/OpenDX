@@ -56,7 +56,7 @@ def main():
         folder = Path(temporary)
         amd, ptx, cuda = (folder / name for name in ("raster.o", "raster.ptx", "raster.cubin"))
         common = ["-O2", "-ffp-contract=off", "-ffreestanding", source / "raster.c"]
-        subprocess.run([args.clang, "-target", "amdgcn-amd-amdhsa", "-mcpu=gfx1032",
+        subprocess.run([args.clang, "-target", "amdgcn-amd-amdhsa", "-mcpu=gfx10-3-generic",
                         "-mno-wavefrontsize64", "-nogpulib", "-c", *common, "-o", amd], check=True)
         subprocess.run([args.clang, "-x", "cuda", "--cuda-device-only", "--cuda-gpu-arch=sm_75",
                         "-Xclang", "-target-feature", "-Xclang", "+ptx63", "-nocudainc", "-nocudalib",
@@ -97,10 +97,10 @@ def main():
                 raise ValueError("Turing shader unexpectedly uses local memory")
         if not 1 <= cuda_regs <= 255:
             raise ValueError("missing Turing register count")
-        emit(source / "gfx1032.hpp", amd_code, [
-            f"inline constexpr uint32_t gfx1032Rsrc1 = 0x{rsrc1:08x};",
-            f"inline constexpr uint32_t gfx1032Rsrc2 = 0x{rsrc2:08x};",
-            f"inline constexpr uint32_t gfx1032Rsrc3 = 0x{rsrc3:08x};",
+        emit(source / "gfx103.hpp", amd_code, [
+            f"inline constexpr uint32_t gfx103Rsrc1 = 0x{rsrc1:08x};",
+            f"inline constexpr uint32_t gfx103Rsrc2 = 0x{rsrc2:08x};",
+            f"inline constexpr uint32_t gfx103Rsrc3 = 0x{rsrc3:08x};",
         ])
         emit(source / "sm75.hpp", cuda_code, [
             f"inline constexpr unsigned sm75Registers = {cuda_regs};",

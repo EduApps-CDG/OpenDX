@@ -3,10 +3,20 @@
 #include "render_caps.h"
 #include <atomic>
 #include <cstring>
+#include <string_view>
 
 namespace odx::d3d9 {
 
 enum class CapabilityProfile : std::uint8_t { copy, software, hardware };
+
+/** Returns the stable driver name for adapters with the baseline windowed raster path. */
+inline const char* windowedRasterDriver(std::string_view driver) {
+    constexpr const char* drivers[] = {"amdgpu", "radeon", "nouveau", "nvidia-drm"};
+    for (const char* name : drivers) {
+        if (driver == name) return name;
+    }
+    return nullptr;
+}
 
 inline constexpr int maxEnumeratedDrmAdapters = 32;
 inline constexpr std::uint64_t uncachedDisplayMode = UINT64_MAX;
@@ -16,6 +26,7 @@ struct alignas(64) FactoryCapsInventory {
     UINT count = 0;
     std::uint64_t acceleratedAdapters = 0;
     std::uint64_t renderTargetAdapters = 0;
+    std::uint64_t windowedRasterAdapters = 0;
     // The configured adapter can be outside the enumerated set.
     D3DCAPS9 profiles[maxEnumeratedDrmAdapters + 1]{};
     // Publish display changes atomically to callers on other threads.

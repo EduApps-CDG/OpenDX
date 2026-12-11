@@ -2,6 +2,9 @@
 #include <config.hpp>
 #include "../../../../device_backend.hpp"
 #include "../../../../native/capabilities.hpp"
+#ifndef OPENDX_WINE
+#include "../../../../native/raster_device.hpp"
+#endif
 #ifdef OPENDX_NATIVE_DRI
 #include "../../../dispatch.hpp"
 #endif
@@ -17,10 +20,7 @@ namespace odx::dri::d3d9 {
 
 /** Selects the internal table without relaxing the native factory's chipset checks. */
 static Generation identify(std::string_view driver, int fd) {
-    // The existing AMD and Nouveau factories accept only Navi 23 and TU106.
-    if (driver == "amdgpu") return {"amdgpu", "RDNA2"};
-    if (driver == "nouveau") return {"nouveau", "Turing"};
-    // Legacy backends reuse the common runtime methods.
+    // Windowed raster backends use the shared runtime table.
     if (driver != "xe" && driver != "i915") return {};
     drmDevicePtr device = nullptr;
     unsigned ip = 0;
@@ -43,15 +43,15 @@ namespace {
 using CreateNative = HRESULT (*)(int, D3DDEVTYPE, HWND, DWORD, D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
 
 /** Loads a native factory and retains the module for the devices it creates. */
-CreateNative loadNativeFactory(const char* library, const char* symbol) {
+CreateNative loadNativeFactory(const char* library, const char* symbol, bool required = true) {
     void* module = dlopen(library, RTLD_NOW | RTLD_LOCAL);
     if (!module) {
-        std::cerr << "ODX ERROR: " << dlerror() << std::endl;
+        if (required) std::cerr << "ODX ERROR: " << dlerror() << std::endl;
         return nullptr;
     }
     auto create = reinterpret_cast<CreateNative>(dlsym(module, symbol));
     if (!create) {
-        std::cerr << "ODX ERROR: " << dlerror() << std::endl;
+        if (required) std::cerr << "ODX ERROR: " << dlerror() << std::endl;
         dlclose(module);
     }
     return create;
@@ -74,17 +74,28 @@ CreateNative loadNativeFactory(const char* library, const char* symbol) {
         return create ? create(fd, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters,
                                ppReturnedDeviceInterface) : E_FAIL;
     }
-    // The new native backends use the same factory contract as Intel.
-    if (driver == "amdgpu") {
-        static const auto create = loadNativeFactory("libd3d9_amdgpu.so", "odx_create_amdgpu_device");
-        return create ? create(fd, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters,
-                               ppReturnedDeviceInterface) : D3DERR_NOTAVAILABLE;
-    }
-    // Nouveau and the proprietary driver have different DRM interfaces.
-    if (driver == "nouveau") {
-        static const auto create = loadNativeFactory("libd3d9_nouveau.so", "odx_create_nouveau_device");
-        return create ? create(fd, DeviceType, hFocusWindow, BehaviorFlags, pPresentationParameters,
-                               ppReturnedDeviceInterface) : D3DERR_NOTAVAILABLE;
+    // Probe optional GPU queues before opening the baseline rasterizer on the same adapter.
+    if (const auto* name = odx::d3d9::windowedRasterDriver(driver)) {
+        CreateNative create = nullptr;
+        // Each DRM command stream is specific to its kernel driver.
+        if (driver == "amdgpu") {
+            static const auto amdgpu = loadNativeFactory("libd3d9_amdgpu.so", "odx_create_amdgpu_device", false);
+            create = amdgpu;
+        } else if (driver == "nouveau") {
+            static const auto nouveau = loadNativeFactory("libd3d9_nouveau.so", "odx_create_nouveau_device", false);
+            create = nouveau;
+        }
+        const auto result = create ? create(fd, DeviceType, hFocusWindow, BehaviorFlags,
+                                            pPresentationParameters, ppReturnedDeviceInterface)
+                                   : D3DERR_NOTAVAILABLE;
+#ifndef OPENDX_WINE
+        // A missing module or an unusable native queue leaves the software path available.
+        if (result == D3DERR_NOTAVAILABLE || result == E_OUTOFMEMORY) {
+            return d3d9_native::createSoftwareRasterDevice(name, fd, DeviceType, hFocusWindow,
+                BehaviorFlags, pPresentationParameters, ppReturnedDeviceInterface);
+        }
+#endif
+        return result;
     }
 
     if (hFocusWindow != nullptr) {

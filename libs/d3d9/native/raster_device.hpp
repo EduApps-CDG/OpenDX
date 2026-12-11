@@ -47,4 +47,9 @@ HRESULT createRasterDevice(const char* driver, RasterQueue* queue, int adapterFd
                            HWND focusWindow, DWORD behavior, D3DPRESENT_PARAMETERS* parameters,
                            IDirect3DDevice9** output);
 
+/** Creates a windowed software rasterizer without requiring a DRM render node. */
+HRESULT createSoftwareRasterDevice(const char* driver, int adapterFd, D3DDEVTYPE type, HWND focusWindow,
+                                   DWORD behavior, D3DPRESENT_PARAMETERS* parameters,
+                                   IDirect3DDevice9** output);
+
 } // namespace d3d9_native

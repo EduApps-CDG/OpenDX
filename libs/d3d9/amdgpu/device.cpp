@@ -1,6 +1,6 @@
 #include "../native/raster_device.hpp"
 #include "../native/queue_probe.hpp"
-#include "../native/shaders/gfx1032.hpp"
+#include "../native/shaders/gfx103.hpp"
 
 #include <amdgpu.h>
 #include <amdgpu_drm.h>
@@ -8,7 +8,6 @@
 #include <array>
 #include <bit>
 #include <cerrno>
-#include <cstdio>
 #include <cstring>
 #include <initializer_list>
 #include <unistd.h>
@@ -17,7 +16,6 @@ namespace {
 
 using namespace d3d9_native;
 
-constexpr uint32_t navi23 = 0x73ff;
 constexpr uint32_t setShReg = 0x76;
 constexpr uint32_t dispatchDirect = 0x15;
 constexpr uint32_t nop = 0xffff1000u;
@@ -28,6 +26,23 @@ bool check(const char* operation, int result) {
     // libdrm_amdgpu returns zero on success and a negative errno on failure.
     if (result) d3d9ProbeFailure("amdgpu", operation, result < 0 ? -result : result);
     return result == 0;
+}
+
+/** Checks whether the GFX ring can execute the bundled generic RDNA2 shader and PM4 stream. */
+bool supportsGfx103(const drm_amdgpu_info_hw_ip& gfx, const amdgpu_gpu_info& info) {
+    // The discovery field identifies the silicon IP, independent of the kernel block version.
+    if (gfx.ip_discovery_version) {
+        const auto version = gfx.ip_discovery_version;
+        return (version >> 8) == 0x0a03 && (version & 0xff) <= 6;
+    }
+    // Older kernels can expose the actual minor or the shared gfx_v10_0 block version.
+    if (gfx.hw_ip_version_major != 10 || gfx.hw_ip_version_minor != 0) {
+        return gfx.hw_ip_version_major == 10 && gfx.hw_ip_version_minor == 3;
+    }
+    // AMDGPU's NV family starts RDNA2 at Sienna Cichlid (0x28); 0xff means unknown.
+    return (info.family_id == AMDGPU_FAMILY_NV && info.chip_external_rev >= 0x28 &&
+            info.chip_external_rev < 0xff) ||
+           info.family_id == AMDGPU_FAMILY_VGH || info.family_id == AMDGPU_FAMILY_YC;
 }
 
 class AmdBuffer final : public RasterBuffer {
@@ -70,8 +85,8 @@ class AmdBuffer final : public RasterBuffer {
         bound = true;
         // Reuse the one-object residency list until Reset replaces the BO.
         if (!check("raster BO list", amdgpu_bo_list_create(device, 1, &handle, nullptr, &list))) return false;
-        static_assert(sizeof(gfx1032) <= rasterCommandsOffset - rasterCodeOffset);
-        std::memcpy(data + rasterCodeOffset, gfx1032, sizeof(gfx1032));
+        static_assert(sizeof(gfx103) <= rasterCommandsOffset - rasterCodeOffset);
+        std::memcpy(data + rasterCodeOffset, gfx103, sizeof(gfx103));
         return true;
     }
 
@@ -119,34 +134,19 @@ class AmdRasterQueue final : public RasterQueue {
         if (device) amdgpu_device_deinitialize(device);
     }
 
-    /** Verifies the Navi 23 target and opens a GFX graphics context for compute packets. */
+    /** Opens a GFX context when the detected IP can execute the RDNA2 compute packets. */
     public:bool initialize(int fd) override {
         uint32_t major = 0, minor = 0;
         // The queue submits PM4 through libdrm's amdgpu CS ioctl wrapper.
         if (!check("device initialization", amdgpu_device_initialize(fd, &major, &minor, &device))) return false;
         amdgpu_gpu_info info{};
+        // GPU information supplies the CU topology and the legacy ASIC revision.
         if (!check("device identity", amdgpu_query_gpu_info(device, &info))) return false;
-        // The PCI ID identifies the ASIC required by the gfx1032 shader.
-        if (info.asic_id != navi23) {
-            std::fprintf(stderr, "amdgpu: unsupported PCI device 1002:%04x (expected Navi 23 1002:%04x)\n",
-                         info.asic_id, navi23);
-            return false;
-        }
-
         drm_amdgpu_info_hw_ip gfx{};
+        // Query the graphics ring used by the raw command stream.
         if (!check("GFX IP query", amdgpu_query_hw_ip_info(device, AMDGPU_HW_IP_GFX, 0, &gfx))) return false;
-        // AMDGPU_INFO_HW_IP_INFO can report the kernel's gfx_v10_0 block version for Navi 23.
-        if (gfx.hw_ip_version_major != 10 ||
-            (gfx.hw_ip_version_minor != 0 && gfx.hw_ip_version_minor != 3)) {
-            std::fprintf(stderr, "amdgpu: unexpected GFX IP version %u.%u for Navi 23\n",
-                         gfx.hw_ip_version_major, gfx.hw_ip_version_minor);
-            return false;
-        }
-        // A compatible chip still needs a graphics ring available to userspace.
-        if (!gfx.available_rings) {
-            d3d9ProbeFailure("amdgpu", "Navi 23 graphics queue unavailable", ENODEV);
-            return false;
-        }
+        // Adapters without a compatible graphics ring use the shared software path.
+        if (!supportsGfx103(gfx, info) || !gfx.available_rings) return false;
         const long page = sysconf(_SC_PAGESIZE);
         // Reserve enough IB space for the fixed register sequence and alignment padding.
         if (page <= 0 || !gfx.ib_size_alignment || gfx.ib_size_alignment % 4 ||
@@ -185,11 +185,11 @@ class AmdRasterQueue final : public RasterQueue {
         // Set COMPUTE_NUM_THREAD_X/Y/Z, then COMPUTE_PGM_LO/HI and compiler resource limits.
         pm4.packet(setShReg, {(0xb81c - 0xb000) / 4, rasterLocalX, rasterLocalY, 1});
         pm4.packet(setShReg, {(0xb830 - 0xb000) / 4, uint32_t(code), uint32_t(code >> 32)});
-        pm4.packet(setShReg, {(0xb848 - 0xb000) / 4, gfx1032Rsrc1, gfx1032Rsrc2});
+        pm4.packet(setShReg, {(0xb848 - 0xb000) / 4, gfx103Rsrc1, gfx103Rsrc2});
         // Resource limits, shader engines 0–3 and zero scratch ring size.
         pm4.packet(setShReg, {(0xb854 - 0xb000) / 4, 0, cuMasks[0], cuMasks[1], 0, cuMasks[2], cuMasks[3]});
         pm4.packet(setShReg, {(0xb890 - 0xb000) / 4, 0, 0, 0, 0}); // COMPUTE_USER_ACCUM_0–3
-        pm4.sh(0xb8a0, gfx1032Rsrc3); // COMPUTE_PGM_RSRC3
+        pm4.sh(0xb8a0, gfx103Rsrc3); // COMPUTE_PGM_RSRC3
 
         // The HSA descriptor reserves four private-segment SGPRs ahead of the kernarg pointer.
         pm4.packet(setShReg, {(0xb900 - 0xb000) / 4, 0, 0, 0, 0, uint32_t(argsVa), uint32_t(argsVa >> 32)});
@@ -231,7 +231,7 @@ class AmdRasterQueue final : public RasterQueue {
 
 } // namespace
 
-/** Creates the experimental Navi 23 D3D9 device for an AMD DRM adapter. */
+/** Creates an experimental hardware D3D9 device for a compatible AMD graphics queue. */
 extern "C" HRESULT odx_create_amdgpu_device(int fd, D3DDEVTYPE type, HWND window, DWORD behavior,
                                             D3DPRESENT_PARAMETERS* pp, IDirect3DDevice9** output) {
     return createRasterDevice("amdgpu", new (std::nothrow) AmdRasterQueue(), fd, type, window, behavior, pp, output);

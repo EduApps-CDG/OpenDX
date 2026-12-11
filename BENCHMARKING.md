@@ -115,7 +115,7 @@ Run again with `OPENDX_SAMPLE_SCENE=order` and `damage`. Look for one triangle i
 
 #### Test the experimental AMD and NVIDIA backends
 
-This path targets the RX 6600 (Navi 23, `1002:73ff`, `amdgpu`) and RTX 2060 (TU106, chipset `0x166`, `nouveau`). Building requires libdrm's AMD development package for `amdgpu` or Linux UAPI headers with Nouveau `VM_BIND` and `EXEC` for `nouveau`. The machine code is included in the build. Select the matching render node from the inventory above.
+Native AMD compute selects compatible RDNA2 graphics queues (GFX 10.3.0–10.3.6), including the RX 6600. Native NVIDIA compute requires Nouveau to expose the Turing compute class, including on the RTX 2060. The cube uses software rasterization when a compatible GPU queue is unavailable on `amdgpu` or `nouveau`, and on adapters using `radeon` or `nvidia-drm`. GPU builds require libdrm's AMD development package for `amdgpu` or Linux UAPI headers with Nouveau `VM_BIND` and `EXEC` for `nouveau`. Select the matching render node from the inventory above.
 
 ```sh
 cmake --build build --target d3d9cube
@@ -129,7 +129,7 @@ journalctl -k --since "$start" > d3d9cube-kernel.log
 
 Run the cube in a graphical session on the target GPU. The native device first verifies that its shader can write both color and depth and that the host can read both results after the fence.
 
-Check the six textured faces during rotation, resizing, and restoration. Compare screenshots from `OPENDX_CUBE_POSE=forward` and `OPENDX_CUBE_POSE=reverse`; the visible surfaces should match. Include the cube and kernel logs, screenshots, and `uname -r`. The backends use compute shaders for rasterization, bilinear sampling and D24X8 depth and wait for a DRM fence before copying a frame to GTK. Physical acceptance and performance measurements are pending.
+Check the six textured faces during rotation, resizing, and restoration. Compare screenshots from `OPENDX_CUBE_POSE=forward` and `OPENDX_CUBE_POSE=reverse`; the visible surfaces should match. Include the cube and kernel logs, screenshots, and `uname -r`. GPU rendering waits for a DRM fence before copying a frame to GTK. A log reporting the software rasterizer confirms the CPU path. Count a run toward native GPU acceptance only when the log reports completed GPU submissions and the kernel records no new GPU faults. Physical acceptance and performance measurements are pending.
 
 ### Measure OpenDX and Wine (DXVK)
 

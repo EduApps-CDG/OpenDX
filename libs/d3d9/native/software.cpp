@@ -1,15 +1,13 @@
-#include "software.hpp"
-#include "../native/raster_device.hpp"
-#define OPENDX_I915_SOFTWARE_RASTER
-#include "../native/shaders/raster.c"
-#undef OPENDX_I915_SOFTWARE_RASTER
+#include "raster_device.hpp"
+#define OPENDX_SOFTWARE_RASTER
+#include "shaders/raster.c"
+#undef OPENDX_SOFTWARE_RASTER
 
 #include <algorithm>
 #include <new>
 
+namespace d3d9_native {
 namespace {
-
-using namespace d3d9_native;
 
 class SoftwareBuffer final : public RasterBuffer {
     /** Owns coherent CPU attachments and recorded commands for one swap chain. */
@@ -21,7 +19,7 @@ class SoftwareBuffer final : public RasterBuffer {
 };
 
 class SoftwareQueue final : public RasterQueue {
-    /** The factory has already opened the selected i915 render node. */
+    /** Initializes host rendering without a DRM submission context. */
     public:bool initialize(int) override { return true; }
 
     /** Reports that this path does not submit commands to the GPU. */
@@ -50,9 +48,12 @@ class SoftwareQueue final : public RasterQueue {
 
 } // namespace
 
-/** Opens the same GTK presentation path with the software rasterizer on older i915 adapters. */
-HRESULT createI915SoftwareDevice(int fd, D3DDEVTYPE type, HWND window, DWORD behavior,
-                                D3DPRESENT_PARAMETERS* parameters, IDirect3DDevice9** output) {
-    return createRasterDevice("i915", new (std::nothrow) SoftwareQueue(), fd, type, window,
+/** Opens the windowed D3D9 rasterizer using host memory and the shared GTK presenter. */
+HRESULT createSoftwareRasterDevice(const char* driver, int fd, D3DDEVTYPE type, HWND window,
+                                   DWORD behavior, D3DPRESENT_PARAMETERS* parameters,
+                                   IDirect3DDevice9** output) {
+    return createRasterDevice(driver, new (std::nothrow) SoftwareQueue(), fd, type, window,
                               behavior, parameters, output);
 }
+
+} // namespace d3d9_native

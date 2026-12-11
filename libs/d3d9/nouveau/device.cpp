@@ -15,7 +15,6 @@ namespace {
 
 using namespace d3d9_native;
 
-constexpr uint64_t tu106 = 0x166;
 constexpr uint64_t kernelReservation = 1ull << 39;
 constexpr uint64_t firstVa = 1ull << 32;
 constexpr size_t pageSize = 65536;
@@ -129,7 +128,7 @@ void qmdField(uint32_t* qmd, unsigned bit, uint32_t value) {
     qmd[bit / 32] |= value << (bit % 32);
 }
 
-/** Records the TU106 QMD v2.2 compute descriptor for a scratch-free shader. */
+/** Records the Turing QMD v2.2 compute descriptor for a scratch-free shader. */
 void prepareDescriptor(RasterBuffer& buffer, unsigned x, unsigned y) {
     auto* qmd = reinterpret_cast<uint32_t*>(buffer.data + rasterDescriptorOffset);
     std::memset(qmd, 0, 256);
@@ -170,17 +169,9 @@ class NouveauRasterQueue final : public RasterQueue {
         if (sync) drmSyncobjDestroy(fd, sync);
     }
 
-    /** Opens a private VM and creates the TU106 compute object using Nouveau ioctls. */
+    /** Opens a private VM and asks Nouveau for a compatible Turing compute object. */
     public:bool initialize(int renderFd) override {
         fd = renderFd;
-        drm_nouveau_getparam chipset{NOUVEAU_GETPARAM_CHIPSET_ID, 0};
-        // Restrict the shader and QMD to the RTX 2060's TU106 architecture.
-        if (drmIoctl(fd, DRM_IOCTL_NOUVEAU_GETPARAM, &chipset)) return report("chipset query");
-        // Other NVIDIA GPU classes need a separate shader and dispatch definition.
-        if (chipset.value != tu106) {
-            errno = ENODEV;
-            return report("TU106 compute queue unavailable");
-        }
         drm_nouveau_getparam limit{NOUVEAU_GETPARAM_EXEC_PUSH_MAX, 0};
         // This backend depends on kernel GPUVM and EXEC support.
         if (drmIoctl(fd, DRM_IOCTL_NOUVEAU_GETPARAM, &limit)) return report("EXEC support query");
@@ -195,13 +186,13 @@ class NouveauRasterQueue final : public RasterQueue {
         drm_nouveau_channel_alloc allocation{};
         allocation.fb_ctxdma_handle = std::numeric_limits<uint32_t>::max();
         allocation.tt_ctxdma_handle = NOUVEAU_FIFO_ENGINE_GR;
-        // The TU106 compute class executes on the GR engine.
+        // The Turing compute class executes on the GR engine.
         if (drmIoctl(fd, DRM_IOCTL_NOUVEAU_CHANNEL_ALLOC, &allocation)) return report("CHANNEL_ALLOC");
         channel = allocation.channel;
         NvifNew object{};
         object.token = channel;
         const int result = drmCommandWrite(fd, DRM_NOUVEAU_NVIF, &object, sizeof(object));
-        // Explicitly allocate the compute object the push stream binds.
+        // A driver without this class cannot execute the bundled shader and push stream.
         if (result) {
             d3d9ProbeFailure("nouveau", "compute object allocation", -result);
             return false;
@@ -292,7 +283,7 @@ class NouveauRasterQueue final : public RasterQueue {
 
 } // namespace
 
-/** Creates the experimental TU106 D3D9 device for a Nouveau DRM adapter. */
+/** Creates an experimental hardware D3D9 device when Nouveau exposes Turing compute. */
 extern "C" HRESULT odx_create_nouveau_device(int fd, D3DDEVTYPE type, HWND window, DWORD behavior,
                                              D3DPRESENT_PARAMETERS* pp, IDirect3DDevice9** output) {
     return createRasterDevice("nouveau", new (std::nothrow) NouveauRasterQueue(), fd, type, window,

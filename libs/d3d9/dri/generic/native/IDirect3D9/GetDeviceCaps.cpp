@@ -3,7 +3,7 @@
 #include <config.hpp>
 
 #ifndef OPENDX_WINE
-/** Reports the available Intel renderer for one adapter in the native inventory. */
+/** Reports the available renderer profile for one adapter in the native inventory. */
 [[gnu::visibility("hidden")]] HRESULT WINAPI IDirect3D9::nativeGetDeviceCaps(
     UINT adapter, D3DDEVTYPE type, D3DCAPS9* caps) {
     // Reject a missing output without consulting the runtime.

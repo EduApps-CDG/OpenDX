@@ -67,8 +67,9 @@ install(TARGETS dsetup DESTINATION usr/lib)
 
 #libd3d9.so:
 file(GLOB D3D9_SOURCES RELATIVE ${CMAKE_SOURCE_DIR} "libs/d3d9/*.cpp")
-add_library(d3d9 SHARED ${D3D9_SOURCES})
-target_link_libraries(d3d9 ${LIBDRM_LIBRARIES} opendx opendx_sdk)
+add_library(d3d9 SHARED ${D3D9_SOURCES}
+    libs/d3d9/native/raster_device.cpp libs/d3d9/native/queue_probe.cpp libs/d3d9/native/software.cpp)
+target_link_libraries(d3d9 ${LIBDRM_LIBRARIES} ${GTK4_LIBRARIES} opendx opendx_sdk)
 target_include_directories(d3d9 PRIVATE ${GTK4_INCLUDE_DIRS})
 opendx_add_dri(d3d9 "${CMAKE_CURRENT_SOURCE_DIR}/libs/d3d9")
 install(TARGETS d3d9 DESTINATION usr/lib)
@@ -81,8 +82,7 @@ check_include_file_cxx(i915_drm.h OPENDX_HAS_LIBDRM_I915_HEADER)
 unset(CMAKE_REQUIRED_INCLUDES)
 if(OPENDX_HAS_I915_DRM_HEADER OR OPENDX_HAS_LIBDRM_I915_HEADER)
     add_library(d3d9_i915 SHARED libs/d3d9/i915/idirect3ddevice9.cpp
-        libs/d3d9/i915/gen6_render.cpp libs/d3d9/i915/software.cpp
-        libs/d3d9/intel/render.cpp libs/d3d9/native/raster_device.cpp libs/d3d9/native/queue_probe.cpp)
+        libs/d3d9/i915/gen6_render.cpp libs/d3d9/intel/render.cpp)
     target_link_libraries(d3d9_i915 PRIVATE ${LIBDRM_LIBRARIES} ${GTK4_LIBRARIES} d3d9 opendx_sdk)
     install(TARGETS d3d9_i915 DESTINATION usr/lib)
 else()
@@ -143,8 +143,7 @@ install(FILES build/opendx/usr/share/applications/dxdiag.desktop
 
 # Build the native compute rasterizer modules against the runtime's device contract.
 function(opendx_add_raster_backend driver)
-    add_library(d3d9_${driver} SHARED libs/d3d9/${driver}/device.cpp
-        libs/d3d9/native/raster_device.cpp libs/d3d9/native/queue_probe.cpp)
+    add_library(d3d9_${driver} SHARED libs/d3d9/${driver}/device.cpp)
     target_link_libraries(d3d9_${driver} PRIVATE ${LIBDRM_LIBRARIES} ${GTK4_LIBRARIES} d3d9 opendx_sdk)
     install(TARGETS d3d9_${driver} DESTINATION usr/lib)
 endfunction()
