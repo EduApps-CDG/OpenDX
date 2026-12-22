@@ -30,7 +30,7 @@ Although the project is still in development and we have a long way to go, we ar
 Here's a list of what OpenDX does better than Windows:
 * dxdiag: Even on 11th gen Intel CPUs, dxdiag takes some time to open on Windows. On OpenDX, it opens instantly. Also, in the System tab, OpenDX shows the correct date and time, while Windows shows the date and time when dxdiag was opened (*lol*).
 
-### Direct3D 12 cube benchmark
+### Historical Direct3D 12 cube benchmark
 
 | OpenDX on Linux | Wine with VKD3D-Proton and DXVK |
 | --- | --- |
@@ -40,12 +40,15 @@ Fixed-pose captures of `d3d12cube` at 640 × 480 on Intel UHD Graphics 770. The 
 
 [D3D12Cube results](./tests/d3d12cube/README.md#benchmark-results) · [D3D9 sample results](./tests/d3d9cube/README.md#colored-square-sample-results) · [Benchmark tutorial](./BENCHMARKING.md)
 
-## OpenDX for Wine
+## OpenDX for Wine (experimental)
 
 Download the Wine ZIP from [Releases](https://github.com/EduApps-CDG/OpenDX/releases) and follow the [installation guide](./libs/wine/package/README.md).
 
-## [Join the OpenDX Community](https://github.com/EduApps-CDG/OpenDX/discussions)
-If you are interested in contributing to OpenDX or just want to stay up-to-date on the project, please join the community and share your toughts.
+After installation, launch the game as usual with `wine ./program.exe`. With
+Wine registered through `binfmt_misc`, you can also run `mangohud ./program.exe`.
+
+## [Join the OpenDX Community](https://discord.gg/QrAZPVQf8m)
+If you are interested in contributing to OpenDX or just want to stay up-to-date on the project, please join the Discord community and share your toughts.
 
 ## Give us a Star and Contribute
 If you like OpenDX, please give us a star on GitHub. This will help us to attract more users and contributors.
