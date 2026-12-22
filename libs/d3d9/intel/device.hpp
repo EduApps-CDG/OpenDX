@@ -287,9 +287,9 @@ template<class Transport, class Encoder = Gen12Encoder>
 class IntelSwapchain {
     /** Computes the pitches and non-overlapping VM ranges for the frame slots. */
     public:IntelSwapchain(int fd, const typename Transport::Adapter& adapter, unsigned width, unsigned height,
-                       FrameStats& stats, bool tiled, bool copyBackbuffer, D3DFORMAT depthFormat)
+                       FrameStats& stats, bool tiled, bool copyBackbuffer, D3DFORMAT depthFormat, bool queueCopies = false)
         : width(width), height(height), pitch(renderPitch(width, tiled)),
-          copyBackbuffer(copyBackbuffer), fd(fd), adapter(adapter), stats(stats), tiled(tiled),
+          copyBackbuffer(copyBackbuffer), queuesCopies(queueCopies), fd(fd), adapter(adapter), stats(stats), tiled(tiled),
           depthFormat(depthFormat), transport(fd) {
         const auto rows = tiled ? (height + tileHeight - 1) / tileHeight * tileHeight : height;
         const size_t pixels = size_t(pitch) * rows;
@@ -416,8 +416,8 @@ class IntelSwapchain {
         if (adapter.renderTriangles && imageSize + depthSize <= expandedQueueImageLimit) {
             count = tiled ? intel::maxFrameSlots : 4;
         }
-        // COPY keeps one application target and uses a separate snapshot for the HUD.
-        if (copyBackbuffer) count = canDrawHud() ? 2 : 1;
+        // Keep one persistent application target alongside the bounded snapshot pool.
+        if (copyBackbuffer) count = queuesCopies ? 4 : canDrawHud() ? 2 : 1;
         slots.resize(count);
         if (!transport.initialize(adapter)) {
             return false;
@@ -448,9 +448,11 @@ class IntelSwapchain {
                     slot.address + intel::batchSize, width, height, pitch, tiled);
             }
             // Only the COPY snapshot samples the application's persistent backbuffer.
-            if (copyBackbuffer && slots.size() == 2) {
-                intel::writeTextureSurface(first.commands, 1, first.address + intel::batchSize,
-                                           width, height, pitch, tiled, true);
+            if (copyBackbuffer) {
+                for (unsigned i = 1; i < slots.size(); ++i) {
+                    intel::writeTextureSurface(first.commands, i, first.address + intel::batchSize,
+                                               width, height, pitch, tiled, true);
+                }
             }
             if (!execute(first, first.address) || !wait(first, false)) {
                 return false;
@@ -849,11 +851,11 @@ class IntelSwapchain {
             }
         }
         // COPY keeps the original color target intact while the overlay decorates its snapshot.
-        if (copyBackbuffer && slots.size() == 2) {
+        if (copyBackbuffer && slots.size() > 1) {
             if (!recordCopySnapshot()) return D3DERR_DEVICELOST;
         }
         // A COPY swap chain without a snapshot must keep its application pixels untouched.
-        if (hud && (!copyBackbuffer || slots.size() == 2)) drawHud();
+        if (hud && (!copyBackbuffer || slots.size() > 1)) drawHud();
         // A failed atlas-bind wait must not replace a fence the slot still owns.
         if (current->fence >= 0 || !submit(*current, true)) {
             return D3DERR_DEVICELOST;
@@ -998,6 +1000,7 @@ class IntelSwapchain {
     public:const unsigned height;
     public:const unsigned pitch;
     public:const bool copyBackbuffer;
+    public:const bool queuesCopies;
 
     /** Allocates slot storage and exposes the image to the GTK presenter. */
     private:bool initializeSlot(FrameSlot& slot) {
@@ -1102,8 +1105,9 @@ class IntelSwapchain {
             return;
         }
 
-        // COPY reuses its same presentation image after GTK takes a snapshot.
-        const bool canLease = !copyBackbuffer && leased < slots.size() - 1;
+        // Keep a writable snapshot and the application's private backbuffer outside GTK's leases.
+        const bool canLease = (!copyBackbuffer || queuesCopies) &&
+            leased + 1 + unsigned(copyBackbuffer) < slots.size();
         GdkTexture* texture = makeTexture(*latest, requestedPicture, canLease, *enableDmabuf);
         gtk_picture_set_paintable(requestedPicture, GDK_PAINTABLE(texture));
         g_object_unref(texture);
@@ -1119,8 +1123,8 @@ class IntelSwapchain {
 
     /** Finds an unleased slot, waiting for the oldest fence only when writable storage is busy. */
     private:bool acquire() {
-        // The second COPY slot belongs exclusively to Present.
-        if (copyBackbuffer && slots.size() == 2) {
+        // COPY snapshots belong exclusively to Present.
+        if (copyBackbuffer && slots.size() > 1) {
             auto& backbuffer = slots.front();
             if (!wait(backbuffer, true)) return false;
             current = &backbuffer;
@@ -1163,14 +1167,25 @@ class IntelSwapchain {
 
     /** Copies the application image on the ordered render queue before adding the overlay. */
     private:bool recordCopySnapshot() {
-        auto& snapshot = slots.back();
+        auto& snapshotTarget = slots.back();
+        auto* available = &snapshotTarget;
+        // Choose the oldest snapshot outside GTK's ownership.
+        if (queuesCopies) {
+            available = nullptr;
+            for (auto slot = slots.begin() + 1; slot != slots.end(); ++slot) {
+                if (slot->image.use_count() == 1 && (!available || slot->submission < available->submission))
+                    available = &*slot;
+            }
+            if (!available) return false;
+        }
+        auto& snapshot = *available;
         // Retire the presentation slot before rewriting its batch and vertex storage.
         if (!wait(snapshot, true) || !submit(*current, false)) return false;
         current = &snapshot;
         snapshot.frame = 0;
         restartBatch(snapshot);
         // Restore the full drawing rectangle and make the previous pass visible to the sampler.
-        intel::bindColorImages(next, slots.front().commands, 1, 0, nullptr, nullptr, width, height);
+        intel::bindColorImages(next, slots.front().commands, &snapshot - slots.data(), 0, nullptr, nullptr, width, height);
         constexpr unsigned sampler = d3d9ClampU | d3d9ClampV;
         drawState(D3DCULL_NONE, false, false, true, true, sampler, false);
         const float right = static_cast<float>(width);
@@ -1863,9 +1878,9 @@ class IntelSwapchain {
     private:GdkTexture* makeTexture(FrameSlot& slot, GtkPicture* picture, bool lease,
                                     bool& dmaBufEnabled) {
         const uint64_t modifier = tiled ? I915_FORMAT_MOD_Y_TILED : DRM_FORMAT_MOD_LINEAR;
-        // Import using the modifier that describes the GPU's actual tile layout.
-        if (auto* texture = presenter.import(slot.image, picture, width, height, pitch,
-                                             modifier, lease, dmaBufEnabled)) {
+        // Queued COPY snapshots are linear and use their existing mapping for GTK upload.
+        if (auto* texture = queuesCopies ? nullptr : presenter.import(slot.image, picture, width, height, pitch,
+                                                                       modifier, lease, dmaBufEnabled)) {
             ++stats.dmabuf;
             stats.tiled += tiled;
             return texture;
@@ -2131,9 +2146,12 @@ class IntelDevice final : public D3D9DeviceBackend {
                 copyBackbuffer, depthFormat, *reinterpret_cast<odx::wine::Frame*>(window));
             if (!replacement) {
 #else
+            // Bound the extra presentation storage using the Intel queue's existing size limit.
+            const bool queueCopies = copyBackbuffer && !Encoder::legacy && adapter.renderTriangles &&
+                size_t(renderPitch(width, false)) * height <= expandedQueueImageLimit;
             auto replacement = std::make_unique<IntelSwapchain<Transport, Encoder>>(fd, adapter, width, height, stats,
                 !copyBackbuffer && Transport::supportsTiling && adapter.renderTriangles && dmaBufEnabled &&
-                    supportsTiledTarget(GTK_WIDGET(window)), copyBackbuffer, depthFormat);
+                    supportsTiledTarget(GTK_WIDGET(window)), copyBackbuffer, depthFormat, queueCopies);
             if (!replacement->initialize()) {
 #endif
                 healthy = false;
@@ -2260,8 +2278,8 @@ class IntelDevice final : public D3D9DeviceBackend {
         if (result == D3D_OK) result = swapchain->presentToWine(*reinterpret_cast<const odx::wine::Frame*>(window));
 #else
         HRESULT result = swapchain->present();
-        // GTK retains a snapshot while COPY keeps the single target writable.
-        if (result == D3D_OK && swapchain->copyBackbuffer &&
+        // The frame clock publishes queued snapshots after their render fence signals.
+        if (result == D3D_OK && swapchain->copyBackbuffer && !swapchain->queuesCopies &&
             (!swapchain->drain() || !swapchain->requestPublish(picture, dmaBufEnabled))) {
             result = D3DERR_DEVICELOST;
         }

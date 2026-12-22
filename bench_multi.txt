@@ -20,3 +20,7 @@ IDirect3DDevice9::SetVertexShader           16.63             -             -   
 IDirect3DDevice9::DrawPrimitiveUP           83.47             -             -         99.00        207.08
 IDirect3DTexture9::LockRect                17.26             -             -         28.87         30.91
 IDirect3DDevice9::Present             1439656.00             -             -    2413250.00      10300.00
+IDirect3DDevice9::Present[COPY_640x480_alternating_textures]                         19332.00             -             -      21215.00     593450.00
+IDirect3DDevice9::Present[COPY_1920x1080_to_1920x1058]                               24153.00             -             -    7696928.00    2173442.00
+IDirect3DDevice9::Present[COPY_640x480_alternating_textures_visible]              30234161.00             -             -   14333325.00   15581339.00
+IDirect3DDevice9::Present[COPY_1920x1080_to_1920x1058_visible]                    88031976.00             -             -   31545107.00   17331744.00
