@@ -18,7 +18,7 @@ def generate(sdk, implementation):
         ("IDirect3DSurface9", "backbuffer"),
         ("IDirect3DSurface9", "texture_surface"),
     ):
-        declaration = re.search(rf"DECLARE_INTERFACE_IID_\({interface},.*?\{{(.*?)\}};", sdk, re.S)
+        declaration = re.search(rf"DECLARE_INTERFACE(?:_IID)?_\(\s*{interface}\b.*?\{{(.*?)\}};", sdk, re.S)
         if not declaration:
             raise ValueError(f"missing {interface} declaration")
         slots = []

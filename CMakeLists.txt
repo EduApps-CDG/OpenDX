@@ -10,6 +10,10 @@
 cmake_minimum_required(VERSION 3.25)
 project(OpenDX VERSION 1.0.0 LANGUAGES CXX)
 
+if(UNIX AND NOT APPLE)
+    add_compile_definitions("__packed=__attribute__((__packed__))")
+endif()
+
 if(WIN32)
     add_subdirectory(tests)
     return()
