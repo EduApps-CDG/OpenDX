@@ -8,7 +8,7 @@ fail() {
 }
 
 repo=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
-bundle=$(realpath -m -- "${ODX_WINE_BUILD_DIR:-$repo/build}/wine")
+bundle=$(realpath -m -- "${ODX_WINE_BUILD_DIR:-$repo/build}/package-wine/wine")
 wine=${ODX_WINE_EXECUTABLE:-wine}
 use_default=0
 
