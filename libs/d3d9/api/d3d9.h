@@ -581,7 +581,7 @@ struct IDirect3DPixelShader9 {
     /** Borrows the original validated bytecode for the lifetime of this object. */
     public:D3D9PixelShaderBytecode program() const;
     /** Borrows the backend representation for the lifetime of this object. */
-    public:const D3D9PixelShaderExecutable* executable() const;
+    public:const D3D9PixelShaderExecutable* executable() const { return compiled; }
 
     /** Initializes a shader before its object and trailing tokens become visible to callers. */
     private:IDirect3DPixelShader9(IDirect3DDevice9* device, UINT tokenCount, unsigned colorOutputs,

@@ -143,10 +143,6 @@ D3D9PixelShaderBytecode IDirect3DPixelShader9::program() const {
     return {{tokens, tokenCount}, tokens[0], colorOutputs};
 }
 
-const D3D9PixelShaderExecutable* IDirect3DPixelShader9::executable() const {
-    return compiled;
-}
-
 template<class Word>
 HRESULT IDirect3DDevice9::createPixelShader(const Word* tokens, std::size_t count, IDirect3DPixelShader9** shader) {
     if (!shader) return D3DERR_INVALIDCALL;
