@@ -1,4 +1,4 @@
-// OpenDX DRI stub generator SHA-256: 4b8b19d2dab894886b573a0027ee753219dd8c81da85e34bd0783cd0ed4b7e7b
+// OpenDX DRI stub generator SHA-256: 8a41c9f4f89851211db2d38abab7f9e12d4b834fb01b83787ffa9d89d983f252
 #pragma once
 #include "i915/SandyBridge/declarations.hpp"
 #include "i915/IvyBridge/declarations.hpp"
@@ -16,6 +16,8 @@
 #include "xe/Xe2/declarations.hpp"
 #include "xe/Xe3/declarations.hpp"
 #include "xe/Xe3p/declarations.hpp"
+#include "amdgpu/VEGA6/declarations.hpp"
+#include "amdgpu/RDNA1/declarations.hpp"
 #include "amdgpu/RDNA2/declarations.hpp"
 #include "amdgpu/RDNA3/declarations.hpp"
 #include "amdgpu/RDNA4/declarations.hpp"
@@ -53,6 +55,8 @@ template<> struct Dispatch<::IDXGIAdapter> {
             {{"xe", "Xe2"}, &::odx::dri::operations<generic::IDXGIAdapterContract, xe::Xe2::IDXGIAdapterStub>},
             {{"xe", "Xe3"}, &::odx::dri::operations<generic::IDXGIAdapterContract, xe::Xe3::IDXGIAdapterStub>},
             {{"xe", "Xe3p"}, &::odx::dri::operations<generic::IDXGIAdapterContract, xe::Xe3p::IDXGIAdapterStub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::IDXGIAdapterContract, amdgpu::VEGA6::IDXGIAdapterStub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::IDXGIAdapterContract, amdgpu::RDNA1::IDXGIAdapterStub>},
             {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::IDXGIAdapterContract, amdgpu::RDNA2::IDXGIAdapterStub>},
             {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::IDXGIAdapterContract, amdgpu::RDNA3::IDXGIAdapterStub>},
             {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::IDXGIAdapterContract, amdgpu::RDNA4::IDXGIAdapterStub>},
@@ -85,6 +89,8 @@ template<> struct Dispatch<::IDXGIAdapter1> {
             {{"xe", "Xe2"}, &::odx::dri::operations<generic::IDXGIAdapter1Contract, xe::Xe2::IDXGIAdapter1Stub>},
             {{"xe", "Xe3"}, &::odx::dri::operations<generic::IDXGIAdapter1Contract, xe::Xe3::IDXGIAdapter1Stub>},
             {{"xe", "Xe3p"}, &::odx::dri::operations<generic::IDXGIAdapter1Contract, xe::Xe3p::IDXGIAdapter1Stub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::IDXGIAdapter1Contract, amdgpu::VEGA6::IDXGIAdapter1Stub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::IDXGIAdapter1Contract, amdgpu::RDNA1::IDXGIAdapter1Stub>},
             {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::IDXGIAdapter1Contract, amdgpu::RDNA2::IDXGIAdapter1Stub>},
             {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::IDXGIAdapter1Contract, amdgpu::RDNA3::IDXGIAdapter1Stub>},
             {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::IDXGIAdapter1Contract, amdgpu::RDNA4::IDXGIAdapter1Stub>},
@@ -117,6 +123,8 @@ template<> struct Dispatch<::IDXGIFactory> {
             {{"xe", "Xe2"}, &::odx::dri::operations<generic::IDXGIFactoryContract, xe::Xe2::IDXGIFactoryStub>},
             {{"xe", "Xe3"}, &::odx::dri::operations<generic::IDXGIFactoryContract, xe::Xe3::IDXGIFactoryStub>},
             {{"xe", "Xe3p"}, &::odx::dri::operations<generic::IDXGIFactoryContract, xe::Xe3p::IDXGIFactoryStub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::IDXGIFactoryContract, amdgpu::VEGA6::IDXGIFactoryStub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::IDXGIFactoryContract, amdgpu::RDNA1::IDXGIFactoryStub>},
             {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::IDXGIFactoryContract, amdgpu::RDNA2::IDXGIFactoryStub>},
             {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::IDXGIFactoryContract, amdgpu::RDNA3::IDXGIFactoryStub>},
             {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::IDXGIFactoryContract, amdgpu::RDNA4::IDXGIFactoryStub>},
@@ -149,6 +157,8 @@ template<> struct Dispatch<::IDXGIFactory1> {
             {{"xe", "Xe2"}, &::odx::dri::operations<generic::IDXGIFactory1Contract, xe::Xe2::IDXGIFactory1Stub>},
             {{"xe", "Xe3"}, &::odx::dri::operations<generic::IDXGIFactory1Contract, xe::Xe3::IDXGIFactory1Stub>},
             {{"xe", "Xe3p"}, &::odx::dri::operations<generic::IDXGIFactory1Contract, xe::Xe3p::IDXGIFactory1Stub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::IDXGIFactory1Contract, amdgpu::VEGA6::IDXGIFactory1Stub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::IDXGIFactory1Contract, amdgpu::RDNA1::IDXGIFactory1Stub>},
             {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::IDXGIFactory1Contract, amdgpu::RDNA2::IDXGIFactory1Stub>},
             {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::IDXGIFactory1Contract, amdgpu::RDNA3::IDXGIFactory1Stub>},
             {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::IDXGIFactory1Contract, amdgpu::RDNA4::IDXGIFactory1Stub>},
@@ -181,6 +191,8 @@ template<> struct Dispatch<::IDXGIFactory4> {
             {{"xe", "Xe2"}, &::odx::dri::operations<generic::IDXGIFactory4Contract, xe::Xe2::IDXGIFactory4Stub>},
             {{"xe", "Xe3"}, &::odx::dri::operations<generic::IDXGIFactory4Contract, xe::Xe3::IDXGIFactory4Stub>},
             {{"xe", "Xe3p"}, &::odx::dri::operations<generic::IDXGIFactory4Contract, xe::Xe3p::IDXGIFactory4Stub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::IDXGIFactory4Contract, amdgpu::VEGA6::IDXGIFactory4Stub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::IDXGIFactory4Contract, amdgpu::RDNA1::IDXGIFactory4Stub>},
             {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::IDXGIFactory4Contract, amdgpu::RDNA2::IDXGIFactory4Stub>},
             {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::IDXGIFactory4Contract, amdgpu::RDNA3::IDXGIFactory4Stub>},
             {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::IDXGIFactory4Contract, amdgpu::RDNA4::IDXGIFactory4Stub>},
@@ -213,6 +225,8 @@ template<> struct Dispatch<::IDXGIFactory5> {
             {{"xe", "Xe2"}, &::odx::dri::operations<generic::IDXGIFactory5Contract, xe::Xe2::IDXGIFactory5Stub>},
             {{"xe", "Xe3"}, &::odx::dri::operations<generic::IDXGIFactory5Contract, xe::Xe3::IDXGIFactory5Stub>},
             {{"xe", "Xe3p"}, &::odx::dri::operations<generic::IDXGIFactory5Contract, xe::Xe3p::IDXGIFactory5Stub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::IDXGIFactory5Contract, amdgpu::VEGA6::IDXGIFactory5Stub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::IDXGIFactory5Contract, amdgpu::RDNA1::IDXGIFactory5Stub>},
             {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::IDXGIFactory5Contract, amdgpu::RDNA2::IDXGIFactory5Stub>},
             {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::IDXGIFactory5Contract, amdgpu::RDNA3::IDXGIFactory5Stub>},
             {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::IDXGIFactory5Contract, amdgpu::RDNA4::IDXGIFactory5Stub>},
@@ -245,6 +259,8 @@ template<> struct Dispatch<::IDXGIObject> {
             {{"xe", "Xe2"}, &::odx::dri::operations<generic::IDXGIObjectContract, xe::Xe2::IDXGIObjectStub>},
             {{"xe", "Xe3"}, &::odx::dri::operations<generic::IDXGIObjectContract, xe::Xe3::IDXGIObjectStub>},
             {{"xe", "Xe3p"}, &::odx::dri::operations<generic::IDXGIObjectContract, xe::Xe3p::IDXGIObjectStub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::IDXGIObjectContract, amdgpu::VEGA6::IDXGIObjectStub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::IDXGIObjectContract, amdgpu::RDNA1::IDXGIObjectStub>},
             {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::IDXGIObjectContract, amdgpu::RDNA2::IDXGIObjectStub>},
             {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::IDXGIObjectContract, amdgpu::RDNA3::IDXGIObjectStub>},
             {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::IDXGIObjectContract, amdgpu::RDNA4::IDXGIObjectStub>},
@@ -277,6 +293,8 @@ template<> struct Dispatch<::IDXGISwapChain1> {
             {{"xe", "Xe2"}, &::odx::dri::operations<generic::IDXGISwapChain1Contract, xe::Xe2::IDXGISwapChain1Stub>},
             {{"xe", "Xe3"}, &::odx::dri::operations<generic::IDXGISwapChain1Contract, xe::Xe3::IDXGISwapChain1Stub>},
             {{"xe", "Xe3p"}, &::odx::dri::operations<generic::IDXGISwapChain1Contract, xe::Xe3p::IDXGISwapChain1Stub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::IDXGISwapChain1Contract, amdgpu::VEGA6::IDXGISwapChain1Stub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::IDXGISwapChain1Contract, amdgpu::RDNA1::IDXGISwapChain1Stub>},
             {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::IDXGISwapChain1Contract, amdgpu::RDNA2::IDXGISwapChain1Stub>},
             {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::IDXGISwapChain1Contract, amdgpu::RDNA3::IDXGISwapChain1Stub>},
             {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::IDXGISwapChain1Contract, amdgpu::RDNA4::IDXGISwapChain1Stub>},
@@ -309,6 +327,8 @@ template<> struct Dispatch<::IDXGISwapChain3> {
             {{"xe", "Xe2"}, &::odx::dri::operations<generic::IDXGISwapChain3Contract, xe::Xe2::IDXGISwapChain3Stub>},
             {{"xe", "Xe3"}, &::odx::dri::operations<generic::IDXGISwapChain3Contract, xe::Xe3::IDXGISwapChain3Stub>},
             {{"xe", "Xe3p"}, &::odx::dri::operations<generic::IDXGISwapChain3Contract, xe::Xe3p::IDXGISwapChain3Stub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::IDXGISwapChain3Contract, amdgpu::VEGA6::IDXGISwapChain3Stub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::IDXGISwapChain3Contract, amdgpu::RDNA1::IDXGISwapChain3Stub>},
             {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::IDXGISwapChain3Contract, amdgpu::RDNA2::IDXGISwapChain3Stub>},
             {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::IDXGISwapChain3Contract, amdgpu::RDNA3::IDXGISwapChain3Stub>},
             {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::IDXGISwapChain3Contract, amdgpu::RDNA4::IDXGISwapChain3Stub>},

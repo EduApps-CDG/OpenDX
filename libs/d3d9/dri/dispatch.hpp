@@ -1,4 +1,4 @@
-// OpenDX DRI stub generator SHA-256: c289c25f4bff543a1e77e672e005b240d0c8bfd0fb2cd004429f3a0b02b48854
+// OpenDX DRI stub generator SHA-256: 81f0b02ab9c5a29189c8bed69bc3ddc190343d462e24a45de043ddcaa5e613c0
 #pragma once
 #include "i915/SandyBridge/declarations.hpp"
 #include "i915/IvyBridge/declarations.hpp"
@@ -16,6 +16,8 @@
 #include "xe/Xe2/declarations.hpp"
 #include "xe/Xe3/declarations.hpp"
 #include "xe/Xe3p/declarations.hpp"
+#include "amdgpu/VEGA6/declarations.hpp"
+#include "amdgpu/RDNA1/declarations.hpp"
 #include "amdgpu/RDNA2/declarations.hpp"
 #include "amdgpu/RDNA3/declarations.hpp"
 #include "amdgpu/RDNA4/declarations.hpp"
@@ -53,6 +55,8 @@ template<> struct Dispatch<::IDirect3D9> {
             {{"xe", "Xe2"}, &::odx::dri::operations<generic::IDirect3D9Contract, xe::Xe2::IDirect3D9Stub>},
             {{"xe", "Xe3"}, &::odx::dri::operations<generic::IDirect3D9Contract, xe::Xe3::IDirect3D9Stub>},
             {{"xe", "Xe3p"}, &::odx::dri::operations<generic::IDirect3D9Contract, xe::Xe3p::IDirect3D9Stub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::IDirect3D9Contract, amdgpu::VEGA6::IDirect3D9Stub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::IDirect3D9Contract, amdgpu::RDNA1::IDirect3D9Stub>},
             {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::IDirect3D9Contract, amdgpu::RDNA2::IDirect3D9Stub>},
             {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::IDirect3D9Contract, amdgpu::RDNA3::IDirect3D9Stub>},
             {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::IDirect3D9Contract, amdgpu::RDNA4::IDirect3D9Stub>},
@@ -85,6 +89,8 @@ template<> struct Dispatch<::IDirect3DBaseTexture9> {
             {{"xe", "Xe2"}, &::odx::dri::operations<generic::IDirect3DBaseTexture9Contract, xe::Xe2::IDirect3DBaseTexture9Stub>},
             {{"xe", "Xe3"}, &::odx::dri::operations<generic::IDirect3DBaseTexture9Contract, xe::Xe3::IDirect3DBaseTexture9Stub>},
             {{"xe", "Xe3p"}, &::odx::dri::operations<generic::IDirect3DBaseTexture9Contract, xe::Xe3p::IDirect3DBaseTexture9Stub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::IDirect3DBaseTexture9Contract, amdgpu::VEGA6::IDirect3DBaseTexture9Stub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::IDirect3DBaseTexture9Contract, amdgpu::RDNA1::IDirect3DBaseTexture9Stub>},
             {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::IDirect3DBaseTexture9Contract, amdgpu::RDNA2::IDirect3DBaseTexture9Stub>},
             {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::IDirect3DBaseTexture9Contract, amdgpu::RDNA3::IDirect3DBaseTexture9Stub>},
             {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::IDirect3DBaseTexture9Contract, amdgpu::RDNA4::IDirect3DBaseTexture9Stub>},
@@ -117,6 +123,8 @@ template<> struct Dispatch<::IDirect3DDevice9> {
             {{"xe", "Xe2"}, &::odx::dri::operations<generic::IDirect3DDevice9Contract, xe::Xe2::IDirect3DDevice9Stub>},
             {{"xe", "Xe3"}, &::odx::dri::operations<generic::IDirect3DDevice9Contract, xe::Xe3::IDirect3DDevice9Stub>},
             {{"xe", "Xe3p"}, &::odx::dri::operations<generic::IDirect3DDevice9Contract, xe::Xe3p::IDirect3DDevice9Stub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::IDirect3DDevice9Contract, amdgpu::VEGA6::IDirect3DDevice9Stub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::IDirect3DDevice9Contract, amdgpu::RDNA1::IDirect3DDevice9Stub>},
             {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::IDirect3DDevice9Contract, amdgpu::RDNA2::IDirect3DDevice9Stub>},
             {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::IDirect3DDevice9Contract, amdgpu::RDNA3::IDirect3DDevice9Stub>},
             {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::IDirect3DDevice9Contract, amdgpu::RDNA4::IDirect3DDevice9Stub>},
@@ -124,6 +132,74 @@ template<> struct Dispatch<::IDirect3DDevice9> {
             {{"nouveau", "Ampere"}, &::odx::dri::operations<generic::IDirect3DDevice9Contract, nouveau::Ampere::IDirect3DDevice9Stub>},
             {{"nouveau", "AdaLovelace"}, &::odx::dri::operations<generic::IDirect3DDevice9Contract, nouveau::AdaLovelace::IDirect3DDevice9Stub>},
             {{"nouveau", "Blackwell"}, &::odx::dri::operations<generic::IDirect3DDevice9Contract, nouveau::Blackwell::IDirect3DDevice9Stub>},
+        };
+        return ::odx::dri::select(generation, routes);
+    }
+};
+
+/** Selects the implementation of IDirect3DPixelShader9 once for a native object. */
+template<> struct Dispatch<::IDirect3DPixelShader9> {
+    public:static generic::IDirect3DPixelShader9Contract& get(::odx::dri::Generation generation = {}) {
+        static constexpr ::odx::dri::Route<generic::IDirect3DPixelShader9Contract> routes[] = {
+            {{"i915", "SandyBridge"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, i915::SandyBridge::IDirect3DPixelShader9Stub>},
+            {{"i915", "IvyBridge"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, i915::IvyBridge::IDirect3DPixelShader9Stub>},
+            {{"i915", "Haswell"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, i915::Haswell::IDirect3DPixelShader9Stub>},
+            {{"i915", "Broadwell"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, i915::Broadwell::IDirect3DPixelShader9Stub>},
+            {{"i915", "Skylake"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, i915::Skylake::IDirect3DPixelShader9Stub>},
+            {{"i915", "CannonLake"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, i915::CannonLake::IDirect3DPixelShader9Stub>},
+            {{"i915", "IceLake"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, i915::IceLake::IDirect3DPixelShader9Stub>},
+            {{"i915", "Gen12"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, i915::Gen12::IDirect3DPixelShader9Stub>},
+            {{"xe", "Gen12"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, xe::Gen12::IDirect3DPixelShader9Stub>},
+            {{"xe", "XeLpPlus"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, xe::XeLpPlus::IDirect3DPixelShader9Stub>},
+            {{"xe", "XeHpg"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, xe::XeHpg::IDirect3DPixelShader9Stub>},
+            {{"xe", "XeHpc"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, xe::XeHpc::IDirect3DPixelShader9Stub>},
+            {{"xe", "XeLpg"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, xe::XeLpg::IDirect3DPixelShader9Stub>},
+            {{"xe", "Xe2"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, xe::Xe2::IDirect3DPixelShader9Stub>},
+            {{"xe", "Xe3"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, xe::Xe3::IDirect3DPixelShader9Stub>},
+            {{"xe", "Xe3p"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, xe::Xe3p::IDirect3DPixelShader9Stub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, amdgpu::VEGA6::IDirect3DPixelShader9Stub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, amdgpu::RDNA1::IDirect3DPixelShader9Stub>},
+            {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, amdgpu::RDNA2::IDirect3DPixelShader9Stub>},
+            {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, amdgpu::RDNA3::IDirect3DPixelShader9Stub>},
+            {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, amdgpu::RDNA4::IDirect3DPixelShader9Stub>},
+            {{"nouveau", "Turing"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, nouveau::Turing::IDirect3DPixelShader9Stub>},
+            {{"nouveau", "Ampere"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, nouveau::Ampere::IDirect3DPixelShader9Stub>},
+            {{"nouveau", "AdaLovelace"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, nouveau::AdaLovelace::IDirect3DPixelShader9Stub>},
+            {{"nouveau", "Blackwell"}, &::odx::dri::operations<generic::IDirect3DPixelShader9Contract, nouveau::Blackwell::IDirect3DPixelShader9Stub>},
+        };
+        return ::odx::dri::select(generation, routes);
+    }
+};
+
+/** Selects the implementation of IDirect3DSurface9 once for a native object. */
+template<> struct Dispatch<::IDirect3DSurface9> {
+    public:static generic::IDirect3DSurface9Contract& get(::odx::dri::Generation generation = {}) {
+        static constexpr ::odx::dri::Route<generic::IDirect3DSurface9Contract> routes[] = {
+            {{"i915", "SandyBridge"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, i915::SandyBridge::IDirect3DSurface9Stub>},
+            {{"i915", "IvyBridge"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, i915::IvyBridge::IDirect3DSurface9Stub>},
+            {{"i915", "Haswell"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, i915::Haswell::IDirect3DSurface9Stub>},
+            {{"i915", "Broadwell"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, i915::Broadwell::IDirect3DSurface9Stub>},
+            {{"i915", "Skylake"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, i915::Skylake::IDirect3DSurface9Stub>},
+            {{"i915", "CannonLake"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, i915::CannonLake::IDirect3DSurface9Stub>},
+            {{"i915", "IceLake"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, i915::IceLake::IDirect3DSurface9Stub>},
+            {{"i915", "Gen12"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, i915::Gen12::IDirect3DSurface9Stub>},
+            {{"xe", "Gen12"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, xe::Gen12::IDirect3DSurface9Stub>},
+            {{"xe", "XeLpPlus"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, xe::XeLpPlus::IDirect3DSurface9Stub>},
+            {{"xe", "XeHpg"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, xe::XeHpg::IDirect3DSurface9Stub>},
+            {{"xe", "XeHpc"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, xe::XeHpc::IDirect3DSurface9Stub>},
+            {{"xe", "XeLpg"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, xe::XeLpg::IDirect3DSurface9Stub>},
+            {{"xe", "Xe2"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, xe::Xe2::IDirect3DSurface9Stub>},
+            {{"xe", "Xe3"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, xe::Xe3::IDirect3DSurface9Stub>},
+            {{"xe", "Xe3p"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, xe::Xe3p::IDirect3DSurface9Stub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, amdgpu::VEGA6::IDirect3DSurface9Stub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, amdgpu::RDNA1::IDirect3DSurface9Stub>},
+            {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, amdgpu::RDNA2::IDirect3DSurface9Stub>},
+            {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, amdgpu::RDNA3::IDirect3DSurface9Stub>},
+            {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, amdgpu::RDNA4::IDirect3DSurface9Stub>},
+            {{"nouveau", "Turing"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, nouveau::Turing::IDirect3DSurface9Stub>},
+            {{"nouveau", "Ampere"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, nouveau::Ampere::IDirect3DSurface9Stub>},
+            {{"nouveau", "AdaLovelace"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, nouveau::AdaLovelace::IDirect3DSurface9Stub>},
+            {{"nouveau", "Blackwell"}, &::odx::dri::operations<generic::IDirect3DSurface9Contract, nouveau::Blackwell::IDirect3DSurface9Stub>},
         };
         return ::odx::dri::select(generation, routes);
     }
@@ -149,6 +225,8 @@ template<> struct Dispatch<::IDirect3DTexture9> {
             {{"xe", "Xe2"}, &::odx::dri::operations<generic::IDirect3DTexture9Contract, xe::Xe2::IDirect3DTexture9Stub>},
             {{"xe", "Xe3"}, &::odx::dri::operations<generic::IDirect3DTexture9Contract, xe::Xe3::IDirect3DTexture9Stub>},
             {{"xe", "Xe3p"}, &::odx::dri::operations<generic::IDirect3DTexture9Contract, xe::Xe3p::IDirect3DTexture9Stub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::IDirect3DTexture9Contract, amdgpu::VEGA6::IDirect3DTexture9Stub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::IDirect3DTexture9Contract, amdgpu::RDNA1::IDirect3DTexture9Stub>},
             {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::IDirect3DTexture9Contract, amdgpu::RDNA2::IDirect3DTexture9Stub>},
             {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::IDirect3DTexture9Contract, amdgpu::RDNA3::IDirect3DTexture9Stub>},
             {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::IDirect3DTexture9Contract, amdgpu::RDNA4::IDirect3DTexture9Stub>},

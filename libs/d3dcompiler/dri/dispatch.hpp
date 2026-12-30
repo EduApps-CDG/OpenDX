@@ -1,4 +1,4 @@
-// OpenDX DRI stub generator SHA-256: 49608d48c427f0fbb1e96e5a277f4d09de7d8f6a97b38845661fb97414e8c5ea
+// OpenDX DRI stub generator SHA-256: 954b6291ce1b5e915d217f93463e52044e464dacac450781c4b61de5c216cb43
 #pragma once
 #include "i915/SandyBridge/declarations.hpp"
 #include "i915/IvyBridge/declarations.hpp"
@@ -16,6 +16,8 @@
 #include "xe/Xe2/declarations.hpp"
 #include "xe/Xe3/declarations.hpp"
 #include "xe/Xe3p/declarations.hpp"
+#include "amdgpu/VEGA6/declarations.hpp"
+#include "amdgpu/RDNA1/declarations.hpp"
 #include "amdgpu/RDNA2/declarations.hpp"
 #include "amdgpu/RDNA3/declarations.hpp"
 #include "amdgpu/RDNA4/declarations.hpp"
@@ -54,6 +56,8 @@ template<> struct Dispatch<::ID3D10Blob> {
             {{"xe", "Xe2"}, &::odx::dri::operations<generic::ID3D10BlobContract, xe::Xe2::ID3D10BlobStub>},
             {{"xe", "Xe3"}, &::odx::dri::operations<generic::ID3D10BlobContract, xe::Xe3::ID3D10BlobStub>},
             {{"xe", "Xe3p"}, &::odx::dri::operations<generic::ID3D10BlobContract, xe::Xe3p::ID3D10BlobStub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::ID3D10BlobContract, amdgpu::VEGA6::ID3D10BlobStub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::ID3D10BlobContract, amdgpu::RDNA1::ID3D10BlobStub>},
             {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::ID3D10BlobContract, amdgpu::RDNA2::ID3D10BlobStub>},
             {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::ID3D10BlobContract, amdgpu::RDNA3::ID3D10BlobStub>},
             {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::ID3D10BlobContract, amdgpu::RDNA4::ID3D10BlobStub>},
@@ -86,6 +90,8 @@ template<> struct Dispatch<::ID3DInclude> {
             {{"xe", "Xe2"}, &::odx::dri::operations<generic::ID3DIncludeContract, xe::Xe2::ID3DIncludeStub>},
             {{"xe", "Xe3"}, &::odx::dri::operations<generic::ID3DIncludeContract, xe::Xe3::ID3DIncludeStub>},
             {{"xe", "Xe3p"}, &::odx::dri::operations<generic::ID3DIncludeContract, xe::Xe3p::ID3DIncludeStub>},
+            {{"amdgpu", "VEGA6"}, &::odx::dri::operations<generic::ID3DIncludeContract, amdgpu::VEGA6::ID3DIncludeStub>},
+            {{"amdgpu", "RDNA1"}, &::odx::dri::operations<generic::ID3DIncludeContract, amdgpu::RDNA1::ID3DIncludeStub>},
             {{"amdgpu", "RDNA2"}, &::odx::dri::operations<generic::ID3DIncludeContract, amdgpu::RDNA2::ID3DIncludeStub>},
             {{"amdgpu", "RDNA3"}, &::odx::dri::operations<generic::ID3DIncludeContract, amdgpu::RDNA3::ID3DIncludeStub>},
             {{"amdgpu", "RDNA4"}, &::odx::dri::operations<generic::ID3DIncludeContract, amdgpu::RDNA4::ID3DIncludeStub>},

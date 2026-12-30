@@ -1,15 +1,11 @@
-// OpenDX DRI stub generator SHA-256: ef40694947c90b7ca4f60ebcc10ecc5900aca58aa42a3e87c9daf4eafa591e2b
+// OpenDX DRI stub generator SHA-256: a2a5bcbb14bea2c8cb52b0be3b4f305dd94ae2410c497c60def83ae4d59958f6
 #include "../declarations.hpp"
-#include <cstdio>
 
 namespace odx::dri::dxgi::amdgpu::RDNA2 {
 
-/** Reports an unimplemented IDXGIFactory4::CreateSwapChain and returns a safe fallback. */
+/** Delegates IDXGIFactory4::CreateSwapChain to the previous GPU generation. */
 HRESULT WINAPI IDXGIFactory4Stub::CreateSwapChain(::IDXGIFactory4& receiver, IUnknown * stubArg0, DXGI_SWAP_CHAIN_DESC * stubArg1, IDXGISwapChain ** stubArg2) { //@stub
-    std::fputs("Method IDXGIFactory4::CreateSwapChain not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg2) *stubArg2 = nullptr;
-    return E_NOTIMPL;
+    return ::odx::dri::dxgi::amdgpu::RDNA1::IDXGIFactory4Stub::CreateSwapChain(receiver, stubArg0, stubArg1, stubArg2);
 }
 
 } // namespace odx::dri::dxgi::amdgpu::RDNA2

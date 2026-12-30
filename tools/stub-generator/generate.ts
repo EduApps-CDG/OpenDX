@@ -3,6 +3,7 @@ import {
     linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { dirname, join, posix, relative, resolve } from "node:path";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import readExports from "./pe.ts";
 import nativeBindings from "./native-bindings.ts";
@@ -20,6 +21,16 @@ const reportHeader = "OpenDX DRI stub generation report\n";
 /** Hashes the exact generated body so a tag alone cannot authorize replacing edits. */
 function hash(content: string): string {
     return createHash("sha256").update(content).digest("hex");
+}
+
+function resolveHome(filepath) {
+  if (filepath === '~') {
+    return homedir();
+  }
+  if (filepath.startsWith('~/') || filepath.startsWith('~\\')) {
+    return resolve(homedir(), filepath.slice(2));
+  }
+  return resolve(filepath);
 }
 
 /** Reads JSONC comments and trailing commas while preserving quoted strings. */
@@ -46,7 +57,7 @@ function readConfig(file: string): Config {
             throw new Error(`Invalid or duplicate generation in driver ${driver}`);
         }
     }
-    return { wine_prefix: config.wine_prefix, drivers: config.drivers };
+    return { wine_prefix: resolveHome(config.wine_prefix), drivers: config.drivers };
 }
 
 /** Lists DLL filenames in their original spelling with Windows-style lookup keys. */

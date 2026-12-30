@@ -1,13 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 4261fd132fbc5f9970b77164250333350874904ff166b5bfafa979c53eb7ea4b
+// OpenDX DRI stub generator SHA-256: 4e3dea03cfed3d1b91d679dea53fc02ebfef82fe6fccd28972674a87018f8315
 #include "../declarations.hpp"
-#include <cstdio>
 
 namespace odx::dri::dxgi::amdgpu::RDNA2 {
 
-/** Reports an unimplemented IDXGIFactory1::SetPrivateDataInterface and returns a safe fallback. */
+/** Delegates IDXGIFactory1::SetPrivateDataInterface to the previous GPU generation. */
 HRESULT WINAPI IDXGIFactory1Stub::SetPrivateDataInterface(::IDXGIFactory1& receiver, REFIID stubArg0, const IUnknown * stubArg1) { //@stub
-    std::fputs("Method IDXGIFactory1::SetPrivateDataInterface not implemented\n", stderr);
-    return E_NOTIMPL;
+    return ::odx::dri::dxgi::amdgpu::RDNA1::IDXGIFactory1Stub::SetPrivateDataInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::dxgi::amdgpu::RDNA2

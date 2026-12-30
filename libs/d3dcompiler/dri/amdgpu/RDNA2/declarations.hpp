@@ -1,13 +1,11 @@
-// OpenDX DRI stub generator SHA-256: bd23336ef89669664b67d18bd10601f535707f3c6c1907cc94be2b2c8336ee30
+// OpenDX DRI stub generator SHA-256: 4678188d506ef57644c0ff823c22cc8177e9e14aeb35f7599f4fc80a949daa7c
 #pragma once
-#include "../../generic/exports.hpp"
-#include "../../generic/ID3D10Blob.hpp"
-#include "../../generic/ID3DInclude.hpp"
+#include "../RDNA1/declarations.hpp"
 
 namespace odx::dri::d3dcompiler::amdgpu::RDNA2 {
 
 /** Supplies ID3D10Blob entry points for amdgpu/RDNA2. */
-class ID3D10BlobStub : public ::odx::dri::d3dcompiler::generic::ID3D10BlobContract {
+class ID3D10BlobStub : public ::odx::dri::d3dcompiler::amdgpu::RDNA1::ID3D10BlobStub {
     /** Dispatches ID3D10Blob::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::ID3D10Blob& receiver, REFIID iid, void ** output) override;
     /** Dispatches ID3D10Blob::AddRef for this generation. */
@@ -21,7 +19,7 @@ class ID3D10BlobStub : public ::odx::dri::d3dcompiler::generic::ID3D10BlobContra
 };
 
 /** Supplies ID3DInclude entry points for amdgpu/RDNA2. */
-class ID3DIncludeStub : public ::odx::dri::d3dcompiler::generic::ID3DIncludeContract {
+class ID3DIncludeStub : public ::odx::dri::d3dcompiler::amdgpu::RDNA1::ID3DIncludeStub {
     /** Dispatches ID3DInclude::Open for this generation. */
     public:HRESULT WINAPI Open(::ID3DInclude& receiver, D3D_INCLUDE_TYPE type, const char * file, const void * parent, const void ** contents, unsigned int * bytes) override;
     /** Dispatches ID3DInclude::Close for this generation. */

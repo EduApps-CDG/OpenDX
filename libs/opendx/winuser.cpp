@@ -9,6 +9,10 @@
 #include <unordered_map>
 #include <vector>
 
+#if !GLIB_CHECK_VERSION(2, 74, 0)
+#define G_CONNECT_DEFAULT ((GConnectFlags)0)
+#endif
+
 namespace {
 
 struct WindowState {

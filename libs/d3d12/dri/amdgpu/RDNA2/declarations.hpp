@@ -1,21 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 75bd14c6bb9de32fb93a8a749eb63aaa2c6356ef3c964676fa6cc1fa975ce407
+// OpenDX DRI stub generator SHA-256: 7ca03e44d09cb5a16ced1aea388b84cedb76507f9da31fa4a26b816475dd04a6
 #pragma once
-#include "../../generic/exports.hpp"
-#include "../../generic/ID3D12CommandAllocator.hpp"
-#include "../../generic/ID3D12CommandList.hpp"
-#include "../../generic/ID3D12CommandQueue.hpp"
-#include "../../generic/ID3D12DescriptorHeap.hpp"
-#include "../../generic/ID3D12Device.hpp"
-#include "../../generic/ID3D12Fence.hpp"
-#include "../../generic/ID3D12GraphicsCommandList.hpp"
-#include "../../generic/ID3D12PipelineState.hpp"
-#include "../../generic/ID3D12Resource.hpp"
-#include "../../generic/ID3D12RootSignature.hpp"
+#include "../RDNA1/declarations.hpp"
 
 namespace odx::dri::d3d12::amdgpu::RDNA2 {
 
 /** Supplies ID3D12CommandAllocator entry points for amdgpu/RDNA2. */
-class ID3D12CommandAllocatorStub : public ::odx::dri::d3d12::generic::ID3D12CommandAllocatorContract {
+class ID3D12CommandAllocatorStub : public ::odx::dri::d3d12::amdgpu::RDNA1::ID3D12CommandAllocatorStub {
     /** Dispatches ID3D12CommandAllocator::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::ID3D12CommandAllocator& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches ID3D12CommandAllocator::AddRef for this generation. */
@@ -27,7 +17,7 @@ class ID3D12CommandAllocatorStub : public ::odx::dri::d3d12::generic::ID3D12Comm
 };
 
 /** Supplies ID3D12CommandList entry points for amdgpu/RDNA2. */
-class ID3D12CommandListStub : public ::odx::dri::d3d12::generic::ID3D12CommandListContract {
+class ID3D12CommandListStub : public ::odx::dri::d3d12::amdgpu::RDNA1::ID3D12CommandListStub {
     /** Dispatches ID3D12CommandList::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::ID3D12CommandList& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches ID3D12CommandList::AddRef for this generation. */
@@ -37,7 +27,7 @@ class ID3D12CommandListStub : public ::odx::dri::d3d12::generic::ID3D12CommandLi
 };
 
 /** Supplies ID3D12CommandQueue entry points for amdgpu/RDNA2. */
-class ID3D12CommandQueueStub : public ::odx::dri::d3d12::generic::ID3D12CommandQueueContract {
+class ID3D12CommandQueueStub : public ::odx::dri::d3d12::amdgpu::RDNA1::ID3D12CommandQueueStub {
     /** Dispatches ID3D12CommandQueue::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::ID3D12CommandQueue& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches ID3D12CommandQueue::AddRef for this generation. */
@@ -51,7 +41,7 @@ class ID3D12CommandQueueStub : public ::odx::dri::d3d12::generic::ID3D12CommandQ
 };
 
 /** Supplies ID3D12DescriptorHeap entry points for amdgpu/RDNA2. */
-class ID3D12DescriptorHeapStub : public ::odx::dri::d3d12::generic::ID3D12DescriptorHeapContract {
+class ID3D12DescriptorHeapStub : public ::odx::dri::d3d12::amdgpu::RDNA1::ID3D12DescriptorHeapStub {
     /** Dispatches ID3D12DescriptorHeap::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::ID3D12DescriptorHeap& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches ID3D12DescriptorHeap::AddRef for this generation. */
@@ -65,7 +55,7 @@ class ID3D12DescriptorHeapStub : public ::odx::dri::d3d12::generic::ID3D12Descri
 };
 
 /** Supplies ID3D12Device entry points for amdgpu/RDNA2. */
-class ID3D12DeviceStub : public ::odx::dri::d3d12::generic::ID3D12DeviceContract {
+class ID3D12DeviceStub : public ::odx::dri::d3d12::amdgpu::RDNA1::ID3D12DeviceStub {
     /** Dispatches ID3D12Device::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::ID3D12Device& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches ID3D12Device::AddRef for this generation. */
@@ -103,7 +93,7 @@ class ID3D12DeviceStub : public ::odx::dri::d3d12::generic::ID3D12DeviceContract
 };
 
 /** Supplies ID3D12Fence entry points for amdgpu/RDNA2. */
-class ID3D12FenceStub : public ::odx::dri::d3d12::generic::ID3D12FenceContract {
+class ID3D12FenceStub : public ::odx::dri::d3d12::amdgpu::RDNA1::ID3D12FenceStub {
     /** Dispatches ID3D12Fence::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::ID3D12Fence& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches ID3D12Fence::AddRef for this generation. */
@@ -117,7 +107,7 @@ class ID3D12FenceStub : public ::odx::dri::d3d12::generic::ID3D12FenceContract {
 };
 
 /** Supplies ID3D12GraphicsCommandList entry points for amdgpu/RDNA2. */
-class ID3D12GraphicsCommandListStub : public ::odx::dri::d3d12::generic::ID3D12GraphicsCommandListContract {
+class ID3D12GraphicsCommandListStub : public ::odx::dri::d3d12::amdgpu::RDNA1::ID3D12GraphicsCommandListStub {
     /** Dispatches ID3D12GraphicsCommandList::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::ID3D12GraphicsCommandList& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches ID3D12GraphicsCommandList::AddRef for this generation. */
@@ -159,7 +149,7 @@ class ID3D12GraphicsCommandListStub : public ::odx::dri::d3d12::generic::ID3D12G
 };
 
 /** Supplies ID3D12PipelineState entry points for amdgpu/RDNA2. */
-class ID3D12PipelineStateStub : public ::odx::dri::d3d12::generic::ID3D12PipelineStateContract {
+class ID3D12PipelineStateStub : public ::odx::dri::d3d12::amdgpu::RDNA1::ID3D12PipelineStateStub {
     /** Dispatches ID3D12PipelineState::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::ID3D12PipelineState& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches ID3D12PipelineState::AddRef for this generation. */
@@ -169,7 +159,7 @@ class ID3D12PipelineStateStub : public ::odx::dri::d3d12::generic::ID3D12Pipelin
 };
 
 /** Supplies ID3D12Resource entry points for amdgpu/RDNA2. */
-class ID3D12ResourceStub : public ::odx::dri::d3d12::generic::ID3D12ResourceContract {
+class ID3D12ResourceStub : public ::odx::dri::d3d12::amdgpu::RDNA1::ID3D12ResourceStub {
     /** Dispatches ID3D12Resource::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::ID3D12Resource& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches ID3D12Resource::AddRef for this generation. */
@@ -185,7 +175,7 @@ class ID3D12ResourceStub : public ::odx::dri::d3d12::generic::ID3D12ResourceCont
 };
 
 /** Supplies ID3D12RootSignature entry points for amdgpu/RDNA2. */
-class ID3D12RootSignatureStub : public ::odx::dri::d3d12::generic::ID3D12RootSignatureContract {
+class ID3D12RootSignatureStub : public ::odx::dri::d3d12::amdgpu::RDNA1::ID3D12RootSignatureStub {
     /** Dispatches ID3D12RootSignature::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::ID3D12RootSignature& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches ID3D12RootSignature::AddRef for this generation. */

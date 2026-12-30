@@ -1,20 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 44780c87f798664859c9f6d50290f1858807497e2ba75989d4ff6c6f75b1f69d
+// OpenDX DRI stub generator SHA-256: 37e28b787b92650ecf294f2939959f0a7717ec13ba8a87bff23778d6a135e4bf
 #pragma once
-#include "../../generic/exports.hpp"
-#include "../../generic/IDXGIAdapter.hpp"
-#include "../../generic/IDXGIAdapter1.hpp"
-#include "../../generic/IDXGIFactory.hpp"
-#include "../../generic/IDXGIFactory1.hpp"
-#include "../../generic/IDXGIFactory4.hpp"
-#include "../../generic/IDXGIFactory5.hpp"
-#include "../../generic/IDXGIObject.hpp"
-#include "../../generic/IDXGISwapChain1.hpp"
-#include "../../generic/IDXGISwapChain3.hpp"
+#include "../RDNA1/declarations.hpp"
 
 namespace odx::dri::dxgi::amdgpu::RDNA2 {
 
 /** Supplies IDXGIAdapter entry points for amdgpu/RDNA2. */
-class IDXGIAdapterStub : public ::odx::dri::dxgi::generic::IDXGIAdapterContract {
+class IDXGIAdapterStub : public ::odx::dri::dxgi::amdgpu::RDNA1::IDXGIAdapterStub {
     /** Dispatches IDXGIAdapter::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::IDXGIAdapter& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches IDXGIAdapter::AddRef for this generation. */
@@ -38,7 +29,7 @@ class IDXGIAdapterStub : public ::odx::dri::dxgi::generic::IDXGIAdapterContract 
 };
 
 /** Supplies IDXGIAdapter1 entry points for amdgpu/RDNA2. */
-class IDXGIAdapter1Stub : public ::odx::dri::dxgi::generic::IDXGIAdapter1Contract {
+class IDXGIAdapter1Stub : public ::odx::dri::dxgi::amdgpu::RDNA1::IDXGIAdapter1Stub {
     /** Dispatches IDXGIAdapter1::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::IDXGIAdapter1& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches IDXGIAdapter1::AddRef for this generation. */
@@ -64,7 +55,7 @@ class IDXGIAdapter1Stub : public ::odx::dri::dxgi::generic::IDXGIAdapter1Contrac
 };
 
 /** Supplies IDXGIFactory entry points for amdgpu/RDNA2. */
-class IDXGIFactoryStub : public ::odx::dri::dxgi::generic::IDXGIFactoryContract {
+class IDXGIFactoryStub : public ::odx::dri::dxgi::amdgpu::RDNA1::IDXGIFactoryStub {
     /** Dispatches IDXGIFactory::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::IDXGIFactory& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches IDXGIFactory::AddRef for this generation. */
@@ -92,7 +83,7 @@ class IDXGIFactoryStub : public ::odx::dri::dxgi::generic::IDXGIFactoryContract 
 };
 
 /** Supplies IDXGIFactory1 entry points for amdgpu/RDNA2. */
-class IDXGIFactory1Stub : public ::odx::dri::dxgi::generic::IDXGIFactory1Contract {
+class IDXGIFactory1Stub : public ::odx::dri::dxgi::amdgpu::RDNA1::IDXGIFactory1Stub {
     /** Dispatches IDXGIFactory1::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::IDXGIFactory1& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches IDXGIFactory1::AddRef for this generation. */
@@ -124,7 +115,7 @@ class IDXGIFactory1Stub : public ::odx::dri::dxgi::generic::IDXGIFactory1Contrac
 };
 
 /** Supplies IDXGIFactory4 entry points for amdgpu/RDNA2. */
-class IDXGIFactory4Stub : public ::odx::dri::dxgi::generic::IDXGIFactory4Contract {
+class IDXGIFactory4Stub : public ::odx::dri::dxgi::amdgpu::RDNA1::IDXGIFactory4Stub {
     /** Dispatches IDXGIFactory4::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::IDXGIFactory4& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches IDXGIFactory4::AddRef for this generation. */
@@ -158,7 +149,7 @@ class IDXGIFactory4Stub : public ::odx::dri::dxgi::generic::IDXGIFactory4Contrac
 };
 
 /** Supplies IDXGIFactory5 entry points for amdgpu/RDNA2. */
-class IDXGIFactory5Stub : public ::odx::dri::dxgi::generic::IDXGIFactory5Contract {
+class IDXGIFactory5Stub : public ::odx::dri::dxgi::amdgpu::RDNA1::IDXGIFactory5Stub {
     /** Dispatches IDXGIFactory5::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::IDXGIFactory5& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches IDXGIFactory5::AddRef for this generation. */
@@ -194,7 +185,7 @@ class IDXGIFactory5Stub : public ::odx::dri::dxgi::generic::IDXGIFactory5Contrac
 };
 
 /** Supplies IDXGIObject entry points for amdgpu/RDNA2. */
-class IDXGIObjectStub : public ::odx::dri::dxgi::generic::IDXGIObjectContract {
+class IDXGIObjectStub : public ::odx::dri::dxgi::amdgpu::RDNA1::IDXGIObjectStub {
     /** Dispatches IDXGIObject::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::IDXGIObject& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches IDXGIObject::AddRef for this generation. */
@@ -212,7 +203,7 @@ class IDXGIObjectStub : public ::odx::dri::dxgi::generic::IDXGIObjectContract {
 };
 
 /** Supplies IDXGISwapChain1 entry points for amdgpu/RDNA2. */
-class IDXGISwapChain1Stub : public ::odx::dri::dxgi::generic::IDXGISwapChain1Contract {
+class IDXGISwapChain1Stub : public ::odx::dri::dxgi::amdgpu::RDNA1::IDXGISwapChain1Stub {
     /** Dispatches IDXGISwapChain1::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::IDXGISwapChain1& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches IDXGISwapChain1::AddRef for this generation. */
@@ -228,7 +219,7 @@ class IDXGISwapChain1Stub : public ::odx::dri::dxgi::generic::IDXGISwapChain1Con
 };
 
 /** Supplies IDXGISwapChain3 entry points for amdgpu/RDNA2. */
-class IDXGISwapChain3Stub : public ::odx::dri::dxgi::generic::IDXGISwapChain3Contract {
+class IDXGISwapChain3Stub : public ::odx::dri::dxgi::amdgpu::RDNA1::IDXGISwapChain3Stub {
     /** Dispatches IDXGISwapChain3::QueryInterface for this generation. */
     public:HRESULT WINAPI QueryInterface(::IDXGISwapChain3& receiver, REFIID stubArg0, void ** stubArg1) override;
     /** Dispatches IDXGISwapChain3::AddRef for this generation. */

@@ -1,13 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 6f142348adeaf7c057a26b69b16a2215672c9082300927d325f2cc089fb9f724
+// OpenDX DRI stub generator SHA-256: 2afacdb812ff64b8c9157e60afd475dc93bfa35fceaf9d3c0e558103a03efbc5
 #include "../declarations.hpp"
-#include <cstdio>
 
 namespace odx::dri::dxgi::amdgpu::RDNA2 {
 
-/** Reports an unimplemented IDXGIAdapter::CheckInterfaceSupport and returns a safe fallback. */
+/** Delegates IDXGIAdapter::CheckInterfaceSupport to the previous GPU generation. */
 HRESULT WINAPI IDXGIAdapterStub::CheckInterfaceSupport(::IDXGIAdapter& receiver, REFIID stubArg0, std::int64_t * stubArg1) { //@stub
-    std::fputs("Method IDXGIAdapter::CheckInterfaceSupport not implemented\n", stderr);
-    return E_NOTIMPL;
+    return ::odx::dri::dxgi::amdgpu::RDNA1::IDXGIAdapterStub::CheckInterfaceSupport(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::dxgi::amdgpu::RDNA2

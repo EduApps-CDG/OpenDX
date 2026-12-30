@@ -1,4 +1,4 @@
-// OpenDX DRI stub generator SHA-256: dfc390673ca4b8e4722f10a33ea5e879e89cd1fbd367e361bb0f03eba564da38
+// OpenDX DRI stub generator SHA-256: d83d453c70848e510f110ab1d8e6bcbf631de36ba063dc6f9d7620b5d5e9ffa2
 #pragma once
 #include "../../../opendx/gpu/dri.hpp"
 #include <d3d9.h>
@@ -19,6 +19,12 @@ class IDirect3D9Contract {
     public:virtual unsigned long WINAPI Release(::IDirect3D9& receiver) = 0;
     /** Defines the IDirect3D9::GetDeviceCaps operation for the backend. */
     public:virtual HRESULT WINAPI GetDeviceCaps(::IDirect3D9& receiver, unsigned int adapter, D3DDEVTYPE type, D3DCAPS9 * caps) = 0;
+    /** Defines the IDirect3D9::GetAdapterDisplayMode operation for the backend. */
+    public:virtual HRESULT WINAPI GetAdapterDisplayMode(::IDirect3D9& receiver, unsigned int adapter, D3DDISPLAYMODE * mode) = 0;
+    /** Defines the IDirect3D9::CheckDeviceType operation for the backend. */
+    public:virtual HRESULT WINAPI CheckDeviceType(::IDirect3D9& receiver, unsigned int adapter, D3DDEVTYPE type, D3DFORMAT display, D3DFORMAT backbuffer, bool windowed) = 0;
+    /** Defines the IDirect3D9::CheckDeviceFormat operation for the backend. */
+    public:virtual HRESULT WINAPI CheckDeviceFormat(::IDirect3D9& receiver, unsigned int adapter, D3DDEVTYPE type, D3DFORMAT display, unsigned long usage, D3DRESOURCETYPE resource, D3DFORMAT format) = 0;
     /** Defines the IDirect3D9::CreateDevice operation for the backend. */
     public:virtual HRESULT WINAPI CreateDevice(::IDirect3D9& receiver, const ::odx::dri::d3d9::native::AdapterSelection& selection, unsigned int Adapter, D3DDEVTYPE DeviceType, GtkWidget * hFocusWindow, unsigned long BehaviorFlags, D3DPRESENT_PARAMETERS * pPresentationParameters, IDirect3DDevice9 ** ppReturnedDeviceInterface) = 0;
 };

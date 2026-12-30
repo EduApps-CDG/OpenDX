@@ -1,13 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 0cce6c7629b842f04121c9c72f728e7d3706708a95e039a56e53a89fef524ae2
+// OpenDX DRI stub generator SHA-256: b7c8aae337eb4c7ca1a19e5653985b7728a72c55fc0490209397c21907401862
 #include "../declarations.hpp"
-#include <cstdio>
 
 namespace odx::dri::d3dcompiler::amdgpu::RDNA2 {
 
-/** Reports an unimplemented ID3DInclude::Close and returns a safe fallback. */
+/** Delegates ID3DInclude::Close to the previous GPU generation. */
 HRESULT WINAPI ID3DIncludeStub::Close(::ID3DInclude& receiver, const void * contents) { //@stub
-    std::fputs("Method ID3DInclude::Close not implemented\n", stderr);
-    return E_NOTIMPL;
+    return ::odx::dri::d3dcompiler::amdgpu::RDNA1::ID3DIncludeStub::Close(receiver, contents);
 }
 
 } // namespace odx::dri::d3dcompiler::amdgpu::RDNA2

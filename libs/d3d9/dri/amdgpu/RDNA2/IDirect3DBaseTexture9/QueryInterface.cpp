@@ -1,15 +1,11 @@
-// OpenDX DRI stub generator SHA-256: 19d49429cc55260ed5f132e860e880556826a5ffcabb74c0925fd59518b8644b
+// OpenDX DRI stub generator SHA-256: 602f87dc7517b9d949dd8e7d89d46289b26379a569dd9fd74bdc4d261c00dc4b
 #include "../declarations.hpp"
-#include <cstdio>
 
 namespace odx::dri::d3d9::amdgpu::RDNA2 {
 
-/** Reports an unimplemented IDirect3DBaseTexture9::QueryInterface and returns a safe fallback. */
+/** Delegates IDirect3DBaseTexture9::QueryInterface to the previous GPU generation. */
 HRESULT IDirect3DBaseTexture9Stub::QueryInterface(::IDirect3DBaseTexture9& receiver, REFIID stubArg0, void ** stubArg1) { //@stub
-    std::fputs("Method IDirect3DBaseTexture9::QueryInterface not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg1) *stubArg1 = nullptr;
-    return E_NOTIMPL;
+    return ::odx::dri::d3d9::amdgpu::RDNA1::IDirect3DBaseTexture9Stub::QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d9::amdgpu::RDNA2

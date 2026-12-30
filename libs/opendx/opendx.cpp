@@ -20,6 +20,10 @@
 #include <unistd.h>
 #include <utility>
 
+#if !GLIB_CHECK_VERSION(2, 74, 0)
+#define G_CONNECT_DEFAULT ((GConnectFlags)0)
+#endif
+
 using namespace std;
 
 static OpenDX* LPDX = nullptr;

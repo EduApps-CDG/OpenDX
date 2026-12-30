@@ -6,7 +6,7 @@
   // order here is IMPORTANT, as the first driver in the list will be used as the
   // default for stub generation. and the last driver in the list will search
   // retroactively for any missing methods in the other drivers.
-  "wine_prefix": "/home/eduardo/.wine",
+  "wine_prefix": "~/.wine",
   "drivers": {
     "i915": [
       "SandyBridge",
@@ -29,9 +29,11 @@
       "Xe3p"
     ],
     "amdgpu": [
+      "VEGA6", // Ryzen 2000-5000 || RX Vega || Radeon VII
+      "RDNA1", // Eadeon RX 5000
       "RDNA2", // Radeon RX 6000
       "RDNA3", // Radeon RX 7000
-      "RDNA4" // Radeon RX 9000
+      "RDNA4"  // Radeon RX 9000
     ],
     "nouveau": [
       "Turing", // GeForce RTX 20
