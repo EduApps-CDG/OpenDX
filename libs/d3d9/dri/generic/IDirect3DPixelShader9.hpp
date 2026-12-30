@@ -1,6 +1,7 @@
 // OpenDX DRI stub generator SHA-256: b3e94ea536069061283f4fc86204568c69b49d8d110765980cda3a8cff9ad6ee
 #pragma once
 #include "../../../opendx/gpu/dri.hpp"
+#include "../../pixel_shader.hpp"
 #include <d3d9.h>
 
 namespace odx::dri::d3d9::generic {
