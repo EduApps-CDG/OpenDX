@@ -1,0 +1,11 @@
+// OpenDX DRI stub generator SHA-256: c5cab1223a67b2019cc4e2af4a227bb995d80ac989cc6d65f2251d168566ff9d
+#include "../declarations.hpp"
+
+namespace odx::dri::d3d11::i915::IvyBridge {
+
+/** Delegates ID3D11InputLayout::QueryInterface to the previous GPU generation. */
+HRESULT WINAPI ID3D11InputLayoutStub::QueryInterface(::ID3D11InputLayout& receiver, REFIID stubArg0, void ** stubArg1) { //@stub
+    return ::odx::dri::d3d11::i915::SandyBridge::ID3D11InputLayoutStub::QueryInterface(receiver, stubArg0, stubArg1);
+}
+
+} // namespace odx::dri::d3d11::i915::IvyBridge

@@ -1,9 +1,57 @@
-// OpenDX DRI stub generator SHA-256: bc0c7387f38e1341eaf5bac897ff2ee43006d6e5ec37158bbdc997a05d81e787
+// OpenDX DRI stub generator SHA-256: 1234254b83113c785465fd2025bee1cd5ac9ecebf6846e2bc4e654f420885f45
 OpenDX DRI stub generation report
 Command: node tools/stub-generator/generate.ts
 COM coverage comes from the native OpenDX SDK headers. PE files do not enumerate COM interfaces or methods.
 Named PE function exports require a matching typed SDK declaration.
 Generated DRI sources provide the native dispatch and terminal fallbacks.
+
+[d3d11]
+DLL: system32/d3d11.dll
+Generated surface: 17 interfaces, 285 methods, 1 free functions.
+  Ordinal 1: D3D11CoreCreateDevice — no matching supported SDK signature
+  Ordinal 2: D3D11CoreCreateLayeredDevice — no matching supported SDK signature
+  Ordinal 3: D3D11CoreGetLayeredDeviceSize — no matching supported SDK signature
+  Ordinal 4: D3D11CoreRegisterLayers — no matching supported SDK signature
+  Ordinal 6: D3D11CreateDeviceAndSwapChain — no matching supported SDK signature
+  Ordinal 7: D3D11On12CreateDevice — no matching supported SDK signature
+  Ordinal 8: D3DKMTCheckVidPnExclusiveOwnership -> gdi32.D3DKMTCheckVidPnExclusiveOwnership — no matching supported SDK signature
+  Ordinal 9: D3DKMTCloseAdapter -> gdi32.D3DKMTCloseAdapter — no matching supported SDK signature
+  Ordinal 10: D3DKMTCreateAllocation — no matching supported SDK signature
+  Ordinal 11: D3DKMTCreateContext — no matching supported SDK signature
+  Ordinal 12: D3DKMTCreateDevice -> gdi32.D3DKMTCreateDevice — no matching supported SDK signature
+  Ordinal 13: D3DKMTCreateSynchronizationObject — no matching supported SDK signature
+  Ordinal 14: D3DKMTDestroyAllocation — no matching supported SDK signature
+  Ordinal 15: D3DKMTDestroyContext — no matching supported SDK signature
+  Ordinal 16: D3DKMTDestroyDevice -> gdi32.D3DKMTDestroyDevice — no matching supported SDK signature
+  Ordinal 17: D3DKMTDestroySynchronizationObject — no matching supported SDK signature
+  Ordinal 18: D3DKMTEscape — no matching supported SDK signature
+  Ordinal 19: D3DKMTGetContextSchedulingPriority — no matching supported SDK signature
+  Ordinal 20: D3DKMTGetDeviceState — no matching supported SDK signature
+  Ordinal 21: D3DKMTGetDisplayModeList — no matching supported SDK signature
+  Ordinal 22: D3DKMTGetMultisampleMethodList — no matching supported SDK signature
+  Ordinal 23: D3DKMTGetRuntimeData — no matching supported SDK signature
+  Ordinal 24: D3DKMTGetSharedPrimaryHandle — no matching supported SDK signature
+  Ordinal 25: D3DKMTLock — no matching supported SDK signature
+  Ordinal 26: D3DKMTOpenAdapterFromGdiDisplayName -> gdi32.D3DKMTOpenAdapterFromGdiDisplayName — no matching supported SDK signature
+  Ordinal 27: D3DKMTOpenAdapterFromHdc — no matching supported SDK signature
+  Ordinal 28: D3DKMTOpenResource — no matching supported SDK signature
+  Ordinal 29: D3DKMTPresent — no matching supported SDK signature
+  Ordinal 30: D3DKMTQueryAdapterInfo -> gdi32.D3DKMTQueryAdapterInfo — no matching supported SDK signature
+  Ordinal 31: D3DKMTQueryAllocationResidency — no matching supported SDK signature
+  Ordinal 32: D3DKMTQueryResourceInfo — no matching supported SDK signature
+  Ordinal 33: D3DKMTRender — no matching supported SDK signature
+  Ordinal 34: D3DKMTSetAllocationPriority — no matching supported SDK signature
+  Ordinal 35: D3DKMTSetContextSchedulingPriority — no matching supported SDK signature
+  Ordinal 36: D3DKMTSetDisplayMode — no matching supported SDK signature
+  Ordinal 37: D3DKMTSetDisplayPrivateDriverFormat — no matching supported SDK signature
+  Ordinal 38: D3DKMTSetGammaRamp — no matching supported SDK signature
+  Ordinal 39: D3DKMTSetVidPnSourceOwner -> gdi32.D3DKMTSetVidPnSourceOwner — no matching supported SDK signature
+  Ordinal 40: D3DKMTSignalSynchronizationObject — no matching supported SDK signature
+  Ordinal 41: D3DKMTUnlock — no matching supported SDK signature
+  Ordinal 42: D3DKMTWaitForSynchronizationObject — no matching supported SDK signature
+  Ordinal 43: D3DKMTWaitForVerticalBlankEvent — no matching supported SDK signature
+  Ordinal 44: OpenAdapter10 — no matching supported SDK signature
+  Ordinal 45: OpenAdapter10_2 — no matching supported SDK signature
 
 [d3d12]
 DLL: system32/d3d12.dll
@@ -16,31 +64,24 @@ Generated surface: 10 interfaces, 70 methods, 2 free functions.
   Ordinal 106: D3D12CreateRootSignatureDeserializer — no matching supported SDK signature
   Ordinal 107: D3D12CreateVersionedRootSignatureDeserializer — no matching supported SDK signature
   Ordinal 108: D3D12EnableExperimentalFeatures — no matching supported SDK signature
-  Ordinal 109: D3D12GetInterface — no matching supported SDK signature
-  Ordinal 111: D3D12SerializeVersionedRootSignature — no matching supported SDK signature
+  Ordinal 110: D3D12SerializeVersionedRootSignature — no matching supported SDK signature
 
 [d3d9]
 DLL: system32/d3d9.dll
 Generated surface: 6 interfaces, 65 methods, 1 free functions.
-  Ordinal 16: (unnamed) — no matching supported SDK signature
-  Ordinal 20: Direct3DCreate9On12 — no matching supported SDK signature
-  Ordinal 21: Direct3DCreate9On12Ex — no matching supported SDK signature
-  Ordinal 24: Direct3DShaderValidatorCreate9 — no matching supported SDK signature
-  Ordinal 25: PSGPError — no matching supported SDK signature
-  Ordinal 26: PSGPSampleTexture — no matching supported SDK signature
-  Ordinal 27: D3DPERF_BeginEvent — no matching supported SDK signature
-  Ordinal 28: D3DPERF_EndEvent — no matching supported SDK signature
-  Ordinal 29: D3DPERF_GetStatus — no matching supported SDK signature
-  Ordinal 30: D3DPERF_QueryRepeatFrame — no matching supported SDK signature
-  Ordinal 31: D3DPERF_SetMarker — no matching supported SDK signature
-  Ordinal 32: D3DPERF_SetOptions — no matching supported SDK signature
-  Ordinal 33: D3DPERF_SetRegion — no matching supported SDK signature
-  Ordinal 34: DebugSetLevel — no matching supported SDK signature
-  Ordinal 35: DebugSetMute — no matching supported SDK signature
-  Ordinal 36: Direct3D9EnableMaximizedWindowedModeShim — no matching supported SDK signature
-  Ordinal 38: Direct3DCreate9Ex — no matching supported SDK signature
-  Ordinal 28257: (unnamed) — no matching supported SDK signature
-  Ordinal 28258: (unnamed) — no matching supported SDK signature
+  Ordinal 1: Direct3DShaderValidatorCreate9 — no matching supported SDK signature
+  Ordinal 2: PSGPError — no matching supported SDK signature
+  Ordinal 3: PSGPSampleTexture — no matching supported SDK signature
+  Ordinal 4: D3DPERF_BeginEvent — no matching supported SDK signature
+  Ordinal 5: D3DPERF_EndEvent — no matching supported SDK signature
+  Ordinal 6: D3DPERF_GetStatus — no matching supported SDK signature
+  Ordinal 7: D3DPERF_QueryRepeatFrame — no matching supported SDK signature
+  Ordinal 8: D3DPERF_SetMarker — no matching supported SDK signature
+  Ordinal 9: D3DPERF_SetOptions — no matching supported SDK signature
+  Ordinal 10: D3DPERF_SetRegion — no matching supported SDK signature
+  Ordinal 11: DebugSetLevel — no matching supported SDK signature
+  Ordinal 12: DebugSetMute — no matching supported SDK signature
+  Ordinal 14: Direct3DCreate9Ex — no matching supported SDK signature
 
 [d3dcompiler]
 DLL: system32/d3dcompiler_47.dll
@@ -79,189 +120,14 @@ No matching DLL in the Wine prefix.
 [dxgi]
 DLL: system32/dxgi.dll
 Generated surface: 9 interfaces, 98 methods, 1 free functions.
-  Ordinal 9: CreateDXGIFactory — no matching supported SDK signature
-  Ordinal 11: CreateDXGIFactory2 — no matching supported SDK signature
-  Ordinal 16: DXGIDeclareAdapterRemovalSupport — no matching supported SDK signature
-  Ordinal 17: DXGIGetDebugInterface1 — no matching supported SDK signature
+  Ordinal 1: CreateDXGIFactory — no matching supported SDK signature
+  Ordinal 3: CreateDXGIFactory2 — no matching supported SDK signature
+  Ordinal 4: DXGID3D10CreateDevice — no matching supported SDK signature
+  Ordinal 5: DXGID3D10RegisterLayers — no matching supported SDK signature
+  Ordinal 6: DXGIGetDebugInterface1 — no matching supported SDK signature
 
 [opendx]
 No matching DLL in the Wine prefix.
 
 [wine]
 No matching DLL in the Wine prefix.
-
-[Preserved files]
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12CommandAllocator/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12CommandAllocator/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12CommandAllocator/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12CommandAllocator/Reset.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12CommandList/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12CommandList/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12CommandList/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12CommandQueue/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12CommandQueue/ExecuteCommandLists.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12CommandQueue/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12CommandQueue/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12CommandQueue/Signal.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12DescriptorHeap/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12DescriptorHeap/GetCPUDescriptorHandleForHeapStart.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12DescriptorHeap/GetGPUDescriptorHandleForHeapStart.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12DescriptorHeap/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12DescriptorHeap/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/CreateCommandAllocator.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/CreateCommandList.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/CreateCommandQueue.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/CreateCommittedResource.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/CreateDepthStencilView.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/CreateDescriptorHeap.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/CreateFence.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/CreateGraphicsPipelineState.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/CreateRenderTargetView.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/CreateRootSignature.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/CreateShaderResourceView.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/GetCopyableFootprints.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/GetDescriptorHandleIncrementSize.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/GetDeviceRemovedReason.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Device/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Fence/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Fence/GetCompletedValue.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Fence/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Fence/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Fence/SetEventOnCompletion.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/ClearDepthStencilView.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/ClearRenderTargetView.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/Close.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/CopyTextureRegion.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/DrawInstanced.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/IASetPrimitiveTopology.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/IASetVertexBuffers.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/OMSetRenderTargets.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/RSSetScissorRects.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/RSSetViewports.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/Reset.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/ResourceBarrier.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/SetDescriptorHeaps.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/SetGraphicsRoot32BitConstants.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/SetGraphicsRootDescriptorTable.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12GraphicsCommandList/SetGraphicsRootSignature.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12PipelineState/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12PipelineState/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12PipelineState/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Resource/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Resource/GetGPUVirtualAddress.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Resource/Map.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Resource/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Resource/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12Resource/Unmap.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12RootSignature/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12RootSignature/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/ID3D12RootSignature/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/exports/D3D12CreateDevice.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d12/dri/amdgpu/RDNA2/exports/D3D12SerializeRootSignature.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3D9/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3D9/CreateDevice.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3D9/GetDeviceCaps.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3D9/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3D9/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DBaseTexture9/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DBaseTexture9/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/BeginScene.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/Clear.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/CreateTexture.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/DrawPrimitiveUP.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/EndScene.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/GetDeviceCaps.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/Present.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/Reset.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/SetFVF.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/SetRenderState.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/SetSamplerState.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/SetTexture.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/SetTextureStageState.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/SetTransform.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DDevice9/TestCooperativeLevel.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DTexture9/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DTexture9/LockRect.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DTexture9/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/IDirect3DTexture9/UnlockRect.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3d9/dri/amdgpu/RDNA2/exports/Direct3DCreate9.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3dcompiler/dri/amdgpu/RDNA2/ID3D10Blob/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3dcompiler/dri/amdgpu/RDNA2/ID3D10Blob/GetBufferPointer.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3dcompiler/dri/amdgpu/RDNA2/ID3D10Blob/GetBufferSize.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3dcompiler/dri/amdgpu/RDNA2/ID3D10Blob/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3dcompiler/dri/amdgpu/RDNA2/ID3D10Blob/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3dcompiler/dri/amdgpu/RDNA2/exports/D3DCompile.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/d3dcompiler/dri/amdgpu/RDNA2/exports/D3DCreateBlob.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIAdapter/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIAdapter/GetDesc.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIAdapter/GetParent.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIAdapter/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIAdapter/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIAdapter1/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIAdapter1/GetDesc.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIAdapter1/GetDesc1.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIAdapter1/GetParent.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIAdapter1/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIAdapter1/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory/EnumAdapters.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory/GetParent.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory/GetWindowAssociation.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory/MakeWindowAssociation.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory1/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory1/EnumAdapters.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory1/EnumAdapters1.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory1/GetParent.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory1/GetWindowAssociation.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory1/IsCurrent.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory1/MakeWindowAssociation.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory1/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory1/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory4/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory4/CreateSwapChainForHwnd.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory4/EnumAdapters.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory4/EnumAdapters1.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory4/GetParent.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory4/GetWindowAssociation.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory4/IsCurrent.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory4/MakeWindowAssociation.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory4/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory4/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory5/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory5/CheckFeatureSupport.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory5/CreateSwapChainForHwnd.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory5/EnumAdapters.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory5/EnumAdapters1.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory5/GetParent.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory5/GetWindowAssociation.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory5/IsCurrent.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory5/MakeWindowAssociation.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory5/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIFactory5/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIObject/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIObject/GetParent.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIObject/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGIObject/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGISwapChain1/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGISwapChain1/GetBuffer.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGISwapChain1/Present.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGISwapChain1/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGISwapChain1/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGISwapChain1/ResizeBuffers.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGISwapChain3/AddRef.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGISwapChain3/GetBuffer.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGISwapChain3/GetCurrentBackBufferIndex.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGISwapChain3/Present.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGISwapChain3/QueryInterface.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGISwapChain3/Release.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/IDXGISwapChain3/ResizeBuffers.cpp: existing file preserved; compare with the generated contract if signatures changed
-libs/dxgi/dri/amdgpu/RDNA2/exports/CreateDXGIFactory1.cpp: existing file preserved; compare with the generated contract if signatures changed

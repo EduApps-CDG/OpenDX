@@ -1,0 +1,11 @@
+// OpenDX DRI stub generator SHA-256: b820fcf6116daadccbc31d8007b9e7fc4a8567b62a6e0bb94c4fbbfd78a18ae6
+#include "../declarations.hpp"
+
+namespace odx::dri::d3d11::i915::Haswell {
+
+/** Delegates ID3D11View::SetPrivateData to the previous GPU generation. */
+HRESULT WINAPI ID3D11ViewStub::SetPrivateData(::ID3D11View& receiver, REFIID guid, unsigned int DataSize, const void * pData) { //@stub
+    return ::odx::dri::d3d11::i915::IvyBridge::ID3D11ViewStub::SetPrivateData(receiver, guid, DataSize, pData);
+}
+
+} // namespace odx::dri::d3d11::i915::Haswell

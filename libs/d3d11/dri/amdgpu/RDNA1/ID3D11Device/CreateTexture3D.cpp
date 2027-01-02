@@ -1,0 +1,11 @@
+// OpenDX DRI stub generator SHA-256: 915a34ea7521c803be8d6f607b72500af06295d3286e829d43522a54bdcbcbec
+#include "../declarations.hpp"
+
+namespace odx::dri::d3d11::amdgpu::RDNA1 {
+
+/** Delegates ID3D11Device::CreateTexture3D to the previous GPU generation. */
+HRESULT WINAPI ID3D11DeviceStub::CreateTexture3D(::ID3D11Device& receiver, const D3D11_TEXTURE3D_DESC * pDesc, const D3D11_SUBRESOURCE_DATA * pInitialData, ID3D11Texture3D ** ppTexture3D) { //@stub
+    return ::odx::dri::d3d11::amdgpu::VEGA6::ID3D11DeviceStub::CreateTexture3D(receiver, pDesc, pInitialData, ppTexture3D);
+}
+
+} // namespace odx::dri::d3d11::amdgpu::RDNA1

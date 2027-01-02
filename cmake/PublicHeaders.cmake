@@ -9,6 +9,7 @@ set(OPENDX_SDK_SOURCES
     include/compat/winerror.h
     include/compat/winnt.h
     libs/d3d9/api/d3d9.h
+    libs/d3d11/api/d3d11.h
     libs/d3d12/api/d3d12.h
     libs/d3dcompiler/api/d3dcommon.h
     libs/d3dcompiler/api/d3dcompiler.h
