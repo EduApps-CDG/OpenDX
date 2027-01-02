@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: e18785f141a1b6a86306be2677a7671d3a480044ba71ce1093e84ae10f3b68db
+// OpenDX DRI stub generator SHA-256: da0d89397635161e6bd9105cbc3fe87d108fdd0edf593e71a134abc831bdc74e
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11DepthStencilView::AddRef and returns a safe fallback. */
-unsigned long WINAPI ID3D11DepthStencilViewStub::AddRef(::ID3D11DepthStencilView& receiver) { //@stub
-    std::fputs("Method ID3D11DepthStencilView::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11DepthStencilView::AddRef. */
+unsigned long WINAPI ID3D11DepthStencilViewStub::AddRef(::ID3D11DepthStencilView& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DepthStencilView_AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

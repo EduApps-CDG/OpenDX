@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 7e377979c37888a482f866594a39f1a87236123dbb4cbb43718d26a5cb23229d
+// OpenDX DRI stub generator SHA-256: 5444534c50272e3ce663c28e024ee7535cbe5fa6c0ac990f52b637eebc255478
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11Device::QueryInterface and returns a safe fallback. */
-HRESULT WINAPI ID3D11DeviceStub::QueryInterface(::ID3D11Device& receiver, REFIID stubArg0, void ** stubArg1) { //@stub
-    std::fputs("Method ID3D11Device::QueryInterface not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg1) *stubArg1 = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11Device::QueryInterface. */
+HRESULT WINAPI ID3D11DeviceStub::QueryInterface(::ID3D11Device& receiver, REFIID stubArg0, void ** stubArg1) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Device_QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

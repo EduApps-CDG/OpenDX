@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 01b0faed55c3e42ac9c1229a62e95df53d3b28a684637a2ee4c74f42adb18088
+// OpenDX DRI stub generator SHA-256: 8873fd8232cf8d8629a1a03790aacce5f721190cb5cd9bc9da8dfce27279a744
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11Device::CreateBlendState and returns a safe fallback. */
-HRESULT WINAPI ID3D11DeviceStub::CreateBlendState(::ID3D11Device& receiver, const D3D11_BLEND_DESC * pBlendStateDesc, ID3D11BlendState ** ppBlendState) { //@stub
-    std::fputs("Method ID3D11Device::CreateBlendState not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (ppBlendState) *ppBlendState = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11Device::CreateBlendState. */
+HRESULT WINAPI ID3D11DeviceStub::CreateBlendState(::ID3D11Device& receiver, const D3D11_BLEND_DESC * pBlendStateDesc, ID3D11BlendState ** ppBlendState) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Device_CreateBlendState(receiver, pBlendStateDesc, ppBlendState);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

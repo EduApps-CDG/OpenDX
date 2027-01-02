@@ -1,7 +1,28 @@
-type Binding = { receiver?: string; methods: readonly string[] };
+type Binding = { receiver?: string; receiverCast?: "dynamic"; methods: readonly string[] };
 
 // Roots with an existing native implementation call these methods directly.
 const nativeBindings: Record<string, Record<string, Binding>> = {
+    d3d11: {
+        ID3D11BlendState: { receiver: "Interface<::ID3D11BlendState>", methods: ["QueryInterface", "AddRef", "Release", "GetDevice", "GetDesc"] },
+        ID3D11Buffer: { receiver: "Interface<::ID3D11Buffer>", methods: ["QueryInterface", "AddRef", "Release", "GetDevice", "GetType", "GetDesc"] },
+        ID3D11DepthStencilState: { receiver: "Interface<::ID3D11DepthStencilState>", methods: ["QueryInterface", "AddRef", "Release", "GetDevice", "GetDesc"] },
+        ID3D11DepthStencilView: { receiver: "Interface<::ID3D11DepthStencilView>", methods: ["QueryInterface", "AddRef", "Release", "GetDevice", "GetResource", "GetDesc"] },
+        ID3D11Device: { receiver: "Interface<::ID3D11Device>", methods: ["QueryInterface", "AddRef", "Release", "CreateBuffer", "CreateTexture2D", "CreateShaderResourceView", "CreateRenderTargetView", "CreateDepthStencilView", "CreateInputLayout", "CreateVertexShader", "CreatePixelShader", "CreateBlendState", "CreateDepthStencilState", "CreateRasterizerState", "CreateSamplerState", "GetFeatureLevel", "GetCreationFlags", "GetDeviceRemovedReason", "GetImmediateContext"] },
+        ID3D11DeviceChild: { receiver: "NativeOps", receiverCast: "dynamic", methods: ["QueryInterface", "AddRef", "Release", "GetDevice"] },
+        ID3D11DeviceContext: { receiver: "Interface<::ID3D11DeviceContext>", methods: ["QueryInterface", "AddRef", "Release", "GetDevice", "VSSetConstantBuffers", "PSSetShaderResources", "PSSetShader", "PSSetSamplers", "VSSetShader", "Draw", "Map", "Unmap", "IASetInputLayout", "IASetVertexBuffers", "DrawInstanced", "IASetPrimitiveTopology", "OMSetRenderTargets", "OMSetBlendState", "OMSetDepthStencilState", "RSSetState", "RSSetViewports", "RSSetScissorRects", "UpdateSubresource", "ClearRenderTargetView", "ClearDepthStencilView", "ClearState", "Flush", "GetType", "GetContextFlags"] },
+        ID3D11InputLayout: { receiver: "Interface<::ID3D11InputLayout>", methods: ["QueryInterface", "AddRef", "Release", "GetDevice"] },
+        ID3D11PixelShader: { receiver: "Interface<::ID3D11PixelShader>", methods: ["QueryInterface", "AddRef", "Release", "GetDevice"] },
+        ID3D11RasterizerState: { receiver: "Interface<::ID3D11RasterizerState>", methods: ["QueryInterface", "AddRef", "Release", "GetDevice", "GetDesc"] },
+        ID3D11RenderTargetView: { receiver: "Interface<::ID3D11RenderTargetView>", methods: ["QueryInterface", "AddRef", "Release", "GetDevice", "GetResource", "GetDesc"] },
+        ID3D11Resource: { receiver: "NativeOps", receiverCast: "dynamic", methods: ["QueryInterface", "AddRef", "Release", "GetDevice", "GetType"] },
+        ID3D11SamplerState: { receiver: "Interface<::ID3D11SamplerState>", methods: ["QueryInterface", "AddRef", "Release", "GetDevice", "GetDesc"] },
+        ID3D11ShaderResourceView: { receiver: "Interface<::ID3D11ShaderResourceView>", methods: ["QueryInterface", "AddRef", "Release", "GetDevice", "GetResource", "GetDesc"] },
+        ID3D11Texture2D: { receiver: "Interface<::ID3D11Texture2D>", methods: ["QueryInterface", "AddRef", "Release", "GetDevice", "GetType", "GetDesc"] },
+        ID3D11VertexShader: { receiver: "Interface<::ID3D11VertexShader>", methods: ["QueryInterface", "AddRef", "Release", "GetDevice"] },
+        ID3D11View: { receiver: "NativeOps", receiverCast: "dynamic", methods: ["QueryInterface", "AddRef", "Release", "GetDevice", "GetResource"] },
+        exports: { methods: ["D3D11CreateDevice"] },
+    },
+
     d3d12: {
         ID3D12CommandAllocator: { receiver: "Allocator", methods: ["AddRef", "QueryInterface", "Release", "Reset"] },
         ID3D12CommandList: { receiver: "List", methods: ["AddRef", "QueryInterface", "Release"] },

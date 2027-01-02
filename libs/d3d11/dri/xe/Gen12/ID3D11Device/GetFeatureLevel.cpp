@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 89ec9b6da40eb4b952b071b3d99cfd4bc814f1a68cb5224557f0b4af979da816
+// OpenDX DRI stub generator SHA-256: 210472536ce70cec20930faecbc1d0a2c240e572f48f653fce55f05d77009092
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11Device::GetFeatureLevel and returns a safe fallback. */
-D3D_FEATURE_LEVEL WINAPI ID3D11DeviceStub::GetFeatureLevel(::ID3D11Device& receiver) { //@stub
-    std::fputs("Method ID3D11Device::GetFeatureLevel not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11Device::GetFeatureLevel. */
+D3D_FEATURE_LEVEL WINAPI ID3D11DeviceStub::GetFeatureLevel(::ID3D11Device& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Device_GetFeatureLevel(receiver);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

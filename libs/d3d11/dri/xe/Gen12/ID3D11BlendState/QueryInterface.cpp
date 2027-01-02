@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 0f66681c4b43ac5f49414eaec5437539ece625a9ab7e72511f24e9acfc6f7c52
+// OpenDX DRI stub generator SHA-256: 95aa349163304c164ada50c6ec7a6d2e1444f58baf6be71d693823aa50998012
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11BlendState::QueryInterface and returns a safe fallback. */
-HRESULT WINAPI ID3D11BlendStateStub::QueryInterface(::ID3D11BlendState& receiver, REFIID stubArg0, void ** stubArg1) { //@stub
-    std::fputs("Method ID3D11BlendState::QueryInterface not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg1) *stubArg1 = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11BlendState::QueryInterface. */
+HRESULT WINAPI ID3D11BlendStateStub::QueryInterface(::ID3D11BlendState& receiver, REFIID stubArg0, void ** stubArg1) {
+    return ::odx::dri::d3d11::native::Access::ID3D11BlendState_QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

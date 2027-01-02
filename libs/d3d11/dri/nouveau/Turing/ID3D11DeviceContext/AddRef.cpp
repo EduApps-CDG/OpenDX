@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: b44fa9ff539c9d985a0f5bf206024d880abd65a7d512b379475fac77edde9c9d
+// OpenDX DRI stub generator SHA-256: 1f06caccf217ebf0a769824b4bf4b54478021559c83254c78e78ebebd353e5c4
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11DeviceContext::AddRef and returns a safe fallback. */
-unsigned long WINAPI ID3D11DeviceContextStub::AddRef(::ID3D11DeviceContext& receiver) { //@stub
-    std::fputs("Method ID3D11DeviceContext::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11DeviceContext::AddRef. */
+unsigned long WINAPI ID3D11DeviceContextStub::AddRef(::ID3D11DeviceContext& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 60513b8dea2e633ac14179c7249450517c107b52741f40fa84fb940644f48b91
+// OpenDX DRI stub generator SHA-256: 8a7d1b08b22484dcb9239f14cddcc75970b33ac9a8dc30abd4ade7fd937ab1bb
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11DeviceContext::IASetPrimitiveTopology and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::IASetPrimitiveTopology(::ID3D11DeviceContext& receiver, D3D11_PRIMITIVE_TOPOLOGY Topology) { //@stub
-    std::fputs("Method ID3D11DeviceContext::IASetPrimitiveTopology not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::IASetPrimitiveTopology. */
+void WINAPI ID3D11DeviceContextStub::IASetPrimitiveTopology(::ID3D11DeviceContext& receiver, D3D11_PRIMITIVE_TOPOLOGY Topology) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_IASetPrimitiveTopology(receiver, Topology);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

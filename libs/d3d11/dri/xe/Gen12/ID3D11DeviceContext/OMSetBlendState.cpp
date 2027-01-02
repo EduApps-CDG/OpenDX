@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 522cbc308c5a74158483dee28ce400302cf7e5bcb9fc1fdc0fe0f8b16d871ca5
+// OpenDX DRI stub generator SHA-256: 5aea2e65d7ef4dbf096f8b50a0319b8dfa86e787bf59ac4a1774959925e3c970
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11DeviceContext::OMSetBlendState and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::OMSetBlendState(::ID3D11DeviceContext& receiver, ID3D11BlendState * pBlendState, const FLOAT * BlendFactor, unsigned int SampleMask) { //@stub
-    std::fputs("Method ID3D11DeviceContext::OMSetBlendState not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::OMSetBlendState. */
+void WINAPI ID3D11DeviceContextStub::OMSetBlendState(::ID3D11DeviceContext& receiver, ID3D11BlendState * pBlendState, const FLOAT * BlendFactor, unsigned int SampleMask) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_OMSetBlendState(receiver, pBlendState, BlendFactor, SampleMask);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

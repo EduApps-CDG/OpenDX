@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: b32e7cd50875ea727def22506f6a8a168e6cf8d5e3177dc903830af55a5d5953
+// OpenDX DRI stub generator SHA-256: 1fcb379a1490505794dfd60b6602a19b583aca0957713ef18ad68dd105681d10
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11PixelShader::GetDevice and returns a safe fallback. */
-void WINAPI ID3D11PixelShaderStub::GetDevice(::ID3D11PixelShader& receiver, ID3D11Device ** ppDevice) { //@stub
-    std::fputs("Method ID3D11PixelShader::GetDevice not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11PixelShader::GetDevice. */
+void WINAPI ID3D11PixelShaderStub::GetDevice(::ID3D11PixelShader& receiver, ID3D11Device ** ppDevice) {
+    return ::odx::dri::d3d11::native::Access::ID3D11PixelShader_GetDevice(receiver, ppDevice);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

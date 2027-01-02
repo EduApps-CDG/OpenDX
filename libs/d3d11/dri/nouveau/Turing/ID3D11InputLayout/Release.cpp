@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 9215414cccb70499b0342fa2a8186ce002ef9c23532894fc44d7a29578582e60
+// OpenDX DRI stub generator SHA-256: 56a218466b787c1d4a8159cf6f848aeae9989ae4dd35716959e4bd5013593889
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11InputLayout::Release and returns a safe fallback. */
-unsigned long WINAPI ID3D11InputLayoutStub::Release(::ID3D11InputLayout& receiver) { //@stub
-    std::fputs("Method ID3D11InputLayout::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11InputLayout::Release. */
+unsigned long WINAPI ID3D11InputLayoutStub::Release(::ID3D11InputLayout& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11InputLayout_Release(receiver);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

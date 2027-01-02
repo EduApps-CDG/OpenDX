@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 4fa4ddf945f86b04c77ff3d33a60bf54cbcac227e19d80f0de5b5a5b1c1f4885
+// OpenDX DRI stub generator SHA-256: a746fa0e9390b2837c1ae5786e7ab58405495b177ebc4c1c4e94056b5c8560e1
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11DeviceContext::ClearState and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::ClearState(::ID3D11DeviceContext& receiver) { //@stub
-    std::fputs("Method ID3D11DeviceContext::ClearState not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::ClearState. */
+void WINAPI ID3D11DeviceContextStub::ClearState(::ID3D11DeviceContext& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_ClearState(receiver);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 170c65ea34794bc9b9d00a12f7db68b95cf92bb572520b70f272be930e70236f
+// OpenDX DRI stub generator SHA-256: fdf19ecd31c3921ed0548552a406dd504845f606564f61f7a865d52dc61ef2d0
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11Resource::Release and returns a safe fallback. */
-unsigned long WINAPI ID3D11ResourceStub::Release(::ID3D11Resource& receiver) { //@stub
-    std::fputs("Method ID3D11Resource::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11Resource::Release. */
+unsigned long WINAPI ID3D11ResourceStub::Release(::ID3D11Resource& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Resource_Release(receiver);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

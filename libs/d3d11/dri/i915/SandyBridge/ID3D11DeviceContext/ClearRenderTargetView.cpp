@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 01c462353fdb11c76f17dd38b660a77be99585c6bd96cba0cf6eef148c1c97d9
+// OpenDX DRI stub generator SHA-256: cbbc0606854ec41b86a7e378c22f2d7a432bc03f069ba45e29b81072add9f881
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11DeviceContext::ClearRenderTargetView and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::ClearRenderTargetView(::ID3D11DeviceContext& receiver, ID3D11RenderTargetView * pRenderTargetView, const FLOAT * ColorRGBA) { //@stub
-    std::fputs("Method ID3D11DeviceContext::ClearRenderTargetView not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::ClearRenderTargetView. */
+void WINAPI ID3D11DeviceContextStub::ClearRenderTargetView(::ID3D11DeviceContext& receiver, ID3D11RenderTargetView * pRenderTargetView, const FLOAT * ColorRGBA) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_ClearRenderTargetView(receiver, pRenderTargetView, ColorRGBA);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

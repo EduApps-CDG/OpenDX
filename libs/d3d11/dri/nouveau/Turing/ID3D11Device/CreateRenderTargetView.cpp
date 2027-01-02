@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 84fe6fcc6c561b5ff41c2f1ad2e50f5f3337f56307038f2961240dbafe7d7eb2
+// OpenDX DRI stub generator SHA-256: bf699fd58f3c9d600ac563c7eaf3ab9a6d3e28878aef4c64bd55929a38de9859
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11Device::CreateRenderTargetView and returns a safe fallback. */
-HRESULT WINAPI ID3D11DeviceStub::CreateRenderTargetView(::ID3D11Device& receiver, ID3D11Resource * pResource, const D3D11_RENDER_TARGET_VIEW_DESC * pDesc, ID3D11RenderTargetView ** ppRTView) { //@stub
-    std::fputs("Method ID3D11Device::CreateRenderTargetView not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (ppRTView) *ppRTView = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11Device::CreateRenderTargetView. */
+HRESULT WINAPI ID3D11DeviceStub::CreateRenderTargetView(::ID3D11Device& receiver, ID3D11Resource * pResource, const D3D11_RENDER_TARGET_VIEW_DESC * pDesc, ID3D11RenderTargetView ** ppRTView) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Device_CreateRenderTargetView(receiver, pResource, pDesc, ppRTView);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: dd87330d7c354c59ae1c0ed1cc8b7764ff6d3952c799bc1f4fb742358eee6265
+// OpenDX DRI stub generator SHA-256: 0ff938ff3fb59b898a95c6cc796a7f8207bbd72127ad3efb3ac378e850c2a566
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11DeviceContext::ClearState and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::ClearState(::ID3D11DeviceContext& receiver) { //@stub
-    std::fputs("Method ID3D11DeviceContext::ClearState not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::ClearState. */
+void WINAPI ID3D11DeviceContextStub::ClearState(::ID3D11DeviceContext& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_ClearState(receiver);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

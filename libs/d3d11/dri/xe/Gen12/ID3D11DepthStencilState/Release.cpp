@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: f293b0f62ecf030955ba80541c9cfbf1519b2af87d7ba2c8cca36a4b81db1394
+// OpenDX DRI stub generator SHA-256: 9371920ab814ad8071c6f11f86e797e431d0b8e57ea5076a2fede968aeae7478
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11DepthStencilState::Release and returns a safe fallback. */
-unsigned long WINAPI ID3D11DepthStencilStateStub::Release(::ID3D11DepthStencilState& receiver) { //@stub
-    std::fputs("Method ID3D11DepthStencilState::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11DepthStencilState::Release. */
+unsigned long WINAPI ID3D11DepthStencilStateStub::Release(::ID3D11DepthStencilState& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DepthStencilState_Release(receiver);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

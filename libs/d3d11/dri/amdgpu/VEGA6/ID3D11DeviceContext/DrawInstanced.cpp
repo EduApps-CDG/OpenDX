@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 8f5b0c66d3446afcad2db940ba544cac60f9fcf3a53d90ff30c53d174624cc61
+// OpenDX DRI stub generator SHA-256: 5f896d400822c37325f5fa4fca8f9cfefdafae5291347807bda49480fc167001
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11DeviceContext::DrawInstanced and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::DrawInstanced(::ID3D11DeviceContext& receiver, unsigned int VertexCountPerInstance, unsigned int InstanceCount, unsigned int StartVertexLocation, unsigned int StartInstanceLocation) { //@stub
-    std::fputs("Method ID3D11DeviceContext::DrawInstanced not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::DrawInstanced. */
+void WINAPI ID3D11DeviceContextStub::DrawInstanced(::ID3D11DeviceContext& receiver, unsigned int VertexCountPerInstance, unsigned int InstanceCount, unsigned int StartVertexLocation, unsigned int StartInstanceLocation) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_DrawInstanced(receiver, VertexCountPerInstance, InstanceCount, StartVertexLocation, StartInstanceLocation);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 26193ab79b0e9c66d5b3c2fba77e2972de704bf09256d2169ea52a079e35c627
+// OpenDX DRI stub generator SHA-256: df29f502a5202852e9dd25e059b97c1f8d8568a5df10dcb978052bc55d310825
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11DeviceContext::PSSetShader and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::PSSetShader(::ID3D11DeviceContext& receiver, ID3D11PixelShader * pPixelShader, ID3D11ClassInstance *const * ppClassInstances, unsigned int NumClassInstances) { //@stub
-    std::fputs("Method ID3D11DeviceContext::PSSetShader not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::PSSetShader. */
+void WINAPI ID3D11DeviceContextStub::PSSetShader(::ID3D11DeviceContext& receiver, ID3D11PixelShader * pPixelShader, ID3D11ClassInstance *const * ppClassInstances, unsigned int NumClassInstances) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_PSSetShader(receiver, pPixelShader, ppClassInstances, NumClassInstances);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

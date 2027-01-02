@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 063b77aae45c3dea9e4ba681983e774c986e18f3008776e87772c1dd47ca458a
+// OpenDX DRI stub generator SHA-256: cb4450eef8fac0fe1e78de3ce8b628d4c9e6995677a055c7f5b9093e540dbba8
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11Resource::AddRef and returns a safe fallback. */
-unsigned long WINAPI ID3D11ResourceStub::AddRef(::ID3D11Resource& receiver) { //@stub
-    std::fputs("Method ID3D11Resource::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11Resource::AddRef. */
+unsigned long WINAPI ID3D11ResourceStub::AddRef(::ID3D11Resource& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Resource_AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

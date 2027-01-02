@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 8ee5ac1ea46d8941c2e7571d7d9b3124e99995a242ec3da21013745298758caf
+// OpenDX DRI stub generator SHA-256: 30f558b2ef65927afbef54fcb5cb6387145cc2e494024af2b4a4e635a37abea1
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11DeviceContext::VSSetShader and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::VSSetShader(::ID3D11DeviceContext& receiver, ID3D11VertexShader * pVertexShader, ID3D11ClassInstance *const * ppClassInstances, unsigned int NumClassInstances) { //@stub
-    std::fputs("Method ID3D11DeviceContext::VSSetShader not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::VSSetShader. */
+void WINAPI ID3D11DeviceContextStub::VSSetShader(::ID3D11DeviceContext& receiver, ID3D11VertexShader * pVertexShader, ID3D11ClassInstance *const * ppClassInstances, unsigned int NumClassInstances) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_VSSetShader(receiver, pVertexShader, ppClassInstances, NumClassInstances);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

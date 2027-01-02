@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: ac1070f311cda7da5661d58f824eddfc9b072d83e65080b491a77d87c9a203a3
+// OpenDX DRI stub generator SHA-256: 46eeeb00308b2dffb7dce5859576e52994e60c215860df72879744e6dbbe3172
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11DeviceContext::VSSetConstantBuffers and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::VSSetConstantBuffers(::ID3D11DeviceContext& receiver, unsigned int StartSlot, unsigned int NumBuffers, ID3D11Buffer *const * ppConstantBuffers) { //@stub
-    std::fputs("Method ID3D11DeviceContext::VSSetConstantBuffers not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::VSSetConstantBuffers. */
+void WINAPI ID3D11DeviceContextStub::VSSetConstantBuffers(::ID3D11DeviceContext& receiver, unsigned int StartSlot, unsigned int NumBuffers, ID3D11Buffer *const * ppConstantBuffers) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_VSSetConstantBuffers(receiver, StartSlot, NumBuffers, ppConstantBuffers);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

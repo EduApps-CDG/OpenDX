@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 1e283310a44b0fec54a2806d17241777bfa0e30ca98caf57f3fbfc900fbaa153
+// OpenDX DRI stub generator SHA-256: b568936213a8cecf235e76016c59891346883b9311cb0ee11bbb6fbec94e8692
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11DeviceContext::IASetInputLayout and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::IASetInputLayout(::ID3D11DeviceContext& receiver, ID3D11InputLayout * pInputLayout) { //@stub
-    std::fputs("Method ID3D11DeviceContext::IASetInputLayout not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::IASetInputLayout. */
+void WINAPI ID3D11DeviceContextStub::IASetInputLayout(::ID3D11DeviceContext& receiver, ID3D11InputLayout * pInputLayout) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_IASetInputLayout(receiver, pInputLayout);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

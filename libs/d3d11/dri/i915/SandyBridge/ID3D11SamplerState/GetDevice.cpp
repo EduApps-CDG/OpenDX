@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 7efc881f225c28ab4ff4527f2ddbddae6a9bc0949d5ca1d263fc6134aa02c7c1
+// OpenDX DRI stub generator SHA-256: 5cd06471e4ba7263a11543dd804312f7b3d437bf2228382633bb85c7befa5ab1
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11SamplerState::GetDevice and returns a safe fallback. */
-void WINAPI ID3D11SamplerStateStub::GetDevice(::ID3D11SamplerState& receiver, ID3D11Device ** ppDevice) { //@stub
-    std::fputs("Method ID3D11SamplerState::GetDevice not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11SamplerState::GetDevice. */
+void WINAPI ID3D11SamplerStateStub::GetDevice(::ID3D11SamplerState& receiver, ID3D11Device ** ppDevice) {
+    return ::odx::dri::d3d11::native::Access::ID3D11SamplerState_GetDevice(receiver, ppDevice);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

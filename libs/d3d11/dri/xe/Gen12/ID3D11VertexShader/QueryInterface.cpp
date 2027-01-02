@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 6669ff065340941a1dfbcfc404062fc01f4ef9b50eefa372fe289d6ca5601ece
+// OpenDX DRI stub generator SHA-256: bddf53564c8cd9cf4c5ede2e7aa9a3d34366c8fbb1c3b404a73f2506798012b1
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11VertexShader::QueryInterface and returns a safe fallback. */
-HRESULT WINAPI ID3D11VertexShaderStub::QueryInterface(::ID3D11VertexShader& receiver, REFIID stubArg0, void ** stubArg1) { //@stub
-    std::fputs("Method ID3D11VertexShader::QueryInterface not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg1) *stubArg1 = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11VertexShader::QueryInterface. */
+HRESULT WINAPI ID3D11VertexShaderStub::QueryInterface(::ID3D11VertexShader& receiver, REFIID stubArg0, void ** stubArg1) {
+    return ::odx::dri::d3d11::native::Access::ID3D11VertexShader_QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

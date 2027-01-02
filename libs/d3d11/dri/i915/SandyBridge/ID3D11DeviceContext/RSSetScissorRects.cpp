@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: bc4f17eb25f224122badd73f12b36cb9796271ea2dc311ffa48ec6a05b2ab603
+// OpenDX DRI stub generator SHA-256: 7d73d053708cb34ee36bf3f592fd8e472339394fdd6a7fc796c648f07478d970
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11DeviceContext::RSSetScissorRects and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::RSSetScissorRects(::ID3D11DeviceContext& receiver, unsigned int NumRects, const D3D11_RECT * pRects) { //@stub
-    std::fputs("Method ID3D11DeviceContext::RSSetScissorRects not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::RSSetScissorRects. */
+void WINAPI ID3D11DeviceContextStub::RSSetScissorRects(::ID3D11DeviceContext& receiver, unsigned int NumRects, const D3D11_RECT * pRects) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_RSSetScissorRects(receiver, NumRects, pRects);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

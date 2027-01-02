@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: ea3e04f58e350adbc29b40c4ff4b0e06b2074d666495047f13f172553ba68a8b
+// OpenDX DRI stub generator SHA-256: 400d9d620b7b40614717c94bb1efefb9acf35ed3810b631076923eb1cfff50bb
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11Device::GetDeviceRemovedReason and returns a safe fallback. */
-HRESULT WINAPI ID3D11DeviceStub::GetDeviceRemovedReason(::ID3D11Device& receiver) { //@stub
-    std::fputs("Method ID3D11Device::GetDeviceRemovedReason not implemented\n", stderr);
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11Device::GetDeviceRemovedReason. */
+HRESULT WINAPI ID3D11DeviceStub::GetDeviceRemovedReason(::ID3D11Device& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Device_GetDeviceRemovedReason(receiver);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

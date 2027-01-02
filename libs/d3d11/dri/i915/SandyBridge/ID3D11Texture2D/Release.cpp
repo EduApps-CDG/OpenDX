@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 3a958e085cb60ee6de41ec5f9ba90ea42c5c5933e3c848d7d5724291f484717e
+// OpenDX DRI stub generator SHA-256: e979fb793623072afd8a56f11f5d5292c6128da634019774365b871ef4bc3049
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11Texture2D::Release and returns a safe fallback. */
-unsigned long WINAPI ID3D11Texture2DStub::Release(::ID3D11Texture2D& receiver) { //@stub
-    std::fputs("Method ID3D11Texture2D::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11Texture2D::Release. */
+unsigned long WINAPI ID3D11Texture2DStub::Release(::ID3D11Texture2D& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Texture2D_Release(receiver);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

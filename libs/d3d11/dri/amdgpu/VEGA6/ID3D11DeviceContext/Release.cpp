@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 943f7746c991d9ddab3143497c7ab3440ae6a1da0f5a5878fa3c71635d1e747d
+// OpenDX DRI stub generator SHA-256: 47485ef5611e646684ac98505ae7ff8522992b30fa2f11ac282d42194cfa2ce1
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11DeviceContext::Release and returns a safe fallback. */
-unsigned long WINAPI ID3D11DeviceContextStub::Release(::ID3D11DeviceContext& receiver) { //@stub
-    std::fputs("Method ID3D11DeviceContext::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11DeviceContext::Release. */
+unsigned long WINAPI ID3D11DeviceContextStub::Release(::ID3D11DeviceContext& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_Release(receiver);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

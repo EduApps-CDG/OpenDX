@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: c3cd3f94c2fa1fd776d8103630a314e492e1ecf9f4c03171de3cb92e2a71ec7e
+// OpenDX DRI stub generator SHA-256: 0c533e7f92cea297589d0d327482cf19f770c2a411704fe4645b2c9b85c921bd
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11Device::CreateRasterizerState and returns a safe fallback. */
-HRESULT WINAPI ID3D11DeviceStub::CreateRasterizerState(::ID3D11Device& receiver, const D3D11_RASTERIZER_DESC * pRasterizerDesc, ID3D11RasterizerState ** ppRasterizerState) { //@stub
-    std::fputs("Method ID3D11Device::CreateRasterizerState not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (ppRasterizerState) *ppRasterizerState = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11Device::CreateRasterizerState. */
+HRESULT WINAPI ID3D11DeviceStub::CreateRasterizerState(::ID3D11Device& receiver, const D3D11_RASTERIZER_DESC * pRasterizerDesc, ID3D11RasterizerState ** ppRasterizerState) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Device_CreateRasterizerState(receiver, pRasterizerDesc, ppRasterizerState);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

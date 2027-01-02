@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: e0572059e9b61e093dfab907a8bea4f0dbafa0471411863e3ed3b155a3123dd5
+// OpenDX DRI stub generator SHA-256: 04ca370ce7ffac2d78caa6d5e4aedb6a108d1e239d13174415c1cc53e7ceb5d3
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11Device::CreateDepthStencilView and returns a safe fallback. */
-HRESULT WINAPI ID3D11DeviceStub::CreateDepthStencilView(::ID3D11Device& receiver, ID3D11Resource * pResource, const D3D11_DEPTH_STENCIL_VIEW_DESC * pDesc, ID3D11DepthStencilView ** ppDepthStencilView) { //@stub
-    std::fputs("Method ID3D11Device::CreateDepthStencilView not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (ppDepthStencilView) *ppDepthStencilView = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11Device::CreateDepthStencilView. */
+HRESULT WINAPI ID3D11DeviceStub::CreateDepthStencilView(::ID3D11Device& receiver, ID3D11Resource * pResource, const D3D11_DEPTH_STENCIL_VIEW_DESC * pDesc, ID3D11DepthStencilView ** ppDepthStencilView) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Device_CreateDepthStencilView(receiver, pResource, pDesc, ppDepthStencilView);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

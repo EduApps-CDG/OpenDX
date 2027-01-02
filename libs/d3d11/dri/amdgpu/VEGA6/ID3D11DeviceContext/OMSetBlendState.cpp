@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 99c1f646871bb6f7f8caeb502386fc460dfd4f3b9a0f42f8144f861035313120
+// OpenDX DRI stub generator SHA-256: 392d19fe34ee2d35b5ca407d524713ba45974958500967eeb2b0ef9d9d2dc11c
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11DeviceContext::OMSetBlendState and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::OMSetBlendState(::ID3D11DeviceContext& receiver, ID3D11BlendState * pBlendState, const FLOAT * BlendFactor, unsigned int SampleMask) { //@stub
-    std::fputs("Method ID3D11DeviceContext::OMSetBlendState not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::OMSetBlendState. */
+void WINAPI ID3D11DeviceContextStub::OMSetBlendState(::ID3D11DeviceContext& receiver, ID3D11BlendState * pBlendState, const FLOAT * BlendFactor, unsigned int SampleMask) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_OMSetBlendState(receiver, pBlendState, BlendFactor, SampleMask);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

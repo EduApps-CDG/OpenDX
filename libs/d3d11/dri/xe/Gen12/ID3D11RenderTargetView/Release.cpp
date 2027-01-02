@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: dff54ef307c6921cdbcb2abc24ca04f1d11fe36c95e868cf85a2968bfab70c77
+// OpenDX DRI stub generator SHA-256: 266ba6a1b354db4d2660a05b2e191ac268496d89062206bc8bbdd3baceb5055a
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11RenderTargetView::Release and returns a safe fallback. */
-unsigned long WINAPI ID3D11RenderTargetViewStub::Release(::ID3D11RenderTargetView& receiver) { //@stub
-    std::fputs("Method ID3D11RenderTargetView::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11RenderTargetView::Release. */
+unsigned long WINAPI ID3D11RenderTargetViewStub::Release(::ID3D11RenderTargetView& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11RenderTargetView_Release(receiver);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

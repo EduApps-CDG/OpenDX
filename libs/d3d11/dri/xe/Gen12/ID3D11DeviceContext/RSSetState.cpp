@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 308720bbfcd605dfc81970ed27925d2f566b25b31c64f424dd9d9db4e3c42d8f
+// OpenDX DRI stub generator SHA-256: 1940993ab2e114e2ecc736d1d0cdef290e6011f548327b028c0933bfbbb86d6b
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11DeviceContext::RSSetState and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::RSSetState(::ID3D11DeviceContext& receiver, ID3D11RasterizerState * pRasterizerState) { //@stub
-    std::fputs("Method ID3D11DeviceContext::RSSetState not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::RSSetState. */
+void WINAPI ID3D11DeviceContextStub::RSSetState(::ID3D11DeviceContext& receiver, ID3D11RasterizerState * pRasterizerState) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_RSSetState(receiver, pRasterizerState);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 967e5832749563a55be5798ca029cc6e64afa7f4720942231cc677890554dda7
+// OpenDX DRI stub generator SHA-256: 0a4788c4f84a8850f7be2f927075a183fd93f66cd378d20d77ba7192ed88c354
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11Device::CreateShaderResourceView and returns a safe fallback. */
-HRESULT WINAPI ID3D11DeviceStub::CreateShaderResourceView(::ID3D11Device& receiver, ID3D11Resource * pResource, const D3D11_SHADER_RESOURCE_VIEW_DESC * pDesc, ID3D11ShaderResourceView ** ppSRView) { //@stub
-    std::fputs("Method ID3D11Device::CreateShaderResourceView not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (ppSRView) *ppSRView = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11Device::CreateShaderResourceView. */
+HRESULT WINAPI ID3D11DeviceStub::CreateShaderResourceView(::ID3D11Device& receiver, ID3D11Resource * pResource, const D3D11_SHADER_RESOURCE_VIEW_DESC * pDesc, ID3D11ShaderResourceView ** ppSRView) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Device_CreateShaderResourceView(receiver, pResource, pDesc, ppSRView);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

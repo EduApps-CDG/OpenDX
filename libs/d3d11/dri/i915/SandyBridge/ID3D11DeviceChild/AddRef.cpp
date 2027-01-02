@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: a16e81e23c3947cd51b1378df9bb1795a6d6ba1df2df79b9c7c68757b120683a
+// OpenDX DRI stub generator SHA-256: 57ee9bc12654de78bfab92aa51034ed43843f2529c581dad7004c035d3e34648
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11DeviceChild::AddRef and returns a safe fallback. */
-unsigned long WINAPI ID3D11DeviceChildStub::AddRef(::ID3D11DeviceChild& receiver) { //@stub
-    std::fputs("Method ID3D11DeviceChild::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11DeviceChild::AddRef. */
+unsigned long WINAPI ID3D11DeviceChildStub::AddRef(::ID3D11DeviceChild& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceChild_AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

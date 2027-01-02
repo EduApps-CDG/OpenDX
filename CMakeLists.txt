@@ -173,12 +173,14 @@ endif()
 
 add_library(opendx_sm5 STATIC libs/opendx/gpu/sm5.cpp)
 set_target_properties(opendx_sm5 PROPERTIES POSITION_INDEPENDENT_CODE ON)
+add_subdirectory(libs/d3d11)
 option(OPENDX_BUILD_D3DCOMPILER "Build the optional HLSL/D3DCompiler integration" ON)
 if(OPENDX_BUILD_D3DCOMPILER)
     add_subdirectory(libs/d3dcompiler)
 endif()
 add_subdirectory(libs/dxgi)
 add_subdirectory(libs/d3d12)
+include(CTest)
 add_subdirectory(tests)
 
 #Package

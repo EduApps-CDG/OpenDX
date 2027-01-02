@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: e53653fb4497bfad40abb3d557d87f2927107978a5925f1f42829099ff0651c2
+// OpenDX DRI stub generator SHA-256: c4a540fc822effdbe39468768ad5f1af7ee23bfbf9958c6a260147e7bbfef760
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11RasterizerState::AddRef and returns a safe fallback. */
-unsigned long WINAPI ID3D11RasterizerStateStub::AddRef(::ID3D11RasterizerState& receiver) { //@stub
-    std::fputs("Method ID3D11RasterizerState::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11RasterizerState::AddRef. */
+unsigned long WINAPI ID3D11RasterizerStateStub::AddRef(::ID3D11RasterizerState& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11RasterizerState_AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

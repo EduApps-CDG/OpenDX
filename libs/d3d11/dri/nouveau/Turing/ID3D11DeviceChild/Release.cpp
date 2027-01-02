@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: f6d77e7deb225fca02551fbbc6b9315453e24d5c07b270bda237b996170337ec
+// OpenDX DRI stub generator SHA-256: 7588331cb64bd280f7428e265e7340997ff79946bdd06edb05a3458daeb36205
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11DeviceChild::Release and returns a safe fallback. */
-unsigned long WINAPI ID3D11DeviceChildStub::Release(::ID3D11DeviceChild& receiver) { //@stub
-    std::fputs("Method ID3D11DeviceChild::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11DeviceChild::Release. */
+unsigned long WINAPI ID3D11DeviceChildStub::Release(::ID3D11DeviceChild& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceChild_Release(receiver);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

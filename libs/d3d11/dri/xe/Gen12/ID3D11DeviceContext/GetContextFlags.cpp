@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: e22c05a4b0c86f7e5ea4fec20a285c166188229c63eba3dcfa756c3234ec3464
+// OpenDX DRI stub generator SHA-256: 1857db261ad2846e421d1f94714b1dca04edc6ecd0fe20ac9fc88b6f2a34f931
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11DeviceContext::GetContextFlags and returns a safe fallback. */
-unsigned int WINAPI ID3D11DeviceContextStub::GetContextFlags(::ID3D11DeviceContext& receiver) { //@stub
-    std::fputs("Method ID3D11DeviceContext::GetContextFlags not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11DeviceContext::GetContextFlags. */
+unsigned int WINAPI ID3D11DeviceContextStub::GetContextFlags(::ID3D11DeviceContext& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_GetContextFlags(receiver);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

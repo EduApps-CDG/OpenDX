@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 08fd6718c4adea01083fcae1895481889c4326c6c2949bcca17f936495e70fb6
+// OpenDX DRI stub generator SHA-256: 0c09b70513c0d608e66494adb956891c3e78ddaeed614ac9b450e9575986f712
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11DeviceContext::Flush and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::Flush(::ID3D11DeviceContext& receiver) { //@stub
-    std::fputs("Method ID3D11DeviceContext::Flush not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::Flush. */
+void WINAPI ID3D11DeviceContextStub::Flush(::ID3D11DeviceContext& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_Flush(receiver);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

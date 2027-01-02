@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: ea008fa0560d48dab72016ab64f46f0d10e9998cce203c0eb5be59ba485522fb
+// OpenDX DRI stub generator SHA-256: 42a7ad2ecb2c34a4bf1080c65d489a70df367a5fa4476bfe60e159e04d862c7d
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11DepthStencilView::Release and returns a safe fallback. */
-unsigned long WINAPI ID3D11DepthStencilViewStub::Release(::ID3D11DepthStencilView& receiver) { //@stub
-    std::fputs("Method ID3D11DepthStencilView::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11DepthStencilView::Release. */
+unsigned long WINAPI ID3D11DepthStencilViewStub::Release(::ID3D11DepthStencilView& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DepthStencilView_Release(receiver);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

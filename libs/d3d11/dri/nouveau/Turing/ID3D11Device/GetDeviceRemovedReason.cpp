@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 285d14af3a259a711f2fd2f6cad69c5c8236fe28673ce863a38f3622cff4cdfb
+// OpenDX DRI stub generator SHA-256: de33038e3be604215c5a475b1cbacde992d5f22b1c9d0c7142d936eb2fb9b464
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11Device::GetDeviceRemovedReason and returns a safe fallback. */
-HRESULT WINAPI ID3D11DeviceStub::GetDeviceRemovedReason(::ID3D11Device& receiver) { //@stub
-    std::fputs("Method ID3D11Device::GetDeviceRemovedReason not implemented\n", stderr);
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11Device::GetDeviceRemovedReason. */
+HRESULT WINAPI ID3D11DeviceStub::GetDeviceRemovedReason(::ID3D11Device& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Device_GetDeviceRemovedReason(receiver);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

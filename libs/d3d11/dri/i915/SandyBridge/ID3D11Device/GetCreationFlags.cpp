@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 0e7ecc7d406048c6a94798fd38e1ae3e7ca42330478b502c03c7f4a9ca15f844
+// OpenDX DRI stub generator SHA-256: a27e4f3c067bdd2c03ef163c45f2d4886bca0405b3803bdc033c73dd29342992
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11Device::GetCreationFlags and returns a safe fallback. */
-unsigned int WINAPI ID3D11DeviceStub::GetCreationFlags(::ID3D11Device& receiver) { //@stub
-    std::fputs("Method ID3D11Device::GetCreationFlags not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11Device::GetCreationFlags. */
+unsigned int WINAPI ID3D11DeviceStub::GetCreationFlags(::ID3D11Device& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Device_GetCreationFlags(receiver);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

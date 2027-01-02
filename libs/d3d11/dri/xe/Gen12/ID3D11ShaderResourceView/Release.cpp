@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: baaaa3f0d02c8bb6d88378e6c077400d5a044efc68c20e559b3927b1e7f72dfc
+// OpenDX DRI stub generator SHA-256: 07de201f64ae3f230b079b2cc888ca95bb389048e2ad74bdadf3846992658c6e
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11ShaderResourceView::Release and returns a safe fallback. */
-unsigned long WINAPI ID3D11ShaderResourceViewStub::Release(::ID3D11ShaderResourceView& receiver) { //@stub
-    std::fputs("Method ID3D11ShaderResourceView::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11ShaderResourceView::Release. */
+unsigned long WINAPI ID3D11ShaderResourceViewStub::Release(::ID3D11ShaderResourceView& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11ShaderResourceView_Release(receiver);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

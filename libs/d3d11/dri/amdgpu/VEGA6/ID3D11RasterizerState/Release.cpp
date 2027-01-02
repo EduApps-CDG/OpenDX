@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 402122c2e3e50d26c6028f17b649ba361b273d11f2bc8216799957cbe91b0547
+// OpenDX DRI stub generator SHA-256: 0dfbd8caf8ac72f70300525c17babcf1d31ba3e72d01c769aae59e24f151d31d
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11RasterizerState::Release and returns a safe fallback. */
-unsigned long WINAPI ID3D11RasterizerStateStub::Release(::ID3D11RasterizerState& receiver) { //@stub
-    std::fputs("Method ID3D11RasterizerState::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11RasterizerState::Release. */
+unsigned long WINAPI ID3D11RasterizerStateStub::Release(::ID3D11RasterizerState& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11RasterizerState_Release(receiver);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

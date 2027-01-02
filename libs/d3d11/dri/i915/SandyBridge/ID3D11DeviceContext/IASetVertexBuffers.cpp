@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 905b30c78a41f07745df36da260742ecdf950a49ae3cd3834581fff203258d2c
+// OpenDX DRI stub generator SHA-256: f2b918481e38325dd9b380d8fdadefce9747aa29ab8272fb85e2a1621c7d23a0
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11DeviceContext::IASetVertexBuffers and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::IASetVertexBuffers(::ID3D11DeviceContext& receiver, unsigned int StartSlot, unsigned int NumBuffers, ID3D11Buffer *const * ppVertexBuffers, const unsigned int * pStrides, const unsigned int * pOffsets) { //@stub
-    std::fputs("Method ID3D11DeviceContext::IASetVertexBuffers not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::IASetVertexBuffers. */
+void WINAPI ID3D11DeviceContextStub::IASetVertexBuffers(::ID3D11DeviceContext& receiver, unsigned int StartSlot, unsigned int NumBuffers, ID3D11Buffer *const * ppVertexBuffers, const unsigned int * pStrides, const unsigned int * pOffsets) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_IASetVertexBuffers(receiver, StartSlot, NumBuffers, ppVertexBuffers, pStrides, pOffsets);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

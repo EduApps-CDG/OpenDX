@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: ea41fae436cd35c66462a62c7ee94a1c5a30a0a2aea9ef2d44322f0ee022940e
+// OpenDX DRI stub generator SHA-256: d193f48b8a108ba3eb5275b6f1bcf01ee70ec2c16a674e9622bd8047f792a535
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11SamplerState::QueryInterface and returns a safe fallback. */
-HRESULT WINAPI ID3D11SamplerStateStub::QueryInterface(::ID3D11SamplerState& receiver, REFIID stubArg0, void ** stubArg1) { //@stub
-    std::fputs("Method ID3D11SamplerState::QueryInterface not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg1) *stubArg1 = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11SamplerState::QueryInterface. */
+HRESULT WINAPI ID3D11SamplerStateStub::QueryInterface(::ID3D11SamplerState& receiver, REFIID stubArg0, void ** stubArg1) {
+    return ::odx::dri::d3d11::native::Access::ID3D11SamplerState_QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

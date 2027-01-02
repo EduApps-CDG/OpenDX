@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 1247206bfecc73c2de2fbfc0ce6d73e9b78250fba2fd4da533a04a8517188be6
+// OpenDX DRI stub generator SHA-256: 59b996ad48320e61952a0520e870d2deb1a8f1e6b6ef2415c20b1db071d0d11f
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11BlendState::Release and returns a safe fallback. */
-unsigned long WINAPI ID3D11BlendStateStub::Release(::ID3D11BlendState& receiver) { //@stub
-    std::fputs("Method ID3D11BlendState::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11BlendState::Release. */
+unsigned long WINAPI ID3D11BlendStateStub::Release(::ID3D11BlendState& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11BlendState_Release(receiver);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

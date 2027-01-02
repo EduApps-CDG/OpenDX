@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 5e64fcb5c9b53d947c0e1127a772eb8ef65df9dbd9606ef9b8e34f0e36064dc6
+// OpenDX DRI stub generator SHA-256: 3f8d46a2c5f1940ccfdbb087c5ed003b56be82fbcd97751194aa2e59c6d9bcbc
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11PixelShader::QueryInterface and returns a safe fallback. */
-HRESULT WINAPI ID3D11PixelShaderStub::QueryInterface(::ID3D11PixelShader& receiver, REFIID stubArg0, void ** stubArg1) { //@stub
-    std::fputs("Method ID3D11PixelShader::QueryInterface not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg1) *stubArg1 = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11PixelShader::QueryInterface. */
+HRESULT WINAPI ID3D11PixelShaderStub::QueryInterface(::ID3D11PixelShader& receiver, REFIID stubArg0, void ** stubArg1) {
+    return ::odx::dri::d3d11::native::Access::ID3D11PixelShader_QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

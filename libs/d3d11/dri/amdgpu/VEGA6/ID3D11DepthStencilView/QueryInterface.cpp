@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 185cb1518bec8446c0b3a776fa92f87ee96a432f28306f8f9350f82d665c317f
+// OpenDX DRI stub generator SHA-256: 1597a40712e10331b759e26996030603a560bf9ba768c2ad7984470ebd691bee
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11DepthStencilView::QueryInterface and returns a safe fallback. */
-HRESULT WINAPI ID3D11DepthStencilViewStub::QueryInterface(::ID3D11DepthStencilView& receiver, REFIID stubArg0, void ** stubArg1) { //@stub
-    std::fputs("Method ID3D11DepthStencilView::QueryInterface not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg1) *stubArg1 = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11DepthStencilView::QueryInterface. */
+HRESULT WINAPI ID3D11DepthStencilViewStub::QueryInterface(::ID3D11DepthStencilView& receiver, REFIID stubArg0, void ** stubArg1) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DepthStencilView_QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: f3703b66064b797b349f4f29addb3c5e1a114822e8859113de00f401d0a4cf91
+// OpenDX DRI stub generator SHA-256: 5cfa17499199437a8360254d9e4c812c851a6ffed997716b183a6d406f77f744
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11DeviceContext::OMSetDepthStencilState and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::OMSetDepthStencilState(::ID3D11DeviceContext& receiver, ID3D11DepthStencilState * pDepthStencilState, unsigned int StencilRef) { //@stub
-    std::fputs("Method ID3D11DeviceContext::OMSetDepthStencilState not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::OMSetDepthStencilState. */
+void WINAPI ID3D11DeviceContextStub::OMSetDepthStencilState(::ID3D11DeviceContext& receiver, ID3D11DepthStencilState * pDepthStencilState, unsigned int StencilRef) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_OMSetDepthStencilState(receiver, pDepthStencilState, StencilRef);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

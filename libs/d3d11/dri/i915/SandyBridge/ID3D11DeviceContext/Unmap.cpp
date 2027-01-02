@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: bbca490f0a2406d8f4cf76b43c587619ddcc526de9358b05597f06dda9dfa5ad
+// OpenDX DRI stub generator SHA-256: 5abbeb6df8532a5a8fdd72e07b2ea5266869d4332bf437ed52f12dbc8d72a07f
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11DeviceContext::Unmap and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::Unmap(::ID3D11DeviceContext& receiver, ID3D11Resource * pResource, unsigned int Subresource) { //@stub
-    std::fputs("Method ID3D11DeviceContext::Unmap not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::Unmap. */
+void WINAPI ID3D11DeviceContextStub::Unmap(::ID3D11DeviceContext& receiver, ID3D11Resource * pResource, unsigned int Subresource) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_Unmap(receiver, pResource, Subresource);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

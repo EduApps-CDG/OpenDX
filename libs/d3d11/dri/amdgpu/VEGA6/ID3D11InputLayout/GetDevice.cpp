@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 2dd237890ced6a23a0d6b95b0748d6c61670b94ba39c45a423b4d09ec76abb89
+// OpenDX DRI stub generator SHA-256: bacfd5c05a4a8415f992ab5454565b140777c638a503452024d91664f8144bf4
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11InputLayout::GetDevice and returns a safe fallback. */
-void WINAPI ID3D11InputLayoutStub::GetDevice(::ID3D11InputLayout& receiver, ID3D11Device ** ppDevice) { //@stub
-    std::fputs("Method ID3D11InputLayout::GetDevice not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11InputLayout::GetDevice. */
+void WINAPI ID3D11InputLayoutStub::GetDevice(::ID3D11InputLayout& receiver, ID3D11Device ** ppDevice) {
+    return ::odx::dri::d3d11::native::Access::ID3D11InputLayout_GetDevice(receiver, ppDevice);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

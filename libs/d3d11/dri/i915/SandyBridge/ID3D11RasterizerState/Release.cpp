@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 5619f54ac3110e2887f88125786fed7c0fa97ffca565d7984f72300a12f0edff
+// OpenDX DRI stub generator SHA-256: 81423a04f3c854a182e15d23c6e5e283fb1c34dd9a95b960edacb8100bfc2ff7
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11RasterizerState::Release and returns a safe fallback. */
-unsigned long WINAPI ID3D11RasterizerStateStub::Release(::ID3D11RasterizerState& receiver) { //@stub
-    std::fputs("Method ID3D11RasterizerState::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11RasterizerState::Release. */
+unsigned long WINAPI ID3D11RasterizerStateStub::Release(::ID3D11RasterizerState& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11RasterizerState_Release(receiver);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

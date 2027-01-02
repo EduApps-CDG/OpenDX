@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 27ef6078066c125c610756d96338a44286e6ecc916d475796b00537d1484b956
+// OpenDX DRI stub generator SHA-256: 2f001d460304dd63b781053a78dcc05982c1b041af0fa2eb3dd33f9c51fe5c41
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11DeviceContext::OMSetBlendState and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::OMSetBlendState(::ID3D11DeviceContext& receiver, ID3D11BlendState * pBlendState, const FLOAT * BlendFactor, unsigned int SampleMask) { //@stub
-    std::fputs("Method ID3D11DeviceContext::OMSetBlendState not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::OMSetBlendState. */
+void WINAPI ID3D11DeviceContextStub::OMSetBlendState(::ID3D11DeviceContext& receiver, ID3D11BlendState * pBlendState, const FLOAT * BlendFactor, unsigned int SampleMask) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_OMSetBlendState(receiver, pBlendState, BlendFactor, SampleMask);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: ce88841d2108d3a5aa30b73bae55514c89e4f1e6973975f4871c47a95b1dcba3
+// OpenDX DRI stub generator SHA-256: 4d108ac3e9e177182912db5414979272302e446d9c8522cd2824d57dccad99b2
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11DeviceContext::PSSetShaderResources and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::PSSetShaderResources(::ID3D11DeviceContext& receiver, unsigned int StartSlot, unsigned int NumViews, ID3D11ShaderResourceView *const * ppShaderResourceViews) { //@stub
-    std::fputs("Method ID3D11DeviceContext::PSSetShaderResources not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::PSSetShaderResources. */
+void WINAPI ID3D11DeviceContextStub::PSSetShaderResources(::ID3D11DeviceContext& receiver, unsigned int StartSlot, unsigned int NumViews, ID3D11ShaderResourceView *const * ppShaderResourceViews) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_PSSetShaderResources(receiver, StartSlot, NumViews, ppShaderResourceViews);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 15eb375fe476c07ed25596e5dfe64638f48e015b08b8fa94eee6d96515fb4ccd
+// OpenDX DRI stub generator SHA-256: 9504a2804aac0b39ed410ebbb719ed4ebbb3643d31fc18042007bbc2bc0b5a24
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11DepthStencilState::AddRef and returns a safe fallback. */
-unsigned long WINAPI ID3D11DepthStencilStateStub::AddRef(::ID3D11DepthStencilState& receiver) { //@stub
-    std::fputs("Method ID3D11DepthStencilState::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11DepthStencilState::AddRef. */
+unsigned long WINAPI ID3D11DepthStencilStateStub::AddRef(::ID3D11DepthStencilState& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DepthStencilState_AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

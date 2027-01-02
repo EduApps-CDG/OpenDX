@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 3758ea4ee9c41a8d6cb436addac60c77b860ac28a622a4febf66e854ab01b87a
+// OpenDX DRI stub generator SHA-256: 8de6c64f8f4cfb8aee3647386564ffcdb5a5dfe36a9becc8476d11de3c49962a
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11Device::CreateInputLayout and returns a safe fallback. */
-HRESULT WINAPI ID3D11DeviceStub::CreateInputLayout(::ID3D11Device& receiver, const D3D11_INPUT_ELEMENT_DESC * pInputElementDescs, unsigned int NumElements, const void * pShaderBytecodeWithInputSignature, unsigned long BytecodeLength, ID3D11InputLayout ** ppInputLayout) { //@stub
-    std::fputs("Method ID3D11Device::CreateInputLayout not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (ppInputLayout) *ppInputLayout = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11Device::CreateInputLayout. */
+HRESULT WINAPI ID3D11DeviceStub::CreateInputLayout(::ID3D11Device& receiver, const D3D11_INPUT_ELEMENT_DESC * pInputElementDescs, unsigned int NumElements, const void * pShaderBytecodeWithInputSignature, unsigned long BytecodeLength, ID3D11InputLayout ** ppInputLayout) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Device_CreateInputLayout(receiver, pInputElementDescs, NumElements, pShaderBytecodeWithInputSignature, BytecodeLength, ppInputLayout);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

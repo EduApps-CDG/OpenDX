@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: f37ada15903a8a091ca94bc085fd5c225de41ebd3cbaf652421593c54f42bf02
+// OpenDX DRI stub generator SHA-256: a86f033077d144b8b8ba48adb1e5591d2731f98721e4d8a7dd317b2d37c47ddf
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11SamplerState::Release and returns a safe fallback. */
-unsigned long WINAPI ID3D11SamplerStateStub::Release(::ID3D11SamplerState& receiver) { //@stub
-    std::fputs("Method ID3D11SamplerState::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11SamplerState::Release. */
+unsigned long WINAPI ID3D11SamplerStateStub::Release(::ID3D11SamplerState& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11SamplerState_Release(receiver);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: e7efe6c126c077418b12dca76dcb8bc9c3f84b12fcba91c376974fbfc2b00b5d
+// OpenDX DRI stub generator SHA-256: da40da9cbbf7f25f67ad619602e73c26202faa7f63e38491ccdfd262b9cf50dd
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11RenderTargetView::AddRef and returns a safe fallback. */
-unsigned long WINAPI ID3D11RenderTargetViewStub::AddRef(::ID3D11RenderTargetView& receiver) { //@stub
-    std::fputs("Method ID3D11RenderTargetView::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11RenderTargetView::AddRef. */
+unsigned long WINAPI ID3D11RenderTargetViewStub::AddRef(::ID3D11RenderTargetView& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11RenderTargetView_AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

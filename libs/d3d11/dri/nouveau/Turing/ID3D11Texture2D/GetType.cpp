@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 38d2a2cd9d242c59c0214e4ab825156122b4dcf48cf14be73e6e2196ea9faea5
+// OpenDX DRI stub generator SHA-256: ab57cf39673df240c58823ca58fc90a087a5e2b547bfda4cacac408e4dd4df16
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11Texture2D::GetType and returns a safe fallback. */
-void WINAPI ID3D11Texture2DStub::GetType(::ID3D11Texture2D& receiver, D3D11_RESOURCE_DIMENSION * pResourceDimension) { //@stub
-    std::fputs("Method ID3D11Texture2D::GetType not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11Texture2D::GetType. */
+void WINAPI ID3D11Texture2DStub::GetType(::ID3D11Texture2D& receiver, D3D11_RESOURCE_DIMENSION * pResourceDimension) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Texture2D_GetType(receiver, pResourceDimension);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

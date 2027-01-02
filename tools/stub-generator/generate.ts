@@ -315,7 +315,8 @@ function bindingsHeader(lib: string, sdk: ReturnType<typeof readSdk>): string | 
                     `        if (auto* adapter = dynamic_cast<Adapter*>(&receiver)) return adapter->native${signature.name}(${args});`,
                     `        return static_cast<Factory&>(receiver).native${signature.name}(${args});`);
             } else {
-                items.push(`        return static_cast<${binding.receiver}&>(receiver).native${signature.name}(${args});`);
+                const cast = binding.receiverCast === "dynamic" ? "dynamic_cast" : "static_cast";
+                items.push(`        return ${cast}<${binding.receiver}&>(receiver).native${signature.name}(${args});`);
             }
             items.push("    }", "");
         }

@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 7ed451adf40df8150c5ca72419b61262a7f8c0bcf84fd75ddec8a9a750d8a75e
+// OpenDX DRI stub generator SHA-256: 9951a8d2dfb9b3d2bc36b283a42861913ad789e0b4466f699f5b797a7d6c870b
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11Device::GetDeviceRemovedReason and returns a safe fallback. */
-HRESULT WINAPI ID3D11DeviceStub::GetDeviceRemovedReason(::ID3D11Device& receiver) { //@stub
-    std::fputs("Method ID3D11Device::GetDeviceRemovedReason not implemented\n", stderr);
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11Device::GetDeviceRemovedReason. */
+HRESULT WINAPI ID3D11DeviceStub::GetDeviceRemovedReason(::ID3D11Device& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Device_GetDeviceRemovedReason(receiver);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

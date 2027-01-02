@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 1dccf4987a8e368b2ab2e592e25e43520eb40a4b76f15de3bdfb99864ecfeb32
+// OpenDX DRI stub generator SHA-256: ddef885b617308c0dd7284fb685cb5520570fd28adc7815715aff68133c7591a
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11DeviceChild::GetDevice and returns a safe fallback. */
-void WINAPI ID3D11DeviceChildStub::GetDevice(::ID3D11DeviceChild& receiver, ID3D11Device ** ppDevice) { //@stub
-    std::fputs("Method ID3D11DeviceChild::GetDevice not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceChild::GetDevice. */
+void WINAPI ID3D11DeviceChildStub::GetDevice(::ID3D11DeviceChild& receiver, ID3D11Device ** ppDevice) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceChild_GetDevice(receiver, ppDevice);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

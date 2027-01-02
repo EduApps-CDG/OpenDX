@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: bb36ecab4bc86502fdfc315330058d695777116ddfbe64527f36cb8880a7e68f
+// OpenDX DRI stub generator SHA-256: 226ca4c1c1b418443b35d146917dbb5806c9bde2796826147d59368daddee5ec
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11VertexShader::QueryInterface and returns a safe fallback. */
-HRESULT WINAPI ID3D11VertexShaderStub::QueryInterface(::ID3D11VertexShader& receiver, REFIID stubArg0, void ** stubArg1) { //@stub
-    std::fputs("Method ID3D11VertexShader::QueryInterface not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg1) *stubArg1 = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11VertexShader::QueryInterface. */
+HRESULT WINAPI ID3D11VertexShaderStub::QueryInterface(::ID3D11VertexShader& receiver, REFIID stubArg0, void ** stubArg1) {
+    return ::odx::dri::d3d11::native::Access::ID3D11VertexShader_QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

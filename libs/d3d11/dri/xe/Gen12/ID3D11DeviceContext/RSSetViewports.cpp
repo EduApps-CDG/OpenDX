@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 49eaaca23f55c182906b7fb14fe1af7b7f645333a9fc707f39c9dc4949cd56b2
+// OpenDX DRI stub generator SHA-256: 1582ba9ec1bba87d5af6d1cf927491fb9ec4ea0dc2a5c035e7c67037227b8896
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11DeviceContext::RSSetViewports and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::RSSetViewports(::ID3D11DeviceContext& receiver, unsigned int NumViewports, const D3D11_VIEWPORT * pViewports) { //@stub
-    std::fputs("Method ID3D11DeviceContext::RSSetViewports not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::RSSetViewports. */
+void WINAPI ID3D11DeviceContextStub::RSSetViewports(::ID3D11DeviceContext& receiver, unsigned int NumViewports, const D3D11_VIEWPORT * pViewports) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_RSSetViewports(receiver, NumViewports, pViewports);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

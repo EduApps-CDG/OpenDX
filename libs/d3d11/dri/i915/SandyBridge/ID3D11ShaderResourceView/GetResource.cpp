@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 3ed6f161d3ffc7540163ed93aaa061c32fc29daeef922f09b54e10c1d0d544db
+// OpenDX DRI stub generator SHA-256: 184232d03f0bace545b9d927057452a7caca445706f1f53bdc1856bc7c67fec1
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11ShaderResourceView::GetResource and returns a safe fallback. */
-void WINAPI ID3D11ShaderResourceViewStub::GetResource(::ID3D11ShaderResourceView& receiver, ID3D11Resource ** ppResource) { //@stub
-    std::fputs("Method ID3D11ShaderResourceView::GetResource not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11ShaderResourceView::GetResource. */
+void WINAPI ID3D11ShaderResourceViewStub::GetResource(::ID3D11ShaderResourceView& receiver, ID3D11Resource ** ppResource) {
+    return ::odx::dri::d3d11::native::Access::ID3D11ShaderResourceView_GetResource(receiver, ppResource);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

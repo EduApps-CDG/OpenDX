@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: c57548b31e71f697ee0de816e80d1922b18977b3a7a5e493b384e8127cba74b3
+// OpenDX DRI stub generator SHA-256: 9e1696747ac1da53adbd35db526ffdd1e7f928e1fc046acd9f04d7c6f4092f3f
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11DeviceContext::Draw and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::Draw(::ID3D11DeviceContext& receiver, unsigned int VertexCount, unsigned int StartVertexLocation) { //@stub
-    std::fputs("Method ID3D11DeviceContext::Draw not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::Draw. */
+void WINAPI ID3D11DeviceContextStub::Draw(::ID3D11DeviceContext& receiver, unsigned int VertexCount, unsigned int StartVertexLocation) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_Draw(receiver, VertexCount, StartVertexLocation);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

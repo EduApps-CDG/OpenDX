@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: a45171dd8cb6e9a2c50666669a94cedb7c99a6674c78eb172d9a1ff136625309
+// OpenDX DRI stub generator SHA-256: c4cb146ab122917de47a55b7a93e6e6ea7db7faabb2f3e0b7730bd653e706d1d
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11ShaderResourceView::QueryInterface and returns a safe fallback. */
-HRESULT WINAPI ID3D11ShaderResourceViewStub::QueryInterface(::ID3D11ShaderResourceView& receiver, REFIID stubArg0, void ** stubArg1) { //@stub
-    std::fputs("Method ID3D11ShaderResourceView::QueryInterface not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg1) *stubArg1 = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11ShaderResourceView::QueryInterface. */
+HRESULT WINAPI ID3D11ShaderResourceViewStub::QueryInterface(::ID3D11ShaderResourceView& receiver, REFIID stubArg0, void ** stubArg1) {
+    return ::odx::dri::d3d11::native::Access::ID3D11ShaderResourceView_QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

@@ -1,0 +1,5 @@
+add_library(d3d11 SHARED)
+target_link_libraries(d3d11 PRIVATE opendx_sdk opendx_sm5 opendx dxgi ${GTK4_LIBRARIES} ${LIBDRM_LIBRARIES})
+target_compile_definitions(d3d11 PRIVATE $<$<CONFIG:Debug>:DEBUG>)
+opendx_add_dri(d3d11 "${CMAKE_CURRENT_SOURCE_DIR}")
+install(TARGETS d3d11 DESTINATION usr/lib)

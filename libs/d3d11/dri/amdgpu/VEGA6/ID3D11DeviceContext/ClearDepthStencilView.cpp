@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: cbdc1e750ea9a3760037e56dac95bc80c58282300d0fabbc1f1892c9d1349080
+// OpenDX DRI stub generator SHA-256: 0d05a0dd70ff567cabf5d9bba54da6f052846ea55ea924e7bc4003e52dabc8a3
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11DeviceContext::ClearDepthStencilView and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::ClearDepthStencilView(::ID3D11DeviceContext& receiver, ID3D11DepthStencilView * pDepthStencilView, unsigned int ClearFlags, FLOAT Depth, UINT8 Stencil) { //@stub
-    std::fputs("Method ID3D11DeviceContext::ClearDepthStencilView not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::ClearDepthStencilView. */
+void WINAPI ID3D11DeviceContextStub::ClearDepthStencilView(::ID3D11DeviceContext& receiver, ID3D11DepthStencilView * pDepthStencilView, unsigned int ClearFlags, FLOAT Depth, UINT8 Stencil) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_ClearDepthStencilView(receiver, pDepthStencilView, ClearFlags, Depth, Stencil);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

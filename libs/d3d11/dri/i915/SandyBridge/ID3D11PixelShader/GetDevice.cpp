@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 0e9e89dd332bf8ee8df878bbf32e50048130f70a367875411f2637b824faa827
+// OpenDX DRI stub generator SHA-256: 85acf484bc066bd93af1d2cd030837cc2669131a2c8c72b66e188a5b8b0462e3
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11PixelShader::GetDevice and returns a safe fallback. */
-void WINAPI ID3D11PixelShaderStub::GetDevice(::ID3D11PixelShader& receiver, ID3D11Device ** ppDevice) { //@stub
-    std::fputs("Method ID3D11PixelShader::GetDevice not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11PixelShader::GetDevice. */
+void WINAPI ID3D11PixelShaderStub::GetDevice(::ID3D11PixelShader& receiver, ID3D11Device ** ppDevice) {
+    return ::odx::dri::d3d11::native::Access::ID3D11PixelShader_GetDevice(receiver, ppDevice);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 0367e086ed8779941c53c47f3d76c919dc2aa718135e1ee83787e6ef589b4dfb
+// OpenDX DRI stub generator SHA-256: 467778652682fe765d172c91a08770cc7418fbd54a8ebc18728809a2c70d21f2
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11Device::CreateTexture2D and returns a safe fallback. */
-HRESULT WINAPI ID3D11DeviceStub::CreateTexture2D(::ID3D11Device& receiver, const D3D11_TEXTURE2D_DESC * pDesc, const D3D11_SUBRESOURCE_DATA * pInitialData, ID3D11Texture2D ** ppTexture2D) { //@stub
-    std::fputs("Method ID3D11Device::CreateTexture2D not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (ppTexture2D) *ppTexture2D = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11Device::CreateTexture2D. */
+HRESULT WINAPI ID3D11DeviceStub::CreateTexture2D(::ID3D11Device& receiver, const D3D11_TEXTURE2D_DESC * pDesc, const D3D11_SUBRESOURCE_DATA * pInitialData, ID3D11Texture2D ** ppTexture2D) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Device_CreateTexture2D(receiver, pDesc, pInitialData, ppTexture2D);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

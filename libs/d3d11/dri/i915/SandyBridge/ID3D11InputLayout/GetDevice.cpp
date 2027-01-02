@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 336a1069652bb3a8bec57bdaab8db526aadda0dc02161606f4f4d93121012bfa
+// OpenDX DRI stub generator SHA-256: 296da6f57fd15d7c408a8d516b0cc70891a94e002c21fbf2bdc1def4776be771
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11InputLayout::GetDevice and returns a safe fallback. */
-void WINAPI ID3D11InputLayoutStub::GetDevice(::ID3D11InputLayout& receiver, ID3D11Device ** ppDevice) { //@stub
-    std::fputs("Method ID3D11InputLayout::GetDevice not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11InputLayout::GetDevice. */
+void WINAPI ID3D11InputLayoutStub::GetDevice(::ID3D11InputLayout& receiver, ID3D11Device ** ppDevice) {
+    return ::odx::dri::d3d11::native::Access::ID3D11InputLayout_GetDevice(receiver, ppDevice);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

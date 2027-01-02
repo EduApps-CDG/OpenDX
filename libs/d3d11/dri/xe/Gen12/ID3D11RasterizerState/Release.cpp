@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: bd47a5e4607c3e2e6eac442430f2ff1c9d9fea3be96df6aa32d3ef3bc8aeb972
+// OpenDX DRI stub generator SHA-256: ffa958cadc4fa5790ed18cb9ca46ae8597a039a0938da586c0d6e4e120cb9442
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11RasterizerState::Release and returns a safe fallback. */
-unsigned long WINAPI ID3D11RasterizerStateStub::Release(::ID3D11RasterizerState& receiver) { //@stub
-    std::fputs("Method ID3D11RasterizerState::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11RasterizerState::Release. */
+unsigned long WINAPI ID3D11RasterizerStateStub::Release(::ID3D11RasterizerState& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11RasterizerState_Release(receiver);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

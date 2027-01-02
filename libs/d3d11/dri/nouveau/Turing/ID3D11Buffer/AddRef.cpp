@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 91332db02c08086d51e0443f4d312b9421a4016e2eed629f7b6006bab7ae6c47
+// OpenDX DRI stub generator SHA-256: 00c5e323aeedea76966ee8f719ef1c765d1c2d3de219044cff6c42359617762e
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11Buffer::AddRef and returns a safe fallback. */
-unsigned long WINAPI ID3D11BufferStub::AddRef(::ID3D11Buffer& receiver) { //@stub
-    std::fputs("Method ID3D11Buffer::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11Buffer::AddRef. */
+unsigned long WINAPI ID3D11BufferStub::AddRef(::ID3D11Buffer& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Buffer_AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

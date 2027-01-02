@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: ff55a6aa20603a0c5e68520e4c8fdf8d8a16cfded9b56dbd6e1522ba4860fa4e
+// OpenDX DRI stub generator SHA-256: c2df18499bc80b1210d8fc1182e3679c86aaebf38942834252470e8b26cf52ee
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11DeviceContext::QueryInterface and returns a safe fallback. */
-HRESULT WINAPI ID3D11DeviceContextStub::QueryInterface(::ID3D11DeviceContext& receiver, REFIID stubArg0, void ** stubArg1) { //@stub
-    std::fputs("Method ID3D11DeviceContext::QueryInterface not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (stubArg1) *stubArg1 = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11DeviceContext::QueryInterface. */
+HRESULT WINAPI ID3D11DeviceContextStub::QueryInterface(::ID3D11DeviceContext& receiver, REFIID stubArg0, void ** stubArg1) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_QueryInterface(receiver, stubArg0, stubArg1);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

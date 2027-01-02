@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 22978083f69f81bd30b600e7249ae92fe2ae8af1fbd7c9ec75d9babb71c52a4e
+// OpenDX DRI stub generator SHA-256: dd0e464d43c6ec13870b2ba5a324a82b40a2ecded9067a521afa405ceb618a28
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11RasterizerState::GetDesc and returns a safe fallback. */
-void WINAPI ID3D11RasterizerStateStub::GetDesc(::ID3D11RasterizerState& receiver, D3D11_RASTERIZER_DESC * pDesc) { //@stub
-    std::fputs("Method ID3D11RasterizerState::GetDesc not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11RasterizerState::GetDesc. */
+void WINAPI ID3D11RasterizerStateStub::GetDesc(::ID3D11RasterizerState& receiver, D3D11_RASTERIZER_DESC * pDesc) {
+    return ::odx::dri::d3d11::native::Access::ID3D11RasterizerState_GetDesc(receiver, pDesc);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

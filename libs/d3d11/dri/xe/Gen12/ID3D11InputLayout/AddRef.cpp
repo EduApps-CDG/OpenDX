@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: c7f9b28e8a27ce902a5d2b2713c89d73fce08ddc885ad7a148a31899005fdcd9
+// OpenDX DRI stub generator SHA-256: f111415d425694f7273c19024cd31b2f94c5a3d905003428022b37ccbaa079da
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11InputLayout::AddRef and returns a safe fallback. */
-unsigned long WINAPI ID3D11InputLayoutStub::AddRef(::ID3D11InputLayout& receiver) { //@stub
-    std::fputs("Method ID3D11InputLayout::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11InputLayout::AddRef. */
+unsigned long WINAPI ID3D11InputLayoutStub::AddRef(::ID3D11InputLayout& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11InputLayout_AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

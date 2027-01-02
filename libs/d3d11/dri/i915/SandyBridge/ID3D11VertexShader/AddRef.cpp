@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 62d25bd6e40376ced398d84414eb175435d7b418bd9616731edd4733591fd216
+// OpenDX DRI stub generator SHA-256: d07119f16eef65a4de5c0c88076081e01ecfd216e9380f73c1baae7ffd933b54
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11VertexShader::AddRef and returns a safe fallback. */
-unsigned long WINAPI ID3D11VertexShaderStub::AddRef(::ID3D11VertexShader& receiver) { //@stub
-    std::fputs("Method ID3D11VertexShader::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11VertexShader::AddRef. */
+unsigned long WINAPI ID3D11VertexShaderStub::AddRef(::ID3D11VertexShader& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11VertexShader_AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 6232e0c511d3b2e822b850f22e06bae2dcc2282923a3d7c6f3d0d9ac2475c01e
+// OpenDX DRI stub generator SHA-256: 779fb6fa9a3dde07638f0f6d1862925f607cc792ccbbfbcf493d73b6b4670697
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11RenderTargetView::AddRef and returns a safe fallback. */
-unsigned long WINAPI ID3D11RenderTargetViewStub::AddRef(::ID3D11RenderTargetView& receiver) { //@stub
-    std::fputs("Method ID3D11RenderTargetView::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11RenderTargetView::AddRef. */
+unsigned long WINAPI ID3D11RenderTargetViewStub::AddRef(::ID3D11RenderTargetView& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11RenderTargetView_AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

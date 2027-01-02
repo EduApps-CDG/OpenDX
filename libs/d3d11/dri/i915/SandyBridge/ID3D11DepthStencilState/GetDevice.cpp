@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 3476dffaac5f2a932942e9affb03a09e01c65d920da83c9bdda27ee0dff2a12e
+// OpenDX DRI stub generator SHA-256: 60698b8ee9b2a034a233b559e3819991f5a175277ccb01cfa2f6fde69e67ec4c
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11DepthStencilState::GetDevice and returns a safe fallback. */
-void WINAPI ID3D11DepthStencilStateStub::GetDevice(::ID3D11DepthStencilState& receiver, ID3D11Device ** ppDevice) { //@stub
-    std::fputs("Method ID3D11DepthStencilState::GetDevice not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DepthStencilState::GetDevice. */
+void WINAPI ID3D11DepthStencilStateStub::GetDevice(::ID3D11DepthStencilState& receiver, ID3D11Device ** ppDevice) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DepthStencilState_GetDevice(receiver, ppDevice);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

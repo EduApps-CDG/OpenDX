@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 23530e1c0a14ee017b0e2317e0832f1ee624203cb0c5cd689c7b613dac4fcfb7
+// OpenDX DRI stub generator SHA-256: f841a4d08127e7da55bcb34109a67b22d595cae8193d8b9d3b30fb6dea93e791
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11ShaderResourceView::GetDevice and returns a safe fallback. */
-void WINAPI ID3D11ShaderResourceViewStub::GetDevice(::ID3D11ShaderResourceView& receiver, ID3D11Device ** ppDevice) { //@stub
-    std::fputs("Method ID3D11ShaderResourceView::GetDevice not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11ShaderResourceView::GetDevice. */
+void WINAPI ID3D11ShaderResourceViewStub::GetDevice(::ID3D11ShaderResourceView& receiver, ID3D11Device ** ppDevice) {
+    return ::odx::dri::d3d11::native::Access::ID3D11ShaderResourceView_GetDevice(receiver, ppDevice);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

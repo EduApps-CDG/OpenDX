@@ -40,6 +40,12 @@ Fixed-pose captures of `d3d12cube` at 640 × 480 on Intel UHD Graphics 770. The 
 
 [D3D12Cube results](./tests/d3d12cube/README.md#benchmark-results) · [D3D9 sample results](./tests/d3d9cube/README.md#colored-square-sample-results) · [Benchmark tutorial](./BENCHMARKING.md)
 
+## Native Direct3D 11
+
+The initial D3D11 subset shares OpenDX's own SM5 decoder and native rendering
+infrastructure, without D3D12, vkd3d-shader or DXVK dependencies.
+See [build, simulation and tests](tests/d3d11cube/README.md).
+
 ## OpenDX for Wine (experimental)
 
 Download the Wine ZIP from [Releases](https://github.com/EduApps-CDG/OpenDX/releases) and follow the [installation guide](./libs/wine/package/README.md).

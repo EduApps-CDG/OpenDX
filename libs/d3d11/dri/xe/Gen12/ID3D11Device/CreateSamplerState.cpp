@@ -1,15 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 51e8cca0650b958c0b37280b9cf5370f0cff8e52b035a5c796e2b65e7ce8c443
+// OpenDX DRI stub generator SHA-256: 4c07e0efc20dfae5320aed32136d5d2362628ad8bcba0e7c76a165aa4994c3a7
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11Device::CreateSamplerState and returns a safe fallback. */
-HRESULT WINAPI ID3D11DeviceStub::CreateSamplerState(::ID3D11Device& receiver, const D3D11_SAMPLER_DESC * pSamplerDesc, ID3D11SamplerState ** ppSamplerState) { //@stub
-    std::fputs("Method ID3D11Device::CreateSamplerState not implemented\n", stderr);
-    // Clear the unproduced object when the caller supplied storage.
-    if (ppSamplerState) *ppSamplerState = nullptr;
-    return E_NOTIMPL;
+/** Uses the shared native implementation of ID3D11Device::CreateSamplerState. */
+HRESULT WINAPI ID3D11DeviceStub::CreateSamplerState(::ID3D11Device& receiver, const D3D11_SAMPLER_DESC * pSamplerDesc, ID3D11SamplerState ** ppSamplerState) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Device_CreateSamplerState(receiver, pSamplerDesc, ppSamplerState);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

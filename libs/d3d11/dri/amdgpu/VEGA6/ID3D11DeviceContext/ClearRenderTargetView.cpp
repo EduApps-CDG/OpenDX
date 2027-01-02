@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 57bd2c7da85b6f39131ddcb2cb465530a187feca75bbe3bb1304435345b7c463
+// OpenDX DRI stub generator SHA-256: d3b23decaec3ae4ee2e9bf49390f3c52eba62e649b815a4e8f7d423baca57602
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11DeviceContext::ClearRenderTargetView and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::ClearRenderTargetView(::ID3D11DeviceContext& receiver, ID3D11RenderTargetView * pRenderTargetView, const FLOAT * ColorRGBA) { //@stub
-    std::fputs("Method ID3D11DeviceContext::ClearRenderTargetView not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::ClearRenderTargetView. */
+void WINAPI ID3D11DeviceContextStub::ClearRenderTargetView(::ID3D11DeviceContext& receiver, ID3D11RenderTargetView * pRenderTargetView, const FLOAT * ColorRGBA) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_ClearRenderTargetView(receiver, pRenderTargetView, ColorRGBA);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

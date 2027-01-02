@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 34c1bfd82f5f419afbb26b817b4d7d9c3dcd5a07fc7249334bba343b50cde4b2
+// OpenDX DRI stub generator SHA-256: 9bf837d51316650f94c1ea283bef732edaaac7044a81c6160cc7b2660a2a6a1f
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11DepthStencilState::GetDevice and returns a safe fallback. */
-void WINAPI ID3D11DepthStencilStateStub::GetDevice(::ID3D11DepthStencilState& receiver, ID3D11Device ** ppDevice) { //@stub
-    std::fputs("Method ID3D11DepthStencilState::GetDevice not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DepthStencilState::GetDevice. */
+void WINAPI ID3D11DepthStencilStateStub::GetDevice(::ID3D11DepthStencilState& receiver, ID3D11Device ** ppDevice) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DepthStencilState_GetDevice(receiver, ppDevice);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 4927acd8e53d737bb56600f4c90c7dc69d0f91ef33affbf62c91d90ad8818901
+// OpenDX DRI stub generator SHA-256: 69fbd3cce046842e2e45c1810cb6ef87fd3b9464df8c30dd8eb05c7bbc5555dd
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::i915::SandyBridge {
 
-/** Reports an unimplemented ID3D11DeviceContext::OMSetRenderTargets and returns a safe fallback. */
-void WINAPI ID3D11DeviceContextStub::OMSetRenderTargets(::ID3D11DeviceContext& receiver, unsigned int NumViews, ID3D11RenderTargetView *const * ppRenderTargetViews, ID3D11DepthStencilView * pDepthStencilView) { //@stub
-    std::fputs("Method ID3D11DeviceContext::OMSetRenderTargets not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DeviceContext::OMSetRenderTargets. */
+void WINAPI ID3D11DeviceContextStub::OMSetRenderTargets(::ID3D11DeviceContext& receiver, unsigned int NumViews, ID3D11RenderTargetView *const * ppRenderTargetViews, ID3D11DepthStencilView * pDepthStencilView) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DeviceContext_OMSetRenderTargets(receiver, NumViews, ppRenderTargetViews, pDepthStencilView);
 }
 
 } // namespace odx::dri::d3d11::i915::SandyBridge

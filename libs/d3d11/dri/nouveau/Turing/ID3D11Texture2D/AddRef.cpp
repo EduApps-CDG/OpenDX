@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 7c3126f2719169e3ef46d9b0b01488cf4ff3bab7a7f87605a617351dc6546785
+// OpenDX DRI stub generator SHA-256: 859113dcf6c64e50761e071abf8ac3d08ab246c371730c3bad5768c39213815b
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11Texture2D::AddRef and returns a safe fallback. */
-unsigned long WINAPI ID3D11Texture2DStub::AddRef(::ID3D11Texture2D& receiver) { //@stub
-    std::fputs("Method ID3D11Texture2D::AddRef not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11Texture2D::AddRef. */
+unsigned long WINAPI ID3D11Texture2DStub::AddRef(::ID3D11Texture2D& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Texture2D_AddRef(receiver);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

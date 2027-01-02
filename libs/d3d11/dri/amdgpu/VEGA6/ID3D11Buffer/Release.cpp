@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: bb95f7d1db3cf4411fba6ae23e1368e7a5ca77fcb2a6e1510f01ee309cda07e8
+// OpenDX DRI stub generator SHA-256: 77f53f4f92127be33d11a63c064d0b017fe00730e58fd9f5a4d69375591dd29f
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11Buffer::Release and returns a safe fallback. */
-unsigned long WINAPI ID3D11BufferStub::Release(::ID3D11Buffer& receiver) { //@stub
-    std::fputs("Method ID3D11Buffer::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11Buffer::Release. */
+unsigned long WINAPI ID3D11BufferStub::Release(::ID3D11Buffer& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Buffer_Release(receiver);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6

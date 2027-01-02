@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 0502b6f4081947670173ea6faf448e218cb1600d0f1dd4a825941c47fdadcb40
+// OpenDX DRI stub generator SHA-256: d929f8565bcce6e0ff000d4c29313fe02d45f2aa4c7cbb7b55b46134fa048f87
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::nouveau::Turing {
 
-/** Reports an unimplemented ID3D11DepthStencilView::GetResource and returns a safe fallback. */
-void WINAPI ID3D11DepthStencilViewStub::GetResource(::ID3D11DepthStencilView& receiver, ID3D11Resource ** ppResource) { //@stub
-    std::fputs("Method ID3D11DepthStencilView::GetResource not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11DepthStencilView::GetResource. */
+void WINAPI ID3D11DepthStencilViewStub::GetResource(::ID3D11DepthStencilView& receiver, ID3D11Resource ** ppResource) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DepthStencilView_GetResource(receiver, ppResource);
 }
 
 } // namespace odx::dri::d3d11::nouveau::Turing

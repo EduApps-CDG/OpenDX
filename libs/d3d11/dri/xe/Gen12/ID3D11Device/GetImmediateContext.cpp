@@ -1,12 +1,12 @@
-// OpenDX DRI stub generator SHA-256: a36a2ac35ba16316d85bd7fb692d9638ba10d00d3ead9d01febf16d8c26053a5
+// OpenDX DRI stub generator SHA-256: 8ca44e7ed11daaca5ec3528a75554b9897dfd4a969ea51561cd42f6053a8cac2
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::xe::Gen12 {
 
-/** Reports an unimplemented ID3D11Device::GetImmediateContext and returns a safe fallback. */
-void WINAPI ID3D11DeviceStub::GetImmediateContext(::ID3D11Device& receiver, ID3D11DeviceContext ** ppImmediateContext) { //@stub
-    std::fputs("Method ID3D11Device::GetImmediateContext not implemented\n", stderr);
+/** Uses the shared native implementation of ID3D11Device::GetImmediateContext. */
+void WINAPI ID3D11DeviceStub::GetImmediateContext(::ID3D11Device& receiver, ID3D11DeviceContext ** ppImmediateContext) {
+    return ::odx::dri::d3d11::native::Access::ID3D11Device_GetImmediateContext(receiver, ppImmediateContext);
 }
 
 } // namespace odx::dri::d3d11::xe::Gen12

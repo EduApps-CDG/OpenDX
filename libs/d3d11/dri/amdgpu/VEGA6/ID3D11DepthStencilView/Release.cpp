@@ -1,13 +1,12 @@
-// OpenDX DRI stub generator SHA-256: 914c82bb1d6baeb007929e046aa8af34197833636a74a4a662535ab675e17be7
+// OpenDX DRI stub generator SHA-256: 3239e22683ce2e415464514a90664e9ca2efea7e3a7b65460adbf9014f1a3e42
 #include "../declarations.hpp"
-#include <cstdio>
+#include "../../../generic/native/bindings.hpp"
 
 namespace odx::dri::d3d11::amdgpu::VEGA6 {
 
-/** Reports an unimplemented ID3D11DepthStencilView::Release and returns a safe fallback. */
-unsigned long WINAPI ID3D11DepthStencilViewStub::Release(::ID3D11DepthStencilView& receiver) { //@stub
-    std::fputs("Method ID3D11DepthStencilView::Release not implemented\n", stderr);
-    return {};
+/** Uses the shared native implementation of ID3D11DepthStencilView::Release. */
+unsigned long WINAPI ID3D11DepthStencilViewStub::Release(::ID3D11DepthStencilView& receiver) {
+    return ::odx::dri::d3d11::native::Access::ID3D11DepthStencilView_Release(receiver);
 }
 
 } // namespace odx::dri::d3d11::amdgpu::VEGA6
