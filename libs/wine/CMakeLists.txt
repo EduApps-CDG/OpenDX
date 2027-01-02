@@ -26,7 +26,7 @@ if(TARGET d3dcompiler)
     opendx_collect_dri_native(d3d12_native "${PROJECT_SOURCE_DIR}/libs/d3d12")
     opendx_collect_dri_native(dxgi_native "${PROJECT_SOURCE_DIR}/libs/dxgi")
     target_sources(opendx_wine_unix PRIVATE compiler_unix.cpp graphics_unix.cpp
-        ../d3dcompiler/generic/program.cpp ../d3dcompiler/generic/select.cpp
+        ../opendx/gpu/sm5.cpp ../d3dcompiler/generic/select.cpp
         ${d3dcompiler_native} ${d3d12_native} ${dxgi_native})
     target_compile_definitions(opendx_wine_unix PRIVATE OPENDX_WINE_SHADER)
     target_link_libraries(opendx_wine_unix PRIVATE OpenDX::CpuShader)
