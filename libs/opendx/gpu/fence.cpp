@@ -1,4 +1,4 @@
-#include "queue_probe.hpp"
+#include "fence.hpp"
 
 #include <cerrno>
 #include <chrono>
@@ -9,19 +9,21 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
-D3D9ProbeFile::D3D9ProbeFile(int descriptor) : descriptor(descriptor) {
+namespace odx::gpu {
+
+NativeFile::NativeFile(int descriptor) : descriptor(descriptor) {
 }
 
-D3D9ProbeFile::~D3D9ProbeFile() {
+NativeFile::~NativeFile() {
     // A failed open does not own a file.
     if (descriptor >= 0) close(descriptor);
 }
 
-int D3D9ProbeFile::get() const {
+int NativeFile::get() const {
     return descriptor;
 }
 
-bool waitD3D9ProbeFence(int descriptor) {
+bool waitNativeFence(int descriptor) {
     using namespace std::chrono;
     const auto deadline = steady_clock::now() + seconds(5);
     pollfd event{descriptor, POLLIN, 0};
@@ -52,6 +54,8 @@ bool waitD3D9ProbeFence(int descriptor) {
     }
 }
 
-void d3d9ProbeFailure(const char* driver, const char* operation, int error) {
+void reportQueueFailure(const char* driver, const char* operation, int error) {
     std::fprintf(stderr, "%s: %s failed (%s)\n", driver, operation, std::strerror(error));
 }
+
+} // namespace odx::gpu

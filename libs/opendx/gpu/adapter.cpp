@@ -7,6 +7,11 @@
 #ifdef OPENDX_HAS_XE_ENCODER
 #include "xe/surface.hpp"
 #endif
+#ifdef OPENDX_HAS_AMDGPU
+#include "amdgpu/surface.hpp"
+#include <amdgpu.h>
+#include <amdgpu_drm.h>
+#endif
 #include <string_view>
 #include <xf86drm.h>
 
@@ -46,8 +51,40 @@ bool detectIntelAdapter(int fd, Adapter& adapter) {
     return true;
 }
 
+bool detectAdapter(int fd, Adapter& adapter) {
+    if (detectIntelAdapter(fd, adapter)) return true;
+#ifdef OPENDX_HAS_AMDGPU
+    auto* version = drmGetVersion(fd);
+    const bool amd = version && std::string_view(version->name, version->name_len) == "amdgpu";
+    if (version) drmFreeVersion(version);
+    if (amd) {
+        amdgpu_device_handle device = nullptr;
+        uint32_t major = 0, minor = 0;
+        if (amdgpu_device_initialize(fd, &major, &minor, &device)) return false;
+        drm_amdgpu_info_hw_ip gfx{};
+        const auto result = amdgpu_query_hw_ip_info(device, AMDGPU_HW_IP_GFX, 0, &gfx);
+        amdgpu_gpu_info info{};
+        const auto infoResult = amdgpu_query_gpu_info(device, &info);
+        amdgpu_device_deinitialize(device);
+        if (result) return false;
+        unsigned ip = gfx.hw_ip_version_major * 100 + gfx.hw_ip_version_minor;
+        // Discovery IP is more specific than the shared GFX10 kernel block version.
+        if (gfx.ip_discovery_version) ip = (gfx.ip_discovery_version >> 16) * 100 + ((gfx.ip_discovery_version >> 8) & 255);
+        else if (!infoResult && ip == 1000 &&
+                 ((info.family_id == AMDGPU_FAMILY_NV && info.chip_external_rev >= 0x28 && info.chip_external_rev < 0xff) ||
+                  info.family_id == AMDGPU_FAMILY_VGH || info.family_id == AMDGPU_FAMILY_YC)) ip = 1003;
+        adapter = {fd, Driver::amdgpu, ip, Encoder::amd};
+        return true;
+    }
+#endif
+    return false;
+}
+
 HRESULT createSurface(const Adapter& adapter, HWND window, unsigned width, unsigned height,
                       std::shared_ptr<Surface>& output) {
+#ifdef OPENDX_HAS_AMDGPU
+    if (adapter.driver == Driver::amdgpu) return createAmdSurface(adapter.fd, window, width, height, output);
+#endif
     // Software is selected once, before creating a GPU surface or submitting commands.
 #ifdef OPENDX_WINE
     if (adapter.encoder == Encoder::cpu) return E_NOTIMPL;

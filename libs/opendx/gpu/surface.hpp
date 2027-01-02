@@ -23,6 +23,8 @@ struct Texture {
 };
 
 class Surface {
+    /** Exposes CPU-readable results only when the backend provides them. */
+    public:virtual std::span<const uint32_t> readback() const { return {}; }
     /** Drains and releases the private render context. */
     public:virtual ~Surface() = default;
     /** Clears the requested attachments on the currently recorded frame. */

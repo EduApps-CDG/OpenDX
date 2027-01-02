@@ -54,7 +54,7 @@ include(cmake/Dri.cmake)
 install(FILES build/opendx/usr/share/icons/opendx.png DESTINATION usr/share/icons)
 
 #libopendx.so:
-set(OPENDX_CPP libs/opendx/opendx.cpp libs/opendx/winuser.cpp)
+set(OPENDX_CPP libs/opendx/opendx.cpp libs/opendx/winuser.cpp libs/opendx/gpu/fence.cpp)
 file(GLOB_RECURSE OPENDX_GTK_CPP libs/opendx/gtk/*.cpp)
 list(APPEND OPENDX_CPP ${OPENDX_GTK_CPP})
 add_library(opendx SHARED ${OPENDX_CPP})
@@ -72,7 +72,7 @@ install(TARGETS dsetup DESTINATION usr/lib)
 #libd3d9.so:
 file(GLOB D3D9_SOURCES RELATIVE ${CMAKE_SOURCE_DIR} "libs/d3d9/*.cpp")
 add_library(d3d9 SHARED ${D3D9_SOURCES}
-    libs/d3d9/native/raster_device.cpp libs/d3d9/native/queue_probe.cpp libs/d3d9/native/software.cpp)
+    libs/d3d9/native/raster_device.cpp libs/d3d9/native/software.cpp)
 target_link_libraries(d3d9 ${LIBDRM_LIBRARIES} ${GTK4_LIBRARIES} opendx opendx_sdk)
 target_include_directories(d3d9 PRIVATE ${GTK4_INCLUDE_DIRS})
 opendx_add_dri(d3d9 "${CMAKE_CURRENT_SOURCE_DIR}/libs/d3d9")
@@ -154,6 +154,9 @@ endfunction()
 
 pkg_check_modules(AMDGPU IMPORTED_TARGET libdrm_amdgpu)
 if(AMDGPU_FOUND)
+    target_sources(opendx PRIVATE libs/opendx/gpu/amdgpu/queue.cpp libs/opendx/gpu/amdgpu/surface.cpp)
+    target_link_libraries(opendx PkgConfig::AMDGPU)
+    target_compile_definitions(opendx PRIVATE OPENDX_HAS_AMDGPU)
     opendx_add_raster_backend(amdgpu)
     target_link_libraries(d3d9_amdgpu PRIVATE PkgConfig::AMDGPU)
 endif()

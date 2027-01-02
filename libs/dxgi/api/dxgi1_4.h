@@ -3,6 +3,7 @@
 #include <dxgi.h>
 
 inline constexpr HRESULT DXGI_ERROR_INVALID_CALL = static_cast<HRESULT>(0x887a0001);
+inline constexpr HRESULT DXGI_ERROR_UNSUPPORTED = static_cast<HRESULT>(0x887a0004);
 inline constexpr HRESULT DXGI_ERROR_DEVICE_REMOVED = static_cast<HRESULT>(0x887a0005);
 inline constexpr HRESULT DXGI_STATUS_OCCLUDED = static_cast<HRESULT>(0x087a0001);
 
